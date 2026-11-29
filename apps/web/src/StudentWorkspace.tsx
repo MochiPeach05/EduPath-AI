@@ -18,6 +18,7 @@ import { ADVISOR_BLOCKED_EVENT, ADVISOR_HOME, actingAsText, advisorBlockedMessag
 import { ADVISOR_ERRORS } from "./advisor-types";
 import { nameInitials, personName as studentDisplayName } from "./person-name";
 import { PageErrorBoundary, lazyPage } from "./page-errors";
+import AssistantRobot from "./AssistantRobot";
 import "./student-workspace.css";
 import "./student-header.css";
 import "./student-layout.css";
@@ -383,5 +384,7 @@ export default function StudentWorkspace({ user, advisor = null }: { user: Authe
         </main></div>
       </div>
     </div>
+    {/* The corner robot of Trợ lý AI (2026-11-30): the student's own pages only, never twice beside the Trợ lý AI page. */}
+    {!advisor && page !== "assistant" && <AssistantRobot onOpenPage={() => navigate("assistant")} />}
   </div>;
 }

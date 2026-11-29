@@ -168,6 +168,13 @@ describe("a cố vấn học tập's tab (AD-AST-05…08)", () => {
     expect(html).not.toContain("Chế độ làm việc với trang sinh viên");
     expect(html).toContain("sw-bell");
   });
+
+  it("puts the robot of Trợ lý AI in the corner of the student's own pages only, never beside Trợ lý AI itself (2026-11-30)", () => {
+    expect(render("#overview")).toContain('class="ar-launcher" aria-label="Mở Trợ lý AI"');
+    expect(render("#roadmap")).toContain('class="ar-launcher"');
+    expect(render("#assistant")).not.toContain("ar-launcher");
+    expect(render("#overview", advisor)).not.toContain("ar-launcher");
+  });
 });
 
 describe("one step to start (GVHD 2026-11-13, plan \"Một bước để bắt đầu\", 2026-11-14)", () => {

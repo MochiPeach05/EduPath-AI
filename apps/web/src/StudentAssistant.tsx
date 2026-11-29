@@ -214,7 +214,7 @@ export function offeredQuestions(suggestions: readonly string[], skip: readonly 
 }
 
 /** The student's last question in a conversation (oldest first), or null. */
-function lastQuestion(messages: readonly AssistantMessage[]): string | null {
+export function lastQuestion(messages: readonly AssistantMessage[]): string | null {
   for (let i = messages.length - 1; i >= 0; i -= 1) if (messages[i].role === "user") return messages[i].content;
   return null;
 }
@@ -240,7 +240,8 @@ type Conversation = { threadId: string; messages: AssistantMessage[] };
 type ActionError = { messageId: string; text: string };
 export type Announcement = { text: string; n: number };
 
-function useAssistant() {
+/** The conversations and the open one, shared by the page and the small chat of the corner robot (StudentAssistantMini.tsx). */
+export function useAssistant() {
   // The list is read again every 30 s, when the student comes back to the tab and when an answer is finished, for
   // workerOnline, the suggested questions and other tabs' changes.
   const [list, setList] = useState<ThreadsState | null>(null);
@@ -835,7 +836,9 @@ export function AnswerItem({ message, workerOnline, retrying, error, onRetry, on
  * The suggested next questions above the box; one click asks one. Wide screens keep them to two lines (the server lists
  * the most useful first, so the last ones that do not fit are left out); below 900px they scroll sideways in one line.
  */
-function Suggestions({ questions, disabled, onAsk }: { questions: readonly string[]; disabled: boolean; onAsk: (question: string) => void }) {
+function Suggestions({ questions, disabled, onAsk, idPrefix = "as" }: {
+  questions: readonly string[]; disabled: boolean; onAsk: (question: string) => void; idPrefix?: string;
+}) {
   const list = useRef<HTMLUListElement>(null);
   const key = questions.join("\n");
   useLayoutEffect(() => {
@@ -861,8 +864,8 @@ function Suggestions({ questions, disabled, onAsk }: { questions: readonly strin
     void document.fonts?.ready.then(() => { if (active) fit(); });
     return () => { active = false; observer?.disconnect(); };
   }, [key]);
-  return <div className="as-suggestions" role="group" aria-labelledby="as-suggestions-label">
-    <span id="as-suggestions-label" className="as-suggestions-label">Gợi ý</span>
+  return <div className="as-suggestions" role="group" aria-labelledby={`${idPrefix}-suggestions-label`}>
+    <span id={`${idPrefix}-suggestions-label`} className="as-suggestions-label">Gợi ý</span>
     <ul ref={list} className="as-suggestion-list">
       {questions.map((question) => <li key={question}>
         <button type="button" className="as-suggestion" disabled={disabled} onClick={() => onAsk(question)}>{question}</button>
@@ -873,11 +876,12 @@ function Suggestions({ questions, disabled, onAsk }: { questions: readonly strin
 
 /**
  * waiting: the open conversation still loads, so whether it waits for an answer is not known yet. The suggested questions
- * step aside while a question is sent or answered, and wait (disabled) while the conversation loads.
+ * step aside while a question is sent or answered, and wait (disabled) while the conversation loads. idPrefix keeps the ids
+ * of the corner robot's chat apart; compact (that chat) keeps one note under the box.
  */
-function Composer({ input, pending, waiting, sending, error, onSend, suggestions, onAsk }: {
+export function Composer({ input, pending, waiting, sending, error, onSend, suggestions, onAsk, idPrefix = "as", compact = false }: {
   input: RefObject<HTMLTextAreaElement | null>; pending: boolean; waiting: boolean; sending: boolean; error: string; onSend: (text: string) => Promise<boolean>;
-  suggestions: readonly string[]; onAsk: (question: string) => void;
+  suggestions: readonly string[]; onAsk: (question: string) => void; idPrefix?: string; compact?: boolean;
 }) {
   const [draft, setDraft] = useState("");
   // The box grows with the question (up to its max-height, then it scrolls).
@@ -899,14 +903,14 @@ function Composer({ input, pending, waiting, sending, error, onSend, suggestions
   const hint = pending ? "Bạn có thể gửi câu hỏi tiếp theo khi trợ lý trả lời xong." : "";
   return <form className="as-composer" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
     <div className="as-composer-inner">
-      {suggestions.length > 0 && !pending && !sending && <Suggestions questions={suggestions} disabled={waiting} onAsk={onAsk} />}
+      {suggestions.length > 0 && !pending && !sending && <Suggestions questions={suggestions} disabled={waiting} onAsk={onAsk} idPrefix={idPrefix} />}
       {error && <p className="as-send-error" role="alert">{error}</p>}
       <div className="as-input">
-        <label htmlFor="as-question" className="sr-only">Câu hỏi của bạn</label>
+        <label htmlFor={`${idPrefix}-question`} className="sr-only">Câu hỏi của bạn</label>
         {/* Clicking the pen puts the caret in the box. */}
-        <label htmlFor="as-question" className="as-input-icon" aria-hidden="true"><Icon name="edit" /></label>
-        <textarea id="as-question" ref={input} rows={1} value={draft} maxLength={ASSISTANT_MAX_QUESTION} placeholder="Nhập câu hỏi của bạn tại đây…"
-          aria-describedby={hint ? "as-composer-hint as-composer-notes" : "as-composer-notes"}
+        <label htmlFor={`${idPrefix}-question`} className="as-input-icon" aria-hidden="true"><Icon name="edit" /></label>
+        <textarea id={`${idPrefix}-question`} ref={input} rows={1} value={draft} maxLength={ASSISTANT_MAX_QUESTION} placeholder="Nhập câu hỏi của bạn tại đây…"
+          aria-describedby={hint ? `${idPrefix}-composer-hint ${idPrefix}-composer-notes` : `${idPrefix}-composer-notes`}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             // Enter sends, Shift+Enter starts a new line; an input method still composing a word keeps its Enter.
@@ -919,13 +923,13 @@ function Composer({ input, pending, waiting, sending, error, onSend, suggestions
         </button>
       </div>
       {(hint || length >= COUNTER_FROM) && <div className="as-composer-meta">
-        {hint && <p id="as-composer-hint">{hint}</p>}
+        {hint && <p id={`${idPrefix}-composer-hint`}>{hint}</p>}
         {length >= COUNTER_FROM && <p className={`as-counter${length >= ASSISTANT_MAX_QUESTION ? " is-full" : ""}`}>
           {length.toLocaleString("vi-VN")}/{ASSISTANT_MAX_QUESTION.toLocaleString("vi-VN")} ký tự</p>}
       </div>}
-      <div id="as-composer-notes" className="as-notes">
+      <div id={`${idPrefix}-composer-notes`} className="as-notes">
         <p>Trợ lý AI có thể nhầm. Hãy kiểm tra lại với cố vấn học tập trước khi đăng ký học phần.</p>
-        <p>Câu hỏi và câu trả lời được lưu trong tài khoản của bạn; bạn có thể xóa cuộc trò chuyện bất cứ lúc nào.</p>
+        {!compact && <p>Câu hỏi và câu trả lời được lưu trong tài khoản của bạn; bạn có thể xóa cuộc trò chuyện bất cứ lúc nào.</p>}
       </div>
     </div>
   </form>;

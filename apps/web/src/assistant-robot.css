@@ -1,0 +1,181 @@
+/* Trợ lý AI in the corner (AssistantRobot.tsx, 2026-11-30): the 3D robot at the bottom right of the student pages and the
+   small chat that opens beside it, a narrow Trợ lý AI (StudentAssistantMini.tsx, student-assistant.css). Native <dialog>s
+   of the pages sit in the top layer above it. On a phone the chat takes the bottom of the screen and the robot steps aside. */
+.ar-root {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+.ar-root > * { pointer-events: auto; }
+
+.ar-launcher {
+  position: relative;
+  flex: none;
+  width: 124px;
+  height: 156px;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.ar-launcher:focus-visible { outline: 3px solid var(--ep-action); outline-offset: 2px; }
+/* A soft shadow under the robot's feet once it shows. */
+.ar-launcher::before {
+  content: "";
+  position: absolute;
+  left: 24%;
+  right: 24%;
+  bottom: 4px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(16 24 40 / 26%), transparent);
+  opacity: 0;
+  transition: opacity .4s ease;
+}
+.ar-root.is-ready .ar-launcher::before { opacity: 1; }
+.ar-canvas { position: relative; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .45s ease, transform .2s ease; }
+.ar-root.is-ready .ar-canvas { opacity: 1; }
+.ar-launcher:hover .ar-canvas { transform: translateY(-2px); }
+.ar-fallback {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--ep-action);
+  color: #fff;
+  box-shadow: 0 8px 22px rgb(181 22 57 / 32%);
+  transition: opacity .3s ease;
+}
+.ar-fallback svg { width: 26px; height: 26px; }
+.ar-root.is-ready .ar-fallback { opacity: 0; pointer-events: none; }
+.ar-bubble {
+  position: absolute;
+  right: calc(100% - 10px);
+  top: 16px;
+  width: max-content;
+  max-width: 220px;
+  padding: 8px 12px;
+  border: 1px solid var(--sw-border);
+  border-radius: 12px 12px 4px 12px;
+  background: #fff;
+  color: var(--sw-ink);
+  box-shadow: 0 8px 24px rgb(16 24 40 / 14%);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: left;
+  opacity: 0;
+  transform: translateX(6px);
+  transition: opacity .2s ease, transform .2s ease;
+  pointer-events: none;
+}
+.ar-launcher:hover .ar-bubble, .ar-launcher:focus-visible .ar-bubble, .ar-root.is-greeting .ar-bubble { opacity: 1; transform: none; }
+.ar-root.is-open .ar-bubble { display: none; }
+
+/* The chat: the colours of Trợ lý AI (student-assistant.css sets them on its page). */
+.ar-panel {
+  --as-ai: #1c4182;
+  --as-ai-soft: #e6eef9;
+  --as-ai-line: #cfdaeb;
+  --as-ai-wash: #f4f7fc;
+  --as-width: none;
+  display: flex;
+  flex-direction: column;
+  width: min(390px, calc(100vw - 160px));
+  height: min(600px, calc(100 * var(--ep-vh) - var(--sw-header-height, 92px) - 36px));
+  min-height: 340px;
+  overflow: hidden;
+  border: 1px solid var(--sw-border);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 18px 48px rgb(16 24 40 / 20%), 0 2px 6px rgb(16 24 40 / 8%);
+}
+.ar-head { display: flex; flex: none; align-items: center; gap: 8px; padding: 10px 8px 10px 14px; border-bottom: 1px solid var(--sw-border); background: #fbf6f7; }
+.ar-head-icon { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--as-ai-soft); color: var(--as-ai); }
+.ar-head-icon svg { width: 18px; height: 18px; }
+.ar-head-text { flex: 1; min-width: 0; }
+.ar-head-text h2 { margin: 0; color: var(--sw-ink); font-size: 15px; line-height: 1.3; }
+.ar-head-text p { margin: 0; color: var(--sw-muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.ar-icon { display: grid; flex: none; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--sw-ink); cursor: pointer; }
+.ar-icon:hover:not(:disabled) { background: #f1e4e8; }
+.ar-icon:focus-visible { outline: 2px solid var(--ep-action); outline-offset: 1px; }
+.ar-icon:disabled { opacity: .4; cursor: default; }
+.ar-icon svg { width: 18px; height: 18px; }
+.ar-loading { margin: auto; color: var(--sw-muted); font-size: 13px; }
+
+.ar-panel .as-offline { margin: 10px 12px 0; }
+.ar-panel .as-scroll { padding: 14px 14px 12px; }
+.ar-panel .as-messages { gap: 16px; }
+.ar-panel .as-question { max-width: 88%; font-size: 13.5px; }
+.ar-panel .as-answer { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; }
+.ar-panel .as-avatar { width: 28px; height: 28px; }
+.ar-panel .as-state { margin-top: 24px; }
+.ar-panel :is(.sw-primary, .sw-outline):is(.as-small, .ar-small) { --ep-button-height: 34px; padding: 5px 12px; font-size: 12.5px; }
+.ar-panel :is(.as-small, .ar-small) > svg { width: 16px; height: 16px; }
+.ar-panel .as-composer { padding: 10px 12px; }
+.ar-panel .as-input textarea { max-height: 120px; }
+.ar-panel .as-send { --ep-button-height: 40px; flex: none; width: 40px; padding: 0; }
+.ar-panel :is(.as-send-label, .as-suggestions-label) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+/* The suggested questions keep to one line that scrolls sideways, so the question box keeps its place. */
+.ar-panel .as-suggestion-list { flex-wrap: nowrap; margin: -6px -12px; padding: 6px 12px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.ar-panel .as-suggestion-list::-webkit-scrollbar { display: none; }
+.ar-panel .as-suggestion-list > li { flex: none; max-width: none; }
+.sw-shell .ar-panel .as-suggestion { white-space: nowrap; }
+.ar-panel .as-notes { font-size: 11px; }
+
+.ar-welcome { display: grid; gap: 12px; }
+.ar-welcome-lead { margin: 0; color: var(--sw-ink); font-size: 13.5px; line-height: 1.6; }
+.ar-starters { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+/* .ar-panel first: the shell's "button { border: 0 }" (student-workspace.css) is stronger than a single class. */
+.ar-panel .ar-starter {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--sw-border);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--sw-ink);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+.ar-panel .ar-starter:hover:not(:disabled) { border-color: #c08494; background: #fbf6f7; }
+.ar-panel .ar-starter:focus-visible { outline: 2px solid var(--ep-action); outline-offset: 1px; }
+.ar-panel .ar-starter:disabled { opacity: .6; cursor: default; }
+.ar-panel .ar-starter svg { flex: none; width: 17px; height: 17px; margin-top: 1px; color: var(--ep-action); }
+
+@media (max-width: 600px) {
+  .ar-launcher { width: 92px; height: 116px; }
+  .ar-bubble { top: 8px; max-width: 180px; font-size: 12.5px; }
+  .ar-root.is-open { left: 0; right: 0; bottom: 0; }
+  .ar-root.is-open .ar-launcher { display: none; }
+  .ar-panel {
+    flex: 1;
+    width: 100%;
+    height: min(78dvh, 640px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-bottom: 0;
+    border-radius: 16px 16px 0 0;
+  }
+  /* 16px keeps phones from zooming into the field. */
+  .ar-panel .as-input textarea { font-size: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ar-canvas, .ar-bubble, .ar-fallback, .ar-launcher::before { transition: none; }
+  .ar-launcher:hover .ar-canvas { transform: none; }
+}
