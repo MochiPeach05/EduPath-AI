@@ -5,7 +5,7 @@
 // password, which opens the whole account). Google's refresh token is kept encrypted (gmail-store.ts) and renewed into
 // an access token when mail goes out. Render's free plan blocks SMTP, so mail goes over HTTPS to the Gmail API.
 import { createHash, randomBytes } from "node:crypto";
-import { escapeHtml, vietnamTime, type MailMessage, type MailResult } from "./messages.js";
+import { emailLayout, vietnamTime, type MailMessage, type MailResult } from "./email-layout.js";
 
 export const GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 export const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -129,21 +129,47 @@ export function encodeHeader(text: string): string {
   return words.map((word) => `=?UTF-8?B?${Buffer.from(word, "utf8").toString("base64")}?=`).join("\r\n ");
 }
 
-/** The message as Gmail's API takes it: an RFC 2822 text with an HTML body in base64, the whole base64url-encoded. */
-export function gmailRaw(from: { name: string; address: string }, message: MailMessage): string {
+/** base64 in lines of 76 characters, as MIME writes a body. */
+const base64Lines = (data: Buffer) => data.toString("base64").replace(/.{76}(?=.)/g, "$&\r\n");
+const encodeRaw = (lines: readonly string[]) => Buffer.from(lines.join("\r\n"), "utf8").toString("base64url");
+
+/**
+ * The message as Gmail's API takes it: an RFC 2822 text, base64url-encoded. Only HTML: one text/html part in base64. With a
+ * plain text (email-layout.ts): multipart/alternative, the plain text then the HTML; the HTML goes in multipart/related with
+ * the pictures it shows by Content-ID ("cid:…"), so the logos need no download.
+ */
+export function gmailRaw(from: { name: string; address: string }, message: MailMessage, boundary = randomBytes(12).toString("hex")): string {
   const address = (value: string) => value.replace(/[\r\n<>",]/g, "").trim();
-  const body = Buffer.from(message.html, "utf8").toString("base64").replace(/.{76}(?=.)/g, "$&\r\n");
-  const text = [
+  const head = [
     `From: "${from.name.replace(/["\r\n]/g, "")}" <${address(from.address)}>`,
     `To: ${address(message.to)}`,
     `Subject: ${encodeHeader(message.subject)}`,
     "MIME-Version: 1.0",
-    "Content-Type: text/html; charset=UTF-8",
-    "Content-Transfer-Encoding: base64",
-    "",
-    body,
-  ].join("\r\n");
-  return Buffer.from(text, "utf8").toString("base64url");
+  ];
+  const html = ["Content-Type: text/html; charset=UTF-8", "Content-Transfer-Encoding: base64", "", base64Lines(Buffer.from(message.html, "utf8"))];
+  const images = message.images ?? [];
+  const related = `related-${boundary}`;
+  const withImages = images.length ? [
+    `Content-Type: multipart/related; boundary="${related}"`, "",
+    `--${related}`, ...html,
+    ...images.flatMap((image) => {
+      const name = image.filename.replace(/[^\w.-]/g, "");
+      return [
+        `--${related}`, `Content-Type: ${image.contentType}; name="${name}"`, "Content-Transfer-Encoding: base64",
+        `Content-ID: <${image.cid.replace(/[<>\s]/g, "")}>`, `Content-Disposition: inline; filename="${name}"`, "", base64Lines(image.data),
+      ];
+    }),
+    `--${related}--`,
+  ] : html;
+  if (message.text === undefined) return encodeRaw([...head, ...withImages]);
+  const alternative = `alternative-${boundary}`;
+  return encodeRaw([
+    ...head,
+    `Content-Type: multipart/alternative; boundary="${alternative}"`, "",
+    `--${alternative}`, "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", base64Lines(Buffer.from(message.text, "utf8")),
+    `--${alternative}`, ...withImages,
+    `--${alternative}--`, "",
+  ]);
 }
 
 /** Gmail's limits answered with 403 or 429: worth another try later, like Graph's 429. */
@@ -259,19 +285,22 @@ export class GmailMailbox implements GmailService {
   }
 }
 
-/** The test message of Gmail: from EduPath AI's Gmail to the admin's own school mailbox. It carries no student data. */
+/**
+ * The test message ("Gửi email thử cho chính tôi", 2026-11-29): from the connected Gmail to the admin's own address, in the
+ * frame every email uses, saying what it proves. It carries no student data.
+ */
 export function gmailTestMessage(to: string, name: string, from: string, sentAt: Date, webOrigin: string): MailMessage {
-  const page = new URL("/quantri/gui-thong-bao", `${webOrigin}/`).toString();
-  const paragraph = (text: string) => `<p style="margin:0 0 12px">${text}</p>`;
-  return {
+  const at = vietnamTime(sentAt);
+  return emailLayout({
     to,
     subject: "[EduPath AI] Thư thử gửi thông báo qua email",
-    html: `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;line-height:1.55;color:#1f2330">
-${paragraph(`Chào ${escapeHtml(name)},`)}
-${paragraph(`Đây là thư thử của EduPath AI, gửi lúc ${vietnamTime(sentAt)} từ hộp thư Gmail ${escapeHtml(from)} đến hộp thư của bạn.`)}
-${paragraph("Bạn nhận được thư này nghĩa là EduPath AI gửi được email thông báo qua Gmail. Chưa có thư nào được gửi đến sinh viên.")}
-${paragraph(`<a href="${escapeHtml(page)}" style="color:#b51639;font-weight:700">Mở trang Gửi thông báo</a>`)}
-<p style="margin:16px 0 0;color:#667085;font-size:12px">Thư tự động từ EduPath AI · Khoa Công nghệ Thông tin, Trường Đại học Văn Lang.</p>
-</div>`,
-  };
+    preheader: `EduPath AI đã gửi được email từ hộp thư Gmail ${from}.`,
+    badge: { text: "Gửi thành công", tone: "success" },
+    heading: "Thư thử gửi thông báo qua email",
+    name: name || null,
+    body: `Đây là thư thử của EduPath AI, gửi lúc ${at} từ hộp thư Gmail ${from} đến hộp thư của bạn.\n\nBạn nhận được thư này nghĩa là EduPath AI gửi được email thông báo qua Gmail. Chưa có thư nào được gửi đến sinh viên.`,
+    details: [["Gửi từ", from], ["Gửi đến", to], ["Thời gian gửi", at]],
+    note: "Nếu thư này nằm trong mục Email rác (Junk), hãy đánh dấu “Không phải thư rác” để các thư sau của EduPath AI vào Hộp thư đến.",
+    button: { label: "Mở trang Gửi thông báo", href: new URL("/quantri/gui-thong-bao", `${webOrigin}/`).toString() },
+  });
 }

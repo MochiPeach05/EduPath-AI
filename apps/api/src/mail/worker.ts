@@ -82,9 +82,13 @@ async function claimJobs(deps: MailWorkerDeps, sender: string, limit: number): P
   const name = (value: string | null) => (value ? personName(value) : null);
   return [
     ...announcements.map((mail): Job => ({ table: "ad_announcement_emails", id: mail.id, address: mail.address, attempts: mail.attempts,
-      message: (to) => announcementMailMessage({ to, name: name(mail.name), title: mail.title, body: mail.body, link: mail.link, sender: mail.sender }, webOrigin) })),
+      message: (to) => announcementMailMessage({
+        to, name: name(mail.name), title: mail.title, body: mail.body, link: mail.link, sender: mail.sender, sentAt: mail.createdAt,
+      }, webOrigin) })),
     ...notifications.map((mail): Job => ({ table: "stu_notification_emails", id: mail.id, address: mail.address, attempts: mail.attempts,
-      message: (to) => notificationMailMessage({ to, name: name(mail.name), title: mail.title, body: mail.body, link: mail.link, linkLabel: mail.linkLabel }, webOrigin) })),
+      message: (to) => notificationMailMessage({
+        to, name: name(mail.name), title: mail.title, body: mail.body, link: mail.link, linkLabel: mail.linkLabel, kind: mail.kind, createdAt: mail.createdAt,
+      }, webOrigin) })),
   ];
 }
 

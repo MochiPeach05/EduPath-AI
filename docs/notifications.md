@@ -68,6 +68,15 @@ Không dùng mật khẩu Gmail hay mật khẩu ứng dụng: Render gói free 
 - Google từ chối refresh token (`invalid_grant`: gỡ quyền ở tài khoản Google, đổi mật khẩu…) thì `last_error = grant_required`, thư đến hạn chuyển `failed` và trang hiện "Kết nối lại"; kết nối lại xong bấm "Gửi lại email lỗi".
 - Chính sách 2026-11-29 (không hỏi lại, như 2026-11-08): Google (Gmail) thay Microsoft trong mục Đối tác cung cấp dịch vụ cho việc gửi email.
 
+## Khung email (29/11/2026)
+Người dùng gửi ảnh một email mẫu: "Tôi muốn giao diện khi người dùng nhận mail phải đẹp như thế này nè đẹp hơn cũng được các bộ khung xung quanh như vậy là mặc định luôn á". Mọi email (thông báo của Khoa, thông báo tự động, thư thử) dùng chung một khung (`apps/api/src/mail/email-layout.ts`):
+- Nền xám, thẻ trắng rộng 600 px bo góc: logo EduPath AI và dòng "Hệ thống đánh giá năng lực và tư vấn lộ trình học tập – Trường Đại học Văn Lang", vạch đỏ #b51639; nhãn màu (xanh lá: đã xong, cam: cần chú ý hay chưa xong, xanh dương: thông tin, đỏ: thông báo của Khoa hay EduPath AI); tiêu đề; "Xin chào **họ tên**,"; nội dung; bảng thông tin (người gửi hay loại thông báo, thời gian, trang trên EduPath AI); khung ghi chú cùng màu nhãn; nút đỏ; chân thư "TRƯỜNG ĐẠI HỌC VĂN LANG" với email hỗ trợ và các cơ sở như chân trang của web; dải xanh navy #010433 có logo Văn Lang trắng và "AI ĐỒNG HÀNH · HỌC TẬP BỨT PHÁ".
+- Khung không ghi tên Khoa: thông báo gửi dưới tên EduPath AI không được xưng là Khoa (25/11/2026); chỉ nội dung từng thư ghi người gửi.
+- Chỉ dùng bảng và style viết thẳng vào thẻ để Gmail và Outlook hiện giống nhau; ở màn hình điện thoại thẻ co theo chiều rộng.
+- Hai logo nằm ngay trong thư (multipart/related, `Content-ID`; `apps/web/public/email-edupath-logo.png`, `email-vlu-logo-white.png`, xem `ASSETS.md`) nên vẫn hiện khi Render đang ngủ và không cần bấm "tải hình ảnh"; kèm bản chữ thuần (multipart/alternative) cho trình đọc thư không hiện HTML. Đọc không được tệp logo thì thư ghi chữ thay ảnh.
+- Thời gian trong bảng: lúc gửi thông báo (`ad_announcements.created_at`) hay lúc ghi thông báo tự động (`stu_notifications.created_at`); nhãn theo loại thông báo (`stu_notification_emails.kind`).
+- Trang Gửi thông báo, thẻ xem trước Email, vẽ đúng khung này.
+
 ## Email của thông báo (AD-NOTI-04, 05; 23/11/2026)
 Người dùng duyệt: "Làm cả 04, 05, 06", "Chỉ sinh viên đã có tài khoản", "Cập nhật, không hỏi lại" (chính sách 2026-11-23 thêm dòng email, không hỏi lại sự đồng ý), "Dùng mặc định".
 - Trang Gửi thông báo, mục Kênh gửi: ô "Email trường của sinh viên" (dùng được khi Gmail đã kết nối và Google chưa thu hồi; chưa kết nối thì có nút "Mở Cài đặt thông báo"), nút "Gửi email thử cho chính tôi" (`POST /mail-sender/test`: từ Gmail đến địa chỉ của tài khoản đang đăng nhập; gửi bản đang soạn nếu đã có tiêu đề và nội dung).

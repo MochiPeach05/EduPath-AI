@@ -27,6 +27,8 @@ export async function queueNotificationEmails(db: Db, notificationIds: readonly 
 /** A message taken by the worker: where it goes and what the notification says. */
 export type ClaimedNotificationEmail = {
   id: string; address: string | null; attempts: number; title: string; body: string; link: string | null; linkLabel: string | null; name: string | null;
+  /** The notification's kind (its badge) and when it was written. */
+  kind?: string; createdAt?: Date | string;
 };
 
 /** Takes up to `limit` due messages of one sender (status sending), oldest first, skipping locked ones. */
@@ -38,8 +40,9 @@ export async function claimDueNotificationEmails(db: Db, senderId: string, limit
         WHERE e.status='pending' AND e.next_attempt_at<=now() AND e.sender_id=$1 AND n.deleted_at IS NULL
         ORDER BY e.created_at,e.id LIMIT $2 FOR UPDATE OF e SKIP LOCKED),
       claimed AS (UPDATE stu_notification_emails e SET status='sending',attempts=e.attempts+1,updated_at=now() FROM picked WHERE e.id=picked.id
-        RETURNING e.id,e.notification_id,e.user_id,e.address,e.attempts)
-      SELECT c.id,c.address,c.attempts,n.title,n.body,n.link,n.link_label AS "linkLabel",COALESCE(NULLIF(btrim(p.full_name),''),u.display_name) AS name
+        RETURNING e.id,e.notification_id,e.user_id,e.address,e.attempts,e.kind)
+      SELECT c.id,c.address,c.attempts,c.kind,n.created_at AS "createdAt",n.title,n.body,n.link,n.link_label AS "linkLabel",
+        COALESCE(NULLIF(btrim(p.full_name),''),u.display_name) AS name
       FROM claimed c JOIN stu_notifications n ON n.id=c.notification_id
         LEFT JOIN users u ON u.id=c.user_id LEFT JOIN student_profiles p ON p.user_id=c.user_id
       ORDER BY c.id`, [senderId, limit]);

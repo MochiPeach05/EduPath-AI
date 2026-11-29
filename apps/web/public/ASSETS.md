@@ -20,5 +20,7 @@ The logo, the favicon and the campus photo were reduced to what the pages draw: 
 | `vlu-campus-800.webp` | 800 × 533 | 110 264 | Landing hero and campus story (`<picture>`, WebP quality 70) |
 | `vlu-campus-1200.webp` | 1200 × 800 | 239 318 | The same on 2x screens and phones |
 | `edupath-og.png` | 1200 × 630 | 118 824 | Link previews (`og:image` in `index.html`): the logo on white and a brand-red band (#b51639) with "Đánh giá năng lực · Lộ trình học tập · Định hướng nghề nghiệp" in Segoe UI Semibold |
+| `email-edupath-logo.png` | 420 × 140 | 10 600 | Header of every email (`apps/api/src/mail/email-layout.ts`, shown at 210 × 70, sent inside the message by Content-ID) and the compose page's email preview: `edupath-logo.png` flattened on white, 96 colours |
+| `email-vlu-logo-white.png` | 252 × 64 | 4 271 | Navy band at the foot of every email (shown at 126 × 32) and the preview: `vlu-logo-horizontal.png` with its red turned white and the V inside the shield navy, flattened on #010433, 48 colours |
 
 The originals were `edupath-logo.png` 2172 × 724 (526 173 bytes), `edupath-favicon.png` 505 × 457 (174 231 bytes) and `vlu-campus.jpg` 2100 × 1400 (1 036 723 bytes); they are in the git history. `og:image` needs an absolute address: `https://edupath-ai-q28n.onrender.com/edupath-og.png`, to change with the domain.

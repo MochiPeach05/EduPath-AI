@@ -210,7 +210,7 @@ export function createAnnouncementsRouter(pool: DatabasePool | undefined, webOri
     const preview = Boolean(title && body);
     const name = personName(user.name);
     const message = preview
-      ? announcementMailMessage({ to, name, title, body, link, sender: input.sender ?? "khoa" }, webOrigin)
+      ? announcementMailMessage({ to, name, title, body, link, sender: input.sender ?? "khoa", sentAt: new Date() }, webOrigin)
       : gmailTestMessage(to, name, box.address, new Date(), webOrigin);
     const result = await box.send(message);
     if (!result.ok) throw new AnnouncementError("send_failed", 502, { code: result.code });

@@ -62,7 +62,7 @@ describe("the mail worker (AD-NOTI-04; Gmail only since 2026-11-29)", () => {
     expect(sent.map((message) => message.to)).toEqual(["a@example.edu", "b@example.edu"]);
     expect(sent[0]!.subject).toBe("[EduPath AI] Lịch đăng ký học phần");
     // The greeting names the student, not the whole display name.
-    expect(sent[0]!.html).toContain("Chào Trần Minh An,");
+    expect(sent[0]!.html).toContain("Xin chào <strong>Trần Minh An</strong>,");
     expect(updates.map((update) => [update.kind, update.params[0]])).toEqual([["sent", "a"], ["sent", "b"]]);
   });
 
@@ -74,7 +74,8 @@ describe("the mail worker (AD-NOTI-04; Gmail only since 2026-11-29)", () => {
 
   it("sends the automatic notifications' emails within the same 6 a round, after the announcements", async () => {
     const automatic: ClaimedNotificationEmail[] = [
-      { id: "n1", address: "n1@example.edu", attempts: 1, title: "Lộ trình AI đã sẵn sàng", body: "Mở Lộ trình học tập để xem.", link: "#roadmap", linkLabel: "Mở Lộ trình học tập", name: "Trần Minh An" },
+      { id: "n1", address: "n1@example.edu", attempts: 1, title: "Lộ trình AI đã sẵn sàng", body: "Mở Lộ trình học tập để xem.", link: "#roadmap", linkLabel: "Mở Lộ trình học tập", name: "Trần Minh An",
+        kind: "roadmap_ready", createdAt: new Date("2026-11-29T03:05:00Z") },
     ];
     const { deps, updates, limits, sent } = setup({ claimed: [mail("a"), mail("b")], automatic });
     expect(await runMailTick(deps)).toEqual({ sent: 3, retried: 0, failed: 0 });
@@ -83,6 +84,9 @@ describe("the mail worker (AD-NOTI-04; Gmail only since 2026-11-29)", () => {
     expect(sent[2]!.subject).toBe("[EduPath AI] Lộ trình AI đã sẵn sàng");
     expect(sent[2]!.html).toContain(">Mở Lộ trình học tập trên EduPath AI</a>");
     expect(sent[2]!.html).toContain("Thư này do EduPath AI gửi tự động");
+    // The notification's kind and moment reach the email.
+    expect(sent[2]!.html).toContain(">Đã tạo xong</span>");
+    expect(sent[2]!.html).toContain(">10:05 29/11/2026</td>");
     expect(updates.map((update) => [update.kind, update.params[0]])).toEqual([["sent", "a"], ["sent", "b"], ["auto-sent", "n1"]]);
 
     // A full round of announcements leaves no room this round.

@@ -288,7 +288,7 @@ describe("announcement emails through the connected Gmail", () => {
       .send({ title: " Lịch đăng ký học phần ", body: "Mở từ 01/12.", link: "#plans" }).expect(200);
     expect(draft.body.preview).toBe(true);
     expect(fake.sent[1]!.subject).toBe("[EduPath AI] Lịch đăng ký học phần");
-    expect(fake.sent[1]!.html).toContain("Chào Nguyễn Văn Cán Bộ,");
+    expect(fake.sent[1]!.html).toContain("Xin chào <strong>Nguyễn Văn Cán Bộ</strong>,");
     expect(fake.sent[1]!.html).toContain("https://edupath.example/dashboard#plans");
     // Anything but the draft's fields is refused: the address is never the caller's choice.
     await request(app).post("/a/mail-sender/test").set("Origin", origin).send({ to: "khac@example.edu" }).expect(400, { error: "invalid_input" });

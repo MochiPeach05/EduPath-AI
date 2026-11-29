@@ -92,6 +92,24 @@ describe("a message through Gmail", () => {
     expect(Buffer.from(body!.replace(/\r\n/g, ""), "base64").toString("utf8")).toBe("<p>Xin chào Trần Minh An</p>");
   });
 
+  it("sends a plain text beside the HTML, and the logos inside the message by Content-ID", () => {
+    const image = { cid: "edupath-logo@edupath-ai", filename: "email-edupath-logo.png", contentType: "image/png" as const, data: Buffer.from("png-bytes") };
+    const raw = gmailRaw({ name: "EduPath AI", address: "edupath.mau@gmail.com" }, { to: "an@example.edu", subject: "S", html: "<p>Xin chào</p>", text: "Xin chào", images: [image] }, "b1");
+    const text = Buffer.from(raw, "base64url").toString("utf8");
+    const decode = (part: string) => Buffer.from(part.split("\r\n\r\n")[1]!.replace(/\r\n/g, ""), "base64").toString("utf8");
+    expect(text).toContain('Content-Type: multipart/alternative; boundary="alternative-b1"');
+    const [, plainPart, htmlPart] = text.split("--alternative-b1");
+    expect(plainPart).toContain("Content-Type: text/plain; charset=UTF-8");
+    expect(decode(plainPart!.trim())).toBe("Xin chào");
+    expect(htmlPart).toContain('Content-Type: multipart/related; boundary="related-b1"');
+    const [, html, picture] = htmlPart!.split("--related-b1");
+    expect(decode(html!.trim())).toBe("<p>Xin chào</p>");
+    expect(picture).toContain("Content-ID: <edupath-logo@edupath-ai>");
+    expect(picture).toContain('Content-Disposition: inline; filename="email-edupath-logo.png"');
+    expect(decode(picture!.trim())).toBe("png-bytes");
+    expect(text.trimEnd().endsWith("--alternative-b1--")).toBe(true);
+  });
+
   it("sends with the access token and reads Gmail's limits as temporary", async () => {
     const message = { to: "an@example.edu", subject: "S", html: "<p>B</p>" };
     const from = { name: "EduPath AI", address: "edupath.mau@gmail.com" };
