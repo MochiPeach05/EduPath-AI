@@ -7,6 +7,7 @@
 import type { DatabasePool } from "../db/pool.js";
 import type { MailConsentClient, MailToken } from "../auth/mail-consent-client.js";
 import { personName } from "../users/person-name.js";
+import { GmailError, type GmailService, type OpenGmail } from "./gmail.js";
 import type { MailMessage, MailResult, SendMail } from "./graph-mail.js";
 import type { MailGrantStore } from "./grants.js";
 import { announcementMailMessage, notificationMailMessage } from "./messages.js";
@@ -23,6 +24,8 @@ export type MailWorkerDeps = {
   client: MailConsentClient;
   grants: MailGrantStore;
   sendMail: SendMail;
+  /** Gmail (2026-11-29): when given, every due message leaves from its one connected mailbox, whoever sent it. */
+  gmail?: GmailService;
   webOrigin: string;
   perTick?: number;
   log?: (line: string) => void;
@@ -58,6 +61,24 @@ export async function runMailTick(deps: MailWorkerDeps, options: { tidy?: boolea
     await tidyNotificationEmails(db);
   }
   const senders = [...new Set([...await sendersWithDueEmails(db), ...await sendersWithDueNotificationEmails(db)])];
+  if (deps.gmail) {
+    if (!senders.length) return outcome;
+    let mailbox: OpenGmail;
+    try {
+      mailbox = await deps.gmail.open();
+    } catch (error) {
+      const code = error instanceof GmailError ? error.code : "token_failed";
+      if (code === "not_connected" || code === "grant_required") {
+        // No Gmail connected, or Google refused it: Cài đặt thông báo says so, and "Gửi lại email lỗi" sends these later.
+        for (const sender of senders) outcome.failed += await failSender(db, sender, "grant_required");
+      } else {
+        log(`[MAIL] Gmail did not answer (${code}); the messages wait for the next round`);
+      }
+      return outcome;
+    }
+    for (const sender of senders) await sendJobs(db, await claimJobs(deps, sender), (message) => mailbox.send(message), outcome);
+    return outcome;
+  }
   for (const sender of senders) {
     const grant = await grants.load(sender);
     if (!grant) {
@@ -81,36 +102,46 @@ export async function runMailTick(deps: MailWorkerDeps, options: { tidy?: boolea
       continue;
     }
     if (token.cache !== grant.cache) await grants.save({ ...grant, cache: token.cache });
-    const limit = deps.perTick ?? EMAILS_PER_TICK;
-    const announcements = await claimDueEmails(db, sender, limit);
-    const notifications = await claimDueNotificationEmails(db, sender, limit - announcements.length);
-    const name = (value: string | null) => (value ? personName(value) : null);
-    const jobs: Job[] = [
-      ...announcements.map((mail): Job => ({ table: "ad_announcement_emails", id: mail.id, address: mail.address, attempts: mail.attempts,
-        message: (to) => announcementMailMessage({ to, name: name(mail.name), title: mail.title, body: mail.body, link: mail.link, sender: mail.sender }, webOrigin) })),
-      ...notifications.map((mail): Job => ({ table: "stu_notification_emails", id: mail.id, address: mail.address, attempts: mail.attempts,
-        message: (to) => notificationMailMessage({ to, name: name(mail.name), title: mail.title, body: mail.body, link: mail.link, linkLabel: mail.linkLabel }, webOrigin) })),
-    ];
-    for (const job of jobs) {
-      if (!job.address) {
-        await markEmailFailed(db, job.id, "no_address", job.table);
-        outcome.failed += 1;
-        continue;
-      }
-      const result = await sendMail(token.accessToken, job.message(job.address));
-      if (result.ok) {
-        await markEmailSent(db, job.id, job.table);
-        outcome.sent += 1;
-      } else if (isTemporary(result) && job.attempts < MAX_ATTEMPTS) {
-        await markEmailRetry(db, job.id, result.code, retryDelayMinutes(job.attempts), job.table);
-        outcome.retried += 1;
-      } else {
-        await markEmailFailed(db, job.id, result.code, job.table);
-        outcome.failed += 1;
-      }
-    }
+    await sendJobs(db, await claimJobs(deps, sender), (message) => sendMail(token.accessToken, message), outcome);
   }
   return outcome;
+}
+
+/** A sender's due messages, at most perTick a round, announcements first. */
+async function claimJobs(deps: MailWorkerDeps, sender: string): Promise<Job[]> {
+  const { db, webOrigin } = deps;
+  const limit = deps.perTick ?? EMAILS_PER_TICK;
+  const announcements = await claimDueEmails(db, sender, limit);
+  const notifications = await claimDueNotificationEmails(db, sender, limit - announcements.length);
+  const name = (value: string | null) => (value ? personName(value) : null);
+  return [
+    ...announcements.map((mail): Job => ({ table: "ad_announcement_emails", id: mail.id, address: mail.address, attempts: mail.attempts,
+      message: (to) => announcementMailMessage({ to, name: name(mail.name), title: mail.title, body: mail.body, link: mail.link, sender: mail.sender }, webOrigin) })),
+    ...notifications.map((mail): Job => ({ table: "stu_notification_emails", id: mail.id, address: mail.address, attempts: mail.attempts,
+      message: (to) => notificationMailMessage({ to, name: name(mail.name), title: mail.title, body: mail.body, link: mail.link, linkLabel: mail.linkLabel }, webOrigin) })),
+  ];
+}
+
+/** Sends the claimed messages one by one: sent, a later try for a temporary failure (1, 5, 15 minutes), else failed. */
+async function sendJobs(db: MailWorkerDeps["db"], jobs: readonly Job[], send: (message: MailMessage) => Promise<MailResult>, outcome: TickOutcome): Promise<void> {
+  for (const job of jobs) {
+    if (!job.address) {
+      await markEmailFailed(db, job.id, "no_address", job.table);
+      outcome.failed += 1;
+      continue;
+    }
+    const result = await send(job.message(job.address));
+    if (result.ok) {
+      await markEmailSent(db, job.id, job.table);
+      outcome.sent += 1;
+    } else if (isTemporary(result) && job.attempts < MAX_ATTEMPTS) {
+      await markEmailRetry(db, job.id, result.code, retryDelayMinutes(job.attempts), job.table);
+      outcome.retried += 1;
+    } else {
+      await markEmailFailed(db, job.id, result.code, job.table);
+      outcome.failed += 1;
+    }
+  }
 }
 
 /** Runs runMailTick every `intervalMs` (15 s), tidying once a minute, never two rounds at once; stop() ends it. */

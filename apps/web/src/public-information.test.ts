@@ -123,13 +123,22 @@ describe("public policy, terms and FAQ", () => {
   });
 
   it("says the Khoa may send its announcements to the school address too, how long the outcome is kept, without asking again (2026-11-23)", () => {
-    expect(policyUpdatedAt).toBe("23/11/2026");
     expect(policyBlocks).toContain("Gửi thông báo đến chuông thông báo trên EduPath AI và, khi Khoa chọn, đến email trường của bạn: thông báo của Khoa và những loại thông báo tự động Khoa bật gửi email.");
-    expect(policyBlocks.find((text) => text.startsWith("Microsoft: "))).toContain("gửi email thông báo đến email trường của bạn từ hộp thư trường của cán bộ Khoa");
     expect(policyBlocks.find((text) => text.startsWith("Email thông báo:"))).toContain("90 ngày");
     const update = policyBlocks.find((text) => text.startsWith("Bản cập nhật ngày 23/11/2026"));
     for (const part of ["những loại thông báo tự động Khoa bật gửi email", "không lưu trong mục Thư đã gửi của họ", "chỉ đến sinh viên đã có tài khoản EduPath AI",
       "90 ngày", "Bạn không cần đồng ý lại."]) expect(update).toContain(part);
+  });
+
+  it("says the emails leave from the Gmail of EduPath AI through Google, which may only send, without asking again (2026-11-29)", () => {
+    expect(policyUpdatedAt).toBe("29/11/2026");
+    expect(policyBlocks).toContain("Microsoft: dịch vụ đăng nhập bằng tài khoản trường.");
+    expect(policyBlocks.find((text) => text.startsWith("Google (Gmail, từ ngày 29/11/2026): "))).toContain("EduPath AI chỉ có quyền gửi thư, không đọc hộp thư này.");
+    expect(policyBlocks.find((text) => text.startsWith("Email thông báo:"))).toContain("mục Đã gửi của hộp thư Gmail gửi đi");
+    const update = policyBlocks.find((text) => text.startsWith("Bản cập nhật ngày 29/11/2026"));
+    for (const part of ["hộp thư Gmail của EduPath AI, gửi qua Google", "không đọc được thư trong đó", "mục Đã gửi", "90 ngày", "Bạn không cần đồng ý lại."]) {
+      expect(update).toContain(part);
+    }
   });
 
   it("renders the support e-mail in FAQ answers as a link", () => {

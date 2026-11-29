@@ -292,6 +292,10 @@ export const AUDIT_ROUTES: readonly AuditRoute[] = [
     describe: ({ result }) => (obj(result).preview === true ? "Gửi bản thông báo đang soạn đến email của chính mình để xem trước" : "Gửi email thử đến hộp thư của chính mình") },
   { method: "DELETE", path: "/announcements/mail-sender", kind: "notify", action: "Thu hồi quyền gửi email",
     describe: () => "Thu hồi quyền gửi email thông báo từ hộp thư trường của mình" },
+  { method: "POST", path: "/announcements/gmail/connect", kind: "notify", action: "Kết nối Gmail gửi email",
+    skip: "chỉ mở trang Google; lần kết nối thành công ghi ở auth/router.ts /google/callback" },
+  { method: "DELETE", path: "/announcements/gmail", kind: "notify", action: "Ngắt kết nối Gmail gửi email",
+    describe: ({ result }) => `Ngắt kết nối hộp thư Gmail ${str(obj(result).address) || ""} gửi email thông báo`.replace("  ", " ") },
   { method: "POST", path: "/announcements/:id/emails/retry", kind: "notify", action: "Gửi lại email lỗi",
     describe: ({ params, result }) => {
       const requeued = num(obj(result).requeued);

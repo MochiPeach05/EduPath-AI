@@ -3,6 +3,7 @@ import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MailConsentClient } from "../auth/mail-consent-client.js";
 import type { DatabasePool } from "../db/pool.js";
+import { GmailError, type GmailService, type GmailStatus, type OpenGmail } from "../mail/gmail.js";
 import type { MailMessage, MailResult } from "../mail/graph-mail.js";
 import type { MailGrant, MailGrantStore, MailSenderStatus } from "../mail/grants.js";
 import { createAnnouncementsRouter } from "./admin-router.js";
@@ -20,7 +21,7 @@ const announcement = (extra: Record<string, unknown> = {}) => ({
 
 type Rows = (sql: string, params: unknown[]) => { rowCount: number; rows: unknown[] } | undefined;
 type Mail = { client: MailConsentClient; grants: MailGrantStore; sendMail: (token: string, message: MailMessage) => Promise<MailResult> };
-function setup(options: { role?: string; admin?: boolean; rows?: Rows; mail?: Mail } = {}) {
+function setup(options: { role?: string; admin?: boolean; rows?: Rows; mail?: Mail; gmail?: GmailService } = {}) {
   const query = vi.fn(async (sql: string, params: unknown[] = []) => {
     if (sql.startsWith("SELECT id FROM users WHERE id=$1 AND entra_tenant_id=$2 AND is_active")) {
       return options.admin === false ? { rowCount: 0, rows: [] } : { rowCount: 1, rows: [{ id: ADMIN }] };
@@ -31,12 +32,18 @@ function setup(options: { role?: string; admin?: boolean; rows?: Rows; mail?: Ma
   const pool = { query, connect: vi.fn(async () => ({ query, release })) } as unknown as DatabasePool;
   const app = express();
   app.use(express.json());
+  const session: Record<string, unknown> = {
+    user: { userId: ADMIN, tenantId: "t", role: options.role ?? "admin", name: "Nguyễn Văn Cán Bộ" },
+    save: (done: (error?: unknown) => void) => done(),
+  };
   app.use((req, _res, next) => {
-    Object.assign(req, { session: { user: { userId: ADMIN, tenantId: "t", role: options.role ?? "admin", name: "Nguyễn Văn Cán Bộ" } } });
+    Object.assign(req, { session });
     next();
   });
-  app.use("/a", createAnnouncementsRouter(pool, origin, { staffEmailDomains: new Set(["vlu.edu.vn"]), ...(options.mail ? { mail: options.mail } : {}) }));
-  return { app, query, release, sql: () => query.mock.calls.map(([text, params]) => [String(text), params] as const) };
+  app.use("/a", createAnnouncementsRouter(pool, origin, {
+    staffEmailDomains: new Set(["vlu.edu.vn"]), ...(options.mail ? { mail: options.mail } : {}), ...(options.gmail ? { gmail: options.gmail } : {}),
+  }));
+  return { app, query, release, session, sql: () => query.mock.calls.map(([text, params]) => [String(text), params] as const) };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -246,11 +253,11 @@ function mailFakes(options: { status?: MailSenderStatus | null; grant?: MailGran
 
 describe("announcement emails and notification settings", () => {
   it("says whether email can be sent and from which mailbox, and forgets the permission on request", async () => {
-    expect((await request(setup().app).get("/a/mail-sender").expect(200)).body).toEqual({ available: false, sender: null });
+    expect((await request(setup().app).get("/a/mail-sender").expect(200)).body).toEqual({ available: false, provider: "microsoft", sender: null });
     const fakes = mailFakes();
     const { app } = setup({ mail: fakes.mail });
     expect((await request(app).get("/a/mail-sender").expect(200)).body).toEqual({
-      available: true, sender: { address: "can.bo@example.edu", grantedAt: "2026-11-23T02:00:00.000Z", lastError: null },
+      available: true, provider: "microsoft", sender: { address: "can.bo@example.edu", grantedAt: "2026-11-23T02:00:00.000Z", lastError: null },
     });
     await request(app).delete("/a/mail-sender").expect(403, { error: "invalid_origin" });
     await request(app).delete("/a/mail-sender").set("Origin", origin).expect(204);
@@ -402,6 +409,101 @@ describe("announcement emails and notification settings", () => {
     expect(retried.body.requeued).toBe(2);
     expect(db.state.requeuedFrom).toEqual([ADMIN]);
     await request(app).post("/a/settings/retry-emails").set("Origin", origin).send({ all: true }).expect(400, { error: "invalid_input" });
+  });
+});
+
+// Gmail (2026-11-29, user: "tôi muốn chuyển qua dùng gmail"): one connected mailbox sends every email. Made-up addresses only;
+// nothing reaches Google.
+function gmailFake(options: { status?: GmailStatus | null; open?: () => Promise<OpenGmail>; result?: MailResult; disconnected?: boolean } = {}) {
+  const status: GmailStatus | null = options.status === undefined
+    ? { address: "edupath.mau@gmail.com", connectedAt: "2026-11-29T02:00:00.000Z", connectedBy: "Nguyễn Văn Cán Bộ", lastError: null } : options.status;
+  const sent: MailMessage[] = [];
+  const gmail: GmailService = {
+    status: vi.fn(async () => status),
+    open: vi.fn(options.open ?? (async () => ({
+      address: status?.address ?? "", send: async (message: MailMessage) => { sent.push(message); return options.result ?? { ok: true as const }; },
+    }))),
+    consentUrl: vi.fn((transaction: { state: string }) => `https://accounts.example/consent?state=${transaction.state}`),
+    connect: vi.fn(),
+    disconnect: vi.fn(async () => options.disconnected !== false),
+  };
+  return { gmail, sent };
+}
+
+describe("email through Gmail (2026-11-29)", () => {
+  it("says the one connected Gmail sends every email, over an admin's own Microsoft permission", async () => {
+    const { gmail } = gmailFake();
+    expect((await request(setup({ gmail, mail: mailFakes().mail }).app).get("/a/mail-sender").expect(200)).body).toEqual({
+      available: true, provider: "gmail", sender: { address: "edupath.mau@gmail.com", grantedAt: "2026-11-29T02:00:00.000Z", lastError: null },
+    });
+    expect((await request(setup({ gmail: gmailFake({ status: null }).gmail }).app).get("/a/mail-sender").expect(200)).body)
+      .toEqual({ available: true, provider: "gmail", sender: null });
+  });
+
+  it("opens Google's consent page for one request kept in the session, and disconnects on request", async () => {
+    await request(setup().app).post("/a/gmail/connect").set("Origin", origin).send({}).expect(503, { error: "gmail_unavailable" });
+    const { gmail } = gmailFake();
+    const { app, session } = setup({ gmail });
+    await request(app).post("/a/gmail/connect").send({}).expect(403, { error: "invalid_origin" });
+    const started = await request(app).post("/a/gmail/connect").set("Origin", origin).send({}).expect(200);
+    const pending = session.gmailConnect as { state: string; verifier: string; createdAt: number };
+    expect(pending.state).toMatch(/^[\w-]{20,}$/);
+    expect(pending.verifier).toMatch(/^[\w-]{40,}$/);
+    expect(started.body.url).toBe(`https://accounts.example/consent?state=${pending.state}`);
+    const gone = await request(app).delete("/a/gmail").set("Origin", origin).send({}).expect(200);
+    expect(gone.body).toMatchObject({ address: "edupath.mau@gmail.com", mail: { available: true, provider: "gmail" } });
+    expect(gmail.disconnect).toHaveBeenCalled();
+    await request(setup({ gmail: gmailFake({ status: null, disconnected: false }).gmail }).app).delete("/a/gmail").set("Origin", origin).send({}).expect(404, { error: "not_found" });
+  });
+
+  it("sends the test from the Gmail to the admin's own school mailbox, the draft when it has a title and a text", async () => {
+    const rows: Rows = (text) => (text.includes("AS address FROM users u WHERE u.id=$1") ? { rowCount: 1, rows: [{ address: "can.bo@vlu.edu.vn" }] } : undefined);
+    const fake = gmailFake();
+    const { app } = setup({ rows, gmail: fake.gmail });
+    expect((await request(app).post("/a/mail-sender/test").set("Origin", origin).send({}).expect(200)).body).toEqual({ sent: true, to: "can.bo@vlu.edu.vn", preview: false });
+    expect(fake.sent[0]).toMatchObject({ to: "can.bo@vlu.edu.vn", subject: "[EduPath AI] Thư thử gửi thông báo qua email" });
+    expect(fake.sent[0]!.html).toContain("từ hộp thư Gmail edupath.mau@gmail.com");
+    const draft = await request(app).post("/a/mail-sender/test").set("Origin", origin).send({ title: "Lịch đăng ký học phần", body: "Mở từ 01/12." }).expect(200);
+    expect(draft.body.preview).toBe(true);
+    expect(fake.sent[1]!.subject).toBe("[EduPath AI] Lịch đăng ký học phần");
+    // Not connected, refused by Google, or Gmail's own refusal.
+    await request(setup({ rows, gmail: gmailFake({ status: null }).gmail }).app).post("/a/mail-sender/test").set("Origin", origin).send({}).expect(409, { error: "gmail_required" });
+    await request(setup({ rows, gmail: gmailFake({ open: async () => { throw new GmailError("grant_required"); } }).gmail }).app)
+      .post("/a/mail-sender/test").set("Origin", origin).send({}).expect(409, { error: "gmail_required" });
+    await request(setup({ rows, gmail: gmailFake({ result: { ok: false, status: 400, code: "invalidArgument" } }).gmail }).app)
+      .post("/a/mail-sender/test").set("Origin", origin).send({}).expect(502, { error: "send_failed", code: "invalidArgument" });
+  });
+
+  it("sends an announcement by email from the connected Gmail only", async () => {
+    const rows: Rows = (text) => (text.startsWith("SELECT u.id FROM users u") ? { rowCount: 2, rows: [{ id: A }, { id: B }] }
+      : text.startsWith("WITH r AS (SELECT u.id AS user_id") ? { rowCount: 1, rows: [{ queued: 2, noAddress: 0 }] }
+      : text.includes("WHERE a.id=$1") ? { rowCount: 1, rows: [announcement({
+        emailRequested: true, emailFrom: "edupath.mau@gmail.com", email: { total: 2, sent: 0, pending: 2, failed: 0, cancelled: 0, noAddress: 0 },
+      })] } : undefined);
+    const send = (app: express.Express) => request(app).post("/a").set("Origin", origin).send({ title: "Lịch đăng ký học phần", body: "Mở từ 01/12.", email: true });
+    await send(setup({ rows, gmail: gmailFake({ status: null }).gmail }).app).expect(409, { error: "gmail_required" });
+    await send(setup({ rows, gmail: gmailFake({ status: { address: "edupath.mau@gmail.com", connectedAt: "2026-11-29T02:00:00.000Z", connectedBy: null, lastError: "grant_required" } }).gmail }).app)
+      .expect(409, { error: "gmail_required" });
+    const { app, sql } = setup({ rows, gmail: gmailFake().gmail });
+    expect((await send(app).expect(201)).body.announcement.email).toMatchObject({ from: "edupath.mau@gmail.com", total: 2 });
+    const marked = sql().find(([text]) => text.startsWith("UPDATE ad_announcements SET email_requested=true"))!;
+    expect((marked[1] as unknown[]).slice(1)).toEqual([ADMIN, "edupath.mau@gmail.com"]);
+  });
+
+  it("turns a kind's email on once Gmail is connected, naming a sender for the queue, and has no mailbox of one's own", async () => {
+    const without = settingsDb();
+    await request(setup({ rows: without.rows, gmail: gmailFake({ status: null }).gmail }).app).put("/a/settings/roadmap").set("Origin", origin).send({ email: true })
+      .expect(409, { error: "gmail_required" });
+    const db = settingsDb();
+    const { app } = setup({ rows: db.rows, gmail: gmailFake().gmail });
+    const listed = (await request(app).get("/a/settings").expect(200)).body.mail;
+    expect(listed).toMatchObject({ available: true, provider: "gmail", gmail: { address: "edupath.mau@gmail.com" }, sender: { address: "edupath.mau@gmail.com", mine: false } });
+    const on = await request(app).put("/a/settings/roadmap").set("Origin", origin).send({ email: true }).expect(200);
+    expect(on.body.setting).toMatchObject({ key: "roadmap", email: true });
+    expect(db.state.sender).toBe(ADMIN);
+    await request(app).post("/a/settings/mail-sender").set("Origin", origin).send({}).expect(409, { error: "gmail_managed" });
+    const retried = await request(app).post("/a/settings/retry-emails").set("Origin", origin).send({}).expect(200);
+    expect(retried.body.requeued).toBe(2);
   });
 });
 

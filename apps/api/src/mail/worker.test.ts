@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MailConsentClient } from "../auth/mail-consent-client.js";
 import type { DatabasePool } from "../db/pool.js";
+import { GmailError, type GmailService, type OpenGmail } from "./gmail.js";
 import type { MailMessage, MailResult } from "./graph-mail.js";
 import type { MailGrant, MailGrantStore } from "./grants.js";
 import type { ClaimedNotificationEmail } from "./notification-outbox.js";
@@ -122,5 +123,45 @@ describe("the mail worker (AD-NOTI-04, 2026-11-23)", () => {
     expect(await runMailTick(passing.deps)).toEqual({ sent: 0, retried: 0, failed: 0 });
     expect(passing.updates).toEqual([]);
     expect(passing.log).toHaveBeenCalledWith(expect.stringContaining("network_error"));
+  });
+});
+
+// Gmail (2026-11-29): one connected mailbox sends every sender's messages; nothing reaches Google.
+describe("the mail worker with Gmail (2026-11-29)", () => {
+  const gmailOf = (open: () => Promise<OpenGmail>): GmailService => ({
+    status: vi.fn(async () => null), open: vi.fn(open), consentUrl: vi.fn(() => ""), connect: vi.fn(), disconnect: vi.fn(async () => true),
+  });
+
+  it("sends the due messages of both queues from the connected Gmail, never through an admin's Microsoft permission", async () => {
+    const automatic: ClaimedNotificationEmail[] = [{ id: "n1", address: "n1@example.edu", attempts: 1, title: "Lộ trình AI đã xong", body: "Mở để xem.", link: "#roadmap", linkLabel: "Mở Lộ trình học tập", name: null }];
+    const { deps, updates, grants, client, sendMail } = setup({ claimed: [mail("a")], automatic });
+    const sent: MailMessage[] = [];
+    const gmail = gmailOf(async () => ({ address: "edupath.mau@gmail.com", send: async (message: MailMessage) => { sent.push(message); return { ok: true as const }; } }));
+    expect(await runMailTick({ ...deps, gmail }, { tidy: false })).toEqual({ sent: 2, retried: 0, failed: 0 });
+    expect(sent.map((message) => message.to)).toEqual(["a@example.edu", "n1@example.edu"]);
+    expect(updates.map((update) => update.kind)).toEqual(["sent", "auto-sent"]);
+    expect(gmail.open).toHaveBeenCalledTimes(1);
+    expect(grants.load).not.toHaveBeenCalled();
+    expect(client.acquireToken).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("fails the due messages while no Gmail is connected or Google refuses it, and waits when Google does not answer", async () => {
+    for (const code of ["not_connected", "grant_required"]) {
+      const none = setup({ claimed: [mail("a")] });
+      expect(await runMailTick({ ...none.deps, gmail: gmailOf(async () => { throw new GmailError(code); }) }, { tidy: false })).toEqual({ sent: 0, retried: 0, failed: 5 });
+      expect(none.updates).toEqual([{ kind: "failDue", params: [SENDER, "grant_required"] }, { kind: "auto-failDue", params: [SENDER, "grant_required"] }]);
+    }
+    const passing = setup({ claimed: [mail("a")] });
+    expect(await runMailTick({ ...passing.deps, gmail: gmailOf(async () => { throw new GmailError("network_error"); }) }, { tidy: false })).toEqual({ sent: 0, retried: 0, failed: 0 });
+    expect(passing.updates).toEqual([]);
+    expect(passing.log).toHaveBeenCalledWith(expect.stringContaining("network_error"));
+  });
+
+  it("retries a message Gmail limits, like any temporary failure", async () => {
+    const { deps, updates } = setup({ claimed: [mail("a")] });
+    const gmail = gmailOf(async () => ({ address: "edupath.mau@gmail.com", send: async () => ({ ok: false as const, status: 429, code: "userRateLimitExceeded" }) }));
+    expect(await runMailTick({ ...deps, gmail }, { tidy: false })).toEqual({ sent: 0, retried: 1, failed: 0 });
+    expect(updates).toEqual([{ kind: "retry", params: ["a", "userRateLimitExceeded", 1] }]);
   });
 });

@@ -29,6 +29,10 @@ const environmentSchema = z.object({
   AI_CONCURRENCY: z.string().optional(),
   AI_THINKING: z.string().optional(),
   AI_DAILY_NEURONS: z.string().optional(),
+  // Gmail sends every email (2026-11-29, mail/gmail.ts): the OAuth client of EduPath AI's Google Cloud project. Without both,
+  // email stays on the Microsoft Graph permissions of each admin.
+  GOOGLE_MAIL_CLIENT_ID: z.string().optional(),
+  GOOGLE_MAIL_CLIENT_SECRET: z.string().optional(),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   WEB_ORIGIN: z.url().optional(),
@@ -137,6 +141,8 @@ export interface AppConfig {
   };
   authDefaultRole: "student" | "none";
   staffEmailDomains: ReadonlySet<string>;
+  /** Gmail sends every email when set (GOOGLE_MAIL_CLIENT_ID and _SECRET); Google sends the admin back to redirectUri. */
+  gmail?: { clientId: string; clientSecret: string; redirectUri: string };
 }
 
 export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -202,6 +208,12 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
       allowedTenantIds
     },
     authDefaultRole: parsed.AUTH_DEFAULT_ROLE,
+    ...(parsed.GOOGLE_MAIL_CLIENT_ID?.trim() && parsed.GOOGLE_MAIL_CLIENT_SECRET?.trim() ? {
+      gmail: {
+        clientId: parsed.GOOGLE_MAIL_CLIENT_ID.trim(), clientSecret: parsed.GOOGLE_MAIL_CLIENT_SECRET.trim(),
+        redirectUri: new URL("/api/auth/google/callback", `${webOrigin}/`).toString(),
+      },
+    } : {}),
     staffEmailDomains: new Set(
       parsed.STAFF_EMAIL_DOMAINS.split(",")
         .map((value) => value.trim().toLowerCase().replace(/^@/, ""))

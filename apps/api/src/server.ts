@@ -5,6 +5,8 @@ import { MsalMailConsentClient } from "./auth/mail-consent-client.js";
 import { mailGrantKey } from "./mail/grant-crypto.js";
 import { sendGraphMail } from "./mail/graph-mail.js";
 import { PostgresMailGrantStore } from "./mail/grants.js";
+import { GmailMailbox } from "./mail/gmail.js";
+import { PostgresGmailStore } from "./mail/gmail-store.js";
 import { startMailWorker } from "./mail/worker.js";
 import { loadConfig } from "./config.js";
 import { runDatabaseMigrations } from "./db/migrate.js";
@@ -41,6 +43,10 @@ async function startServer(): Promise<void> {
     // Announcement emails (AD-NOTI-04, 2026-11-23): the senders' permissions are kept encrypted with a key from SESSION_SECRET.
     const mailConsentClient = new MsalMailConsentClient(config);
     const mailGrants = databasePool ? new PostgresMailGrantStore(databasePool, mailGrantKey(config.session.secret)) : undefined;
+    // Gmail (2026-11-29): with GOOGLE_MAIL_CLIENT_ID and _SECRET every email leaves from the Gmail an admin connected.
+    const gmail = config.gmail && databasePool
+      ? new GmailMailbox(config.gmail, new PostgresGmailStore(databasePool, mailGrantKey(config.session.secret))) : undefined;
+    if (gmail) console.log("[MAIL] Emails go out through Gmail");
     const userRepository = databasePool
       ? new PostgresUserRepository(databasePool)
       : new MemoryUserRepository();
@@ -49,6 +55,7 @@ async function startServer(): Promise<void> {
       microsoftAuthClient,
       mailConsentClient,
       ...(mailGrants ? { mailGrants } : {}),
+      ...(gmail ? { gmail } : {}),
       userRepository,
       ...(databasePool ? {
         databasePool,
@@ -62,7 +69,7 @@ async function startServer(): Promise<void> {
     let cloudWorker: ReturnType<typeof startCloudAiWorker> | null = null;
     // The announcement emails go out from this process, a few every 15 seconds (mail/worker.ts).
     const mailWorker = databasePool && mailGrants
-      ? startMailWorker({ db: databasePool, client: mailConsentClient, grants: mailGrants, sendMail: sendGraphMail, webOrigin: config.webOrigin })
+      ? startMailWorker({ db: databasePool, client: mailConsentClient, grants: mailGrants, sendMail: sendGraphMail, webOrigin: config.webOrigin, ...(gmail ? { gmail } : {}) })
       : null;
     const server = app.listen(config.port, () => {
       console.log(`EduPath API listening on http://localhost:${config.port}`);

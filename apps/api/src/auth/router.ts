@@ -2,6 +2,8 @@ import { canAccessAdmin, canManageAdmin } from "./types.js";
 import { randomUUID } from "node:crypto";
 import { Router, type Request } from "express";
 import type { AppConfig } from "../config.js";
+import { auditActorOf, type AuditActor, type AuditEntryInput } from "../admin/audit/record.js";
+import { GmailError, gmailTransactionFresh, type GmailService } from "../mail/gmail.js";
 import { sendGraphMail, testMailMessage, type SendMail } from "../mail/graph-mail.js";
 import type { MailGrantStore } from "../mail/grants.js";
 import { personName } from "../users/person-name.js";
@@ -32,6 +34,10 @@ interface AuthRouterDependencies {
   sendMail?: SendMail;
   /** Where the permission is kept for the announcement emails (AD-NOTI-04); without it the consent only sends the test. */
   mailGrants?: MailGrantStore;
+  /** Gmail (2026-11-29): Google sends the admin back to /google/callback after "Kết nối Gmail". */
+  gmail?: GmailService;
+  /** Nhật ký thao tác for the Gmail connection (admin/audit/record.ts recordAudit). */
+  audit?: (actor: AuditActor, entry: AuditEntryInput) => Promise<void>;
   now?: () => Date;
 }
 
@@ -115,9 +121,51 @@ export function createAuthRouter({
   mailConsentClient,
   sendMail = sendGraphMail,
   mailGrants,
+  gmail,
+  audit,
   now = () => new Date()
 }: AuthRouterDependencies): Router {
   const router = Router();
+
+  /**
+   * Where Google sends the admin back after "Kết nối Gmail" (2026-11-29, notifications/admin-router.ts POST /gmail/connect):
+   * the request must be this session's and fresh, the admin still signed in; then the permission is kept (mail/gmail.ts
+   * connect) and Cài đặt thông báo says how it went (?gmail=connected, denied, expired, signed_out, failed&code=…).
+   */
+  router.get("/google/callback", async (request, response) => {
+    const back = (outcome: string, code?: string | null) => {
+      const url = new URL("/quantri/cai-dat-thong-bao", `${config.webOrigin}/`);
+      url.searchParams.set("gmail", outcome);
+      if (code && /^[A-Za-z0-9_.-]{1,80}$/.test(code)) url.searchParams.set("code", code);
+      return url.toString();
+    };
+    const transaction = request.session.gmailConnect;
+    delete request.session.gmailConnect;
+    const user = request.session.user;
+    let target: string;
+    if (!transaction || !isSafeEqual(request.query.state, transaction.state)) target = back("failed", "invalid_state");
+    else if (typeof request.query.error === "string") target = back(request.query.error === "access_denied" ? "denied" : "failed", request.query.error);
+    else if (!gmailTransactionFresh(transaction, now().getTime())) target = back("expired");
+    else if (!user || !canManageAdmin(user.role)) target = back("signed_out");
+    else if (!gmail) target = back("failed", "gmail_unavailable");
+    else if (typeof request.query.code !== "string" || !request.query.code) target = back("failed", "missing_code");
+    else {
+      try {
+        const status = await gmail.connect(request.query.code, transaction.verifier, user.userId);
+        await audit?.(auditActorOf(user), {
+          kind: "notify", action: "Kết nối Gmail gửi email", summary: `Kết nối hộp thư Gmail ${status.address} để gửi email thông báo`,
+          method: "GET", path: "/api/auth/google/callback",
+        });
+        target = back("connected");
+      } catch (error) {
+        const code = error instanceof GmailError ? error.code : "connect_failed";
+        console.error(`[MAIL] Gmail was not connected (${code})`);
+        target = back("failed", code);
+      }
+    }
+    await saveSession(request);
+    response.redirect(target);
+  });
 
   /**
    * "Cho phép gửi email" (AD-NOTI-04, 2026-11-23): a staff member who can send announcements asks Microsoft for the

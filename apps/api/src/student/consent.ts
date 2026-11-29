@@ -25,10 +25,12 @@ import type { DatabasePool } from "../db/pool.js";
 // withdraws the consent (student/survey.ts surveyUsable).
 // 2026-11-23 (user: "Cập nhật, không hỏi lại"): the Khoa's announcements may go to the student's school address too
 // (AD-NOTI-04, mail/worker.ts); no one is asked again.
+// 2026-11-29 (user: "tôi muốn chuyển qua dùng gmail"): those emails leave from the one Gmail of EduPath AI through Google
+// (mail/gmail.ts) instead of the sender's school mailbox through Microsoft; no one is asked again, as on 2026-11-08.
 // Must equal `policyVersion` in apps/web/src/public-information.ts (checked by consent.test.ts).
-export const TRANSCRIPT_POLICY_VERSION = "2026-11-23";
+export const TRANSCRIPT_POLICY_VERSION = "2026-11-29";
 /**
- * The oldest policy version whose consents still count, so 2026-10-26, 2026-10-28, 2026-10-29, 2026-10-31, 2026-11-03, 2026-11-08, 2026-11-10 and 2026-11-23 ask no one again (user,
+ * The oldest policy version whose consents still count, so 2026-10-26, 2026-10-28, 2026-10-29, 2026-10-31, 2026-11-03, 2026-11-08, 2026-11-10, 2026-11-23 and 2026-11-29 ask no one again (user,
  * 2026-10-26: "không để lại ghi chú gì hết"); new consents are recorded under TRANSCRIPT_POLICY_VERSION. Must equal
  * `consentValidSince` in apps/web/src/public-information.ts (checked by consent.test.ts).
  */

@@ -38,6 +38,8 @@
  * GET    /mail-sender                                 → MailSenderState                                    (whether email can be sent, and from which mailbox the caller allowed it)
  * DELETE /mail-sender                                 → 204                                                (EduPath AI forgets the caller's permission)
  * POST   /mail-sender/test { title?, body?, link? }   → { sent: true; to: string; preview: boolean }       (one message to the caller's own mailbox: the draft when it has a title and a text)
+ * POST   /gmail/connect {}                            → { url: string }                                    (Google's consent page, "Kết nối Gmail"; 2026-11-29)
+ * DELETE /gmail                                       → { address: string | null; mail: AutoMailState }    ("Ngắt kết nối Gmail")
  * GET    /settings                                    → { items: NotificationSetting[]; mail: AutoMailState }
  * PUT    /settings/:key { enabled?, email? }          → { setting: NotificationSetting; mail: AutoMailState }    (the bell off takes the email off; the first email on without a working sender makes the caller's mailbox the sender)
  * POST   /settings/mail-sender {}                     → { mail: AutoMailState }                            ("Dùng hộp thư của tôi")
@@ -147,7 +149,14 @@ export type AnnouncementEmail = {
 
 /** A member's permission to send from their school mailbox; lastError "grant_required" when Microsoft asks to allow again. */
 export type MailSender = { address: string; grantedAt: string; lastError: string | null };
-export type MailSenderState = { available: boolean; sender: MailSender | null };
+/**
+ * Where email leaves from: "microsoft", each admin's own school mailbox (2026-11-23); "gmail", the one Gmail an admin
+ * connected on Cài đặt thông báo (2026-11-29, user: "tôi muốn chuyển qua dùng gmail"), whoever sends.
+ */
+export type MailProvider = "microsoft" | "gmail";
+export type MailSenderState = { available: boolean; provider?: MailProvider; sender: MailSender | null };
+/** The connected Gmail: lastError "grant_required" once Google refused it (connect again). */
+export type GmailStatus = { address: string; connectedAt: string; connectedBy: string | null; lastError: string | null };
 
 /** A message that did not go out: failed (error: Microsoft's code or grant_required, sender_missing) or no_address. */
 export type EmailProblem = {
@@ -184,6 +193,9 @@ export type NotificationSetting = {
  */
 export type AutoMailState = {
   available: boolean;
+  provider?: MailProvider;
+  /** With Gmail: the connected mailbox, null while none is. */
+  gmail?: GmailStatus | null;
   sender: { name: string | null; address: string | null; lastError: string | null; mine: boolean } | null;
   me: MailSender | null;
 };

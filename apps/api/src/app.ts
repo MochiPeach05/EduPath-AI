@@ -45,6 +45,8 @@ import type { AuthActivity } from "./auth/activity.js";
 import { createStudentProfilesRouter, type StudentProfileRepository } from "./admin/student-profiles.js";
 import { createAdminAccountsRouter, type AdminAccountRepository } from "./admin/accounts.js";
 import { auditAdminMutations } from "./admin/audit/middleware.js";
+import { recordAudit } from "./admin/audit/record.js";
+import type { GmailService } from "./mail/gmail.js";
 import { createAuditLogRouter } from "./admin/audit/router.js";
 import { createReportsRouter } from "./admin/reports/router.js";
 import { advisorActing, advisorReadOnly, studentUser } from "./advisors/access.js";
@@ -69,6 +71,8 @@ interface CreateAppDependencies {
   sendMail?: SendMail;
   /** The senders' stored permissions (mail/grants.ts): with mailConsentClient, announcements may go by email. */
   mailGrants?: MailGrantStore;
+  /** Gmail (2026-11-29, mail/gmail.ts): when given, every email leaves from its one connected mailbox. */
+  gmail?: GmailService;
 }
 
 const webDistPath = fileURLToPath(new URL("../../web/dist/", import.meta.url));
@@ -84,7 +88,8 @@ export function createApp({
   studentProfileRepository,
   mailConsentClient,
   sendMail,
-  mailGrants
+  mailGrants,
+  gmail
 }: CreateAppDependencies) {
   const app = express();
 
@@ -187,7 +192,8 @@ export function createApp({
     "/api/auth",
     createAuthRouter({
       config, microsoftAuthClient, userRepository, ...(authActivity ? { authActivity } : {}),
-      ...(mailConsentClient ? { mailConsentClient } : {}), ...(sendMail ? { sendMail } : {}), ...(mailGrants ? { mailGrants } : {})
+      ...(mailConsentClient ? { mailConsentClient } : {}), ...(sendMail ? { sendMail } : {}), ...(mailGrants ? { mailGrants } : {}),
+      ...(gmail ? { gmail, audit: (actor, entry) => recordAudit(databasePool, actor, entry) } : {})
     })
   );
 
@@ -259,7 +265,8 @@ export function createApp({
   app.use("/api/student/notifications", createStudentNotificationsRouter(databasePool, config.webOrigin));
   app.use("/api/admin/announcements", createAnnouncementsRouter(databasePool, config.webOrigin, {
     staffEmailDomains: config.staffEmailDomains,
-    ...(mailConsentClient && mailGrants ? { mail: { client: mailConsentClient, grants: mailGrants, sendMail: sendMail ?? sendGraphMail } } : {})
+    ...(mailConsentClient && mailGrants ? { mail: { client: mailConsentClient, grants: mailGrants, sendMail: sendMail ?? sendGraphMail } } : {}),
+    ...(gmail ? { gmail } : {})
   }));
   // AI comments are queued only when AI_WORKER_KEY is configured; otherwise ai_status is 'disabled'.
   const competencyAiQueue = createCompetencyAiQueue({ enabled: Boolean(config.aiWorkerKey) });

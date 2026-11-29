@@ -35,6 +35,16 @@ describe("loadConfig", () => {
     expect(config.session.secure).toBe(true);
     expect(config.database.maxConnections).toBe(10);
     expect(config.database.autoMigrate).toBe(true);
+    expect(config.gmail).toBeUndefined();
+  });
+
+  it("sends email through Gmail only with both Google values, Google sending the admin back to the site (2026-11-29)", () => {
+    const render = { ...baseEnvironment, RENDER_EXTERNAL_HOSTNAME: "edupath-ai-q28n.onrender.com" };
+    expect(loadConfig({ ...render, GOOGLE_MAIL_CLIENT_ID: " client-1.apps.example ", GOOGLE_MAIL_CLIENT_SECRET: " secret-1 " }).gmail).toEqual({
+      clientId: "client-1.apps.example", clientSecret: "secret-1", redirectUri: "https://edupath-ai-q28n.onrender.com/api/auth/google/callback",
+    });
+    expect(loadConfig({ ...render, GOOGLE_MAIL_CLIENT_ID: "client-1" }).gmail).toBeUndefined();
+    expect(loadConfig({ ...render, GOOGLE_MAIL_CLIENT_ID: " ", GOOGLE_MAIL_CLIENT_SECRET: "secret-1" }).gmail).toBeUndefined();
   });
 
   it("keeps configured origins and returns logout to the introduction page", () => {
