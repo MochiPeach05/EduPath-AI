@@ -12,6 +12,7 @@ import type { PoolClient } from "pg";
 import { readReadiness, suggestedQuestions } from "../assistant/readiness.js";
 import { assessWithoutHistory } from "../competency-assessment/calculate.js";
 import { FIT_LABELS } from "../competency-assessment/constants.js";
+import { passedCurriculumElectives } from "../competency-assessment/graduation.js";
 import {
   academicSections, conditionOnlyCodes, courseKey, hasScore, isConditionOnly, latestResultSection, printedCumulativeCredits, printedSummaryNumber,
   studyTermCode, termCode,
@@ -415,8 +416,8 @@ type ProgressArgs = {
  * remaining (passed credits outside the plan's courses leave less to do than the plan lists); rest = remaining − late.
  */
 export function progressOverview({ engine, plan, studyTerm, totalCredits, printedCredits, running = registeredCourses(engine) }: ProgressArgs): { progress: OverviewProgress; late: PlanView["late"] } {
-  const doneGroups = new Set((engine.graduation?.groups ?? []).filter((group) => group.kind === "elective" && group.status === "pass" && group.curriculumElectiveCode)
-    .map((group) => group.curriculumElectiveCode!));
+  // The same groups the engine's plan progress meets (comp-calc-v26/v27).
+  const doneGroups = passedCurriculumElectives(engine.graduation?.groups ?? []);
   const view = plan ? planTermsView(plan, engine.courses, studyTerm, {
     progress: engine.progress, running, excluded: new Set(engine.excludedThesisReplacements ?? []), doneGroups,
   }) : { terms: [], late: [] };

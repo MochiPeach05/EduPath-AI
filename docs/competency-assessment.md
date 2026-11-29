@@ -1,5 +1,14 @@
 # Đánh giá năng lực sinh viên và nhận xét AI
 
+## comp-calc-v27: nối nhóm tự chọn của tiêu chuẩn với CTĐT khi tiêu chuẩn chứa gần trọn nhóm (29/11/2026)
+
+Người dùng 29/11: "Kiểm tra lại các mục thông báo ở dashboard đi". Rà mọi mục Cảnh báo chậm tiến độ trên dữ liệu thật (chỉ đọc, chỉ đếm) và đối chiếu với Xét tốt nghiệp:
+- Môn bắt buộc chưa đạt (35 mục): khớp với Xét tốt nghiệp.
+- Không kịp tín chỉ (21 mục): số tín chỉ còn lại khớp với Xét tốt nghiệp (cần trừ tích lũy in trên bảng điểm, trừ tín chỉ đang học); kế hoạch đào tạo K29 kết thúc ở HK1 2026–2027 (K28, K26 đã kết thúc), nên còn thiếu tín chỉ sau học kỳ này là đúng theo quy tắc.
+- Thiếu tín chỉ tự chọn: 2 sinh viên K28 bị báo thiếu "Chọn 1 trong 3 môn sau (HK2 2024–2025)" trong khi Xét tốt nghiệp ghi nhóm "Tự chọn chuyên ngành" đạt 9/9 TC. Nhóm này của tiêu chuẩn K28 (TC409) có 22 môn, chứa trọn 10 môn của nhóm TC209 trong CTĐT, nhưng luật nối cũ đòi phần trùng chiếm ít nhất một nửa mỗi bên (10/22) nên không nối được, quy tắc v26 không áp dụng.
+
+Từ v27 (`graduation.ts matchCurriculumElective`): nếu không có cặp nào trùng quá nửa mỗi bên, nhóm của tiêu chuẩn nối với nhóm CTĐT có ít nhất 4/5 số môn nằm trong nó (ít nhất 2 môn). Một nhóm CTĐT chỉ được coi là đủ khi mọi nhóm tiêu chuẩn nối tới nó đều đạt (`passedCurriculumElectives`, dùng chung cho tiến độ của bộ tính và Theo dõi tiến độ). Mã nối chỉ dùng cho tiến độ; Xét tốt nghiệp vẫn tính đạt hay chưa trên chính các môn của tiêu chuẩn. Kết quả rà lại: mục thiếu tự chọn từ 20 xuống 18, các loại khác không đổi.
+
 ## comp-calc-v26: tiến độ theo kế hoạch khớp với Xét tốt nghiệp ở nhóm tự chọn (29/11/2026)
 
 Người dùng 29/11, ở trang Nguy cơ: mục Cần chú ý của một sinh viên K29 CNPM không đúng. Sinh viên được báo "Chọn 1 trong 4 môn sau (HK1 2025–2026): còn thiếu 1 học phần", trong khi Xét tốt nghiệp tính nhóm TC209 (TC309 của CTĐT) đủ 9/9 TC nhờ một môn đạt của chuyên ngành khác (quy tắc v24). Tiến độ theo kế hoạch (`plan-progress.ts`) chỉ đếm các môn của nhóm TC309 trong CTĐT nên vẫn thiếu một lần chọn. Từ v26 bộ tính chạy Xét tốt nghiệp trước rồi mới tính tiến độ: lần "Chọn k môn" hay nhóm tín chỉ (TC406) của một nhóm tự chọn mà Xét tốt nghiệp báo đạt được coi là đủ, ở mục trễ, học kỳ đang học và học kỳ tới (`doneGroups`), như Theo dõi tiến độ đã làm từ v20. Ảnh hưởng: Cảnh báo chậm tiến độ ở Tổng quan, trang Nguy cơ, thông báo và dữ kiện của Lộ trình AI; điểm năng lực và Xét tốt nghiệp không đổi. Kiểm tra trên dữ liệu thật (chỉ đọc, chỉ đếm): số sinh viên có mục thiếu tự chọn từ 10 xuống 9, chỉ một sinh viên thay đổi.

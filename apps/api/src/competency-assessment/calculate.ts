@@ -12,7 +12,7 @@ import {
   electiveCodeOf, hasScore, isAttemptedState, isConditionOnly, isPassedState, isStudiedState, physicalEducationFills, termCode, type TranscriptCourseRecord,
   transcriptCourses, uniqueCurriculumCourses, withPhysicalEducationFills,
 } from "./course-state.js";
-import { assessGraduation, assessGraduationGpa, crossSpecialtyCourses, electiveQuotas, graduationCodeAliases, programCreditMap } from "./graduation.js";
+import { assessGraduation, assessGraduationGpa, crossSpecialtyCourses, electiveQuotas, graduationCodeAliases, passedCurriculumElectives, programCreditMap } from "./graduation.js";
 import { physicalEducationGroupsFor, planProgress, type PlanCourseInfo } from "./plan-progress.js";
 import {
   classifyCurriculumSpecialty, type CurriculumSpecialtyClass, fold, specialtyBlocks, specialtyConflict, specialtyCounts,
@@ -874,8 +874,7 @@ function assessAll(inputs: AssessmentInputs, otherCareers: readonly CareerInput[
     const peGroups = Object.values(planRevision.physicalEducationGroups ?? {}).some((codes) => codes.length)
       ? planRevision.physicalEducationGroups : physicalEducationGroupsFor(curriculumCourses);
     // v26: the choices of an elective group Xét tốt nghiệp passes are met, as Theo dõi tiến độ shows them (overview doneGroups).
-    const doneGroups = new Set(graduation.groups.flatMap((group) =>
-      group.kind === "elective" && group.status === "pass" && group.curriculumElectiveCode ? [group.curriculumElectiveCode] : []));
+    const doneGroups = passedCurriculumElectives(graduation.groups);
     progress = planProgress({ plan: planRevision.data, physicalEducationGroups: peGroups, currentTerm: studyTerm, courses: planCourses, quotas, doneGroups });
   }
 

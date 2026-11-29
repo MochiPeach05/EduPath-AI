@@ -55,6 +55,13 @@ export function matchStandardElectiveGroup(courseCodes: readonly string[], stand
 }
 
 /** CTĐT elective code of a standard group (the inverse match). */
+/**
+ * The CTĐT elective group of a standard elective group: the one sharing at least half of each other's courses (overlap), else
+ * (comp-calc-v27, user 2026-11-29) the CTĐT group at least four fifths of whose courses the standard group lists, however
+ * many more it lists: K28's standard "Tự chọn chuyên ngành" (TC409, 22 courses with those of the data and AI specialties)
+ * holds all 10 of the CTĐT's TC209, which overlap refused (10 of 22). Only the plan progress and Theo dõi tiến độ read it
+ * (passedCurriculumElectives); a group passes or fails on the standard's own courses either way.
+ */
 function matchCurriculumElective(group: StandardGroup, standard: Pick<GraduationData, "courses">, electives: readonly ElectiveGroup[]): string | null {
   const codes = standardGroupCodes(standard, group.id);
   let best: { code: string; shared: number; difference: number } | null = null;
@@ -62,7 +69,29 @@ function matchCurriculumElective(group: StandardGroup, standard: Pick<Graduation
     const match = overlap(codes, elective.courseCodes);
     if (match && (!best || match.shared > best.shared || (match.shared === best.shared && match.difference < best.difference))) best = { code: elective.code, ...match };
   }
-  return best?.code ?? null;
+  if (best) return best.code;
+  const listed = new Set(codes);
+  let within: { code: string; shared: number; size: number } | null = null;
+  for (const elective of electives) {
+    const own = new Set(elective.courseCodes.map(courseKey));
+    const shared = [...own].filter((code) => listed.has(code)).length;
+    if (shared < 2 || shared * 5 < own.size * 4) continue;
+    if (!within || shared > within.shared || (shared === within.shared && own.size < within.size)) within = { code: elective.code, shared, size: own.size };
+  }
+  return within?.code ?? null;
+}
+
+/**
+ * The CTĐT elective groups Xét tốt nghiệp passes (comp-calc-v26/v27): every standard elective group matched to the code
+ * passes. Their choices in the training plan need nothing more (plan-progress.ts doneGroups, overview planTermsView).
+ */
+export function passedCurriculumElectives(groups: readonly { kind: string; status: string; curriculumElectiveCode: string | null }[]): Set<string> {
+  const passes = new Map<string, boolean>();
+  for (const group of groups) {
+    if (group.kind !== "elective" || !group.curriculumElectiveCode) continue;
+    passes.set(group.curriculumElectiveCode, (passes.get(group.curriculumElectiveCode) ?? true) && group.status === "pass");
+  }
+  return new Set([...passes].filter(([, pass]) => pass).map(([code]) => code));
 }
 
 export type ElectiveQuota = {

@@ -5,7 +5,7 @@ import { deriveElectiveGroups, transcriptCourses } from "./course-state.js";
 import { syntheticCurriculum, syntheticStandards, syntheticTranscript, type TranscriptRow } from "./fixtures/synthetic-k29.js";
 import {
   assessGraduation, assessGraduationGpa, courseNameKey, decide, electiveQuotas, graduationCodeAliases, graduationGroupLabels, graduationInputs,
-  groupCode, matchStandardElectiveGroup, programCreditMap, readableGroupName, standardCodeAliases, standardCourseCredits,
+  groupCode, matchStandardElectiveGroup, passedCurriculumElectives, programCreditMap, readableGroupName, standardCodeAliases, standardCourseCredits,
 } from "./graduation.js";
 import type { CurriculumCourseInput, GraduationResolution, TriState } from "./types.js";
 
@@ -128,6 +128,28 @@ describe("standard groups are matched by course codes, never by name", () => {
     expect(Object.fromEntries([...withoutStandard].map(([code, quota]) => [code, [quota.quota, quota.source]]))).toEqual({
       TC002: [2, "curriculum"], TC102: [2, "curriculum"], TC309: [null, null], TC406: [null, null],
     });
+  });
+});
+
+describe("comp-calc-v27 (user 2026-11-29): a standard elective group that holds a CTĐT elective group matches it", () => {
+  // K28: the standard's "Tự chọn chuyên ngành" (TC409) lists 22 courses, the 10 of the CTĐT's TC209 among them.
+  const own = Array.from({ length: 10 }, (_, index) => `71ITSE4${String(index).padStart(2, "0")}03`);
+  const others = Array.from({ length: 12 }, (_, index) => `71ITAI4${String(index).padStart(2, "0")}03`);
+  const curriculum = own.map((code) => ctdt(code, 3, "TC209", "Kiến thức chuyên ngành"));
+  const mapped = (codes: string[]) => evaluate(smallStandard([{ id: "E", name: "Nhóm tự chọn TC409", kind: "elective", minimumCredits: 9 }],
+    codes.map((code) => ({ groupId: "E", code, credits: 3 }))), [], { curriculum }).groups.map((group) => [group.code, group.curriculumElectiveCode]);
+
+  it("matches when the standard group lists at least four fifths of the CTĐT group, however many more it lists", () => {
+    expect(mapped([...own, ...others])).toEqual([["TC409", "TC209"]]);
+    expect(mapped([...own.slice(0, 8), ...others])).toEqual([["TC409", "TC209"]]);
+    // 7 of 10 among 19: neither half of each other (overlap) nor four fifths of the CTĐT group.
+    expect(mapped([...own.slice(0, 7), ...others])).toEqual([["TC409", null]]);
+  });
+
+  it("counts a CTĐT group as passed only when every standard group matched to it passes", () => {
+    const group = (status: string, code: string | null, kind = "elective") => ({ kind, status, curriculumElectiveCode: code });
+    expect([...passedCurriculumElectives([group("pass", "TC209"), group("pass", "TC106"), group("fail", "TC106"), group("pass", null), group("pass", "BB", "mandatory")])])
+      .toEqual(["TC209"]);
   });
 });
 

@@ -131,8 +131,13 @@ import type { Confidence, FitCode, GapStatus } from "./types.js";
  * that Xét tốt nghiệp passes is met (plan-progress.ts doneGroups). A K29 CNPM student's TC209 was 9/9 TC on Xét tốt nghiệp with
  * an AI course counted since v24, yet "Cảnh báo chậm tiến độ", Nguy cơ and the roadmap facts still asked for a third TC309
  * course. Only the plan progress changes; competency scores and graduation are unchanged.
+ * v27 (user 2026-11-29, "Kiểm tra lại các mục thông báo ở dashboard đi"): a standard elective group that lists at least four
+ * fifths of a CTĐT elective group, however many more courses it lists, matches it (graduation.ts matchCurriculumElective): K28's
+ * "Tự chọn chuyên ngành" (TC409, 22 courses) holds all 10 of the CTĐT's TC209 and matched nothing, so two students whose TC409
+ * Xét tốt nghiệp passed 9/9 were still asked "Chọn 1 trong 3 môn sau (HK2 2024–2025)". A CTĐT group counts as passed only when
+ * every standard group matched to it passes (passedCurriculumElectives). Graduation's own pass or fail is unchanged.
  */
-export const CALC_VERSION = "comp-calc-v26";
+export const CALC_VERSION = "comp-calc-v27";
 /**
  * The graduation evaluation uses no skill level, so it keeps the version of its last change:
  * comp-calc-v10 changed only levels and must not re-date every student's graduation advice. Neither does v24: it changes
