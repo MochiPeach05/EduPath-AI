@@ -173,6 +173,9 @@ type QuotaGroup = {
  *   spaced and say the real number of options (choiceLabel, v17);
  * - each passed course is allocated to one choice section only, earliest first, then same-group substitutes;
  * - elective items outside choice sections (TC406) form one quota choice in credits;
+ * - a choice or a quota choice of a CTĐT elective group that Xét tốt nghiệp passes (doneGroups) is met, late, this term and next
+ *   (v26, user 2026-11-29: Nguy cơ said "Chọn 1 trong 4 môn sau … còn thiếu 1 học phần" to a student whose group Xét tốt nghiệp
+ *   passed with another specialty's course, v24; Theo dõi tiến độ already met it since v20);
  * - applicability comes from the curriculum (PlanCourseInfo.applicable), never from section labels;
  * - in-progress (and graded with an unknown result) is never late; items outside the curriculum are skipped except GDTC slots.
  */
@@ -182,6 +185,8 @@ export function planProgress(args: {
   currentTerm: string | null;
   courses: ReadonlyMap<string, PlanCourseInfo>;
   quotas: ReadonlyMap<string, ElectiveQuota>;
+  /** CTĐT elective groups (curriculumElectiveCode) that Xét tốt nghiệp passes, whose choices need nothing more (v26). */
+  doneGroups?: ReadonlySet<string>;
 }): PlanProgressResult {
   const { currentTerm, courses } = args;
   // v19: late = planned before the term being studied; the term being studied's own open items are its plan, not late.
@@ -262,10 +267,12 @@ export function planProgress(args: {
     const quota = args.quotas.get(code)?.quota ?? null;
     return quota !== null && quota > 0 && groupCredits(code, accept) >= quota;
   });
+  // v26: a group Xét tốt nghiệp passes (its standard counts courses the CTĐT group does not, another specialty's since v24).
+  const passedForGraduation = (codes: ReadonlySet<string>) => codes.size > 0 && [...codes].every((code) => args.doneGroups?.has(code) === true);
   for (const slot of choiceSlots) {
     const missing = slot.need - slot.done - slot.ongoing;
     if (missing <= 0) continue;
-    if (reached(slot.electiveCodes, done)) slot.done += missing;
+    if (passedForGraduation(slot.electiveCodes) || reached(slot.electiveCodes, done)) slot.done += missing;
     else if (reached(slot.electiveCodes, (state) => done(state) || ongoing(state))) slot.ongoing += missing;
   }
 
@@ -324,7 +331,7 @@ export function planProgress(args: {
       }, missing, missingCredits);
     }
     for (const group of quotaGroups.values()) {
-      if (group.quota === null || !include(group.dueTerm)) continue;
+      if (group.quota === null || !include(group.dueTerm) || args.doneGroups?.has(group.code)) continue;
       const missingCredits = group.quota - group.doneCredits - group.ongoingCredits;
       if (missingCredits <= 0) continue;
       const options = group.items.map((entry) => entry.course);
@@ -368,7 +375,7 @@ export function planProgress(args: {
       if (!conditionOnlyAll(slot.options)) nextCredits += choiceCreditRange(slot.options, remaining).low;
     }
     for (const group of quotaGroups.values()) {
-      if (group.quota === null || !group.items.some((entry) => entry.termCode === nextTerm)) continue;
+      if (group.quota === null || args.doneGroups?.has(group.code) || !group.items.some((entry) => entry.termCode === nextTerm)) continue;
       const remaining = group.quota - group.doneCredits - group.ongoingCredits;
       if (remaining <= 0) continue;
       const options = group.items.map((entry) => entry.course).filter((course) => !done(course.state));

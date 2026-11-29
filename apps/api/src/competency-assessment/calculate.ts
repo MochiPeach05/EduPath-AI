@@ -848,20 +848,7 @@ function assessAll(inputs: AssessmentInputs, otherCareers: readonly CareerInput[
     reason: `${entry.kind === "improve" ? "Học cải thiện cho" : "Hỗ trợ"} ${entry.skills.length} kỹ năng của vị trí nghề nghiệp: ${entry.skills.map((skill) => nameByKey.get(skill.key) ?? skill.key).join(", ")}`,
   })).sort((a, b) => b.priority - a.priority || (a.kind === b.kind ? 0 : a.kind === "take" ? -1 : 1) || compareCode(a.code, b.code));
 
-  /* ---- 9. training-plan progress (§7.8) ---- */
-  let progress: AssessmentResult["progress"] = null;
-  if (planRevision) {
-    // v19: condition-only courses stay listed but count in no credit total of the progress.
-    const planCourses = new Map<string, PlanCourseInfo>([...table.values()].map((row) => [row.code, {
-      code: row.code, name: row.name, credits: row.credits, state: row.state, applicable: row.applicable, electiveCode: row.electiveCode,
-      conditionOnly: row.conditionOnly,
-    }]));
-    const peGroups = Object.values(planRevision.physicalEducationGroups ?? {}).some((codes) => codes.length)
-      ? planRevision.physicalEducationGroups : physicalEducationGroupsFor(curriculumCourses);
-    progress = planProgress({ plan: planRevision.data, physicalEducationGroups: peGroups, currentTerm: studyTerm, courses: planCourses, quotas });
-  }
-
-  /* ---- 10. graduation (§7.9): the graduation page's engine, inputs built like graduationInputs() ---- */
+  /* ---- 9. graduation (§7.9): the graduation page's engine, inputs built like graduationInputs() ---- */
   const curriculumCredits = new Map([...table.values()].map((row) => [row.code, row.credits]));
   // Every alias of the standard (step 1), those between two CTĐT codes too, and the CTĐT as filed: the graduation page's inputs exactly.
   // v24: another specialty's passed courses count as specialty electives (crossSpecialtyCourses), as on the graduation page.
@@ -875,6 +862,22 @@ function assessAll(inputs: AssessmentInputs, otherCareers: readonly CareerInput[
     ...(filedCourses === curriculumCourses ? { electives, conditionCodes }
       : { electives: deriveElectiveGroups(filedCourses), conditionCodes: conditionOnlyCodes(standardData, filedCourses) }),
   });
+
+  /* ---- 10. training-plan progress (§7.8), after graduation ---- */
+  let progress: AssessmentResult["progress"] = null;
+  if (planRevision) {
+    // v19: condition-only courses stay listed but count in no credit total of the progress.
+    const planCourses = new Map<string, PlanCourseInfo>([...table.values()].map((row) => [row.code, {
+      code: row.code, name: row.name, credits: row.credits, state: row.state, applicable: row.applicable, electiveCode: row.electiveCode,
+      conditionOnly: row.conditionOnly,
+    }]));
+    const peGroups = Object.values(planRevision.physicalEducationGroups ?? {}).some((codes) => codes.length)
+      ? planRevision.physicalEducationGroups : physicalEducationGroupsFor(curriculumCourses);
+    // v26: the choices of an elective group Xét tốt nghiệp passes are met, as Theo dõi tiến độ shows them (overview doneGroups).
+    const doneGroups = new Set(graduation.groups.flatMap((group) =>
+      group.kind === "elective" && group.status === "pass" && group.curriculumElectiveCode ? [group.curriculumElectiveCode] : []));
+    progress = planProgress({ plan: planRevision.data, physicalEducationGroups: peGroups, currentTerm: studyTerm, courses: planCourses, quotas, doneGroups });
+  }
 
   /* ---- 11. transcript summary and warnings (§5, §7.10) ---- */
   const recordList = [...records.values()];

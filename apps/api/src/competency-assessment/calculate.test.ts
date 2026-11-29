@@ -694,7 +694,7 @@ describe("thesis replacement courses are never suggested off that path (comp-cal
     const thesis = planned(gpa("2,79"), ["71ITGR40206"]);
     expect(thesis.excludedThesisReplacements).toEqual(["71ITGR40203", "71ITIS30403"]);
     expect(presenting(thesis)).toEqual(["71ITGR40206", "71ITIN40304"]);
-    expect(thesis.meta.calcVersion).toBe("comp-calc-v25");
+    expect(thesis.meta.calcVersion).toBe("comp-calc-v26");
     // From 2,80 the thesis is recommended; a replacement course placed by the student wins.
     const replacement = planned(gpa("2,85"), ["71ITGR40203"]);
     expect(replacement.excludedThesisReplacements).toEqual(["71ITGR40206"]);
@@ -1081,7 +1081,7 @@ describe("the real codes of the graduation standard (comp-calc-v22, user 2026-11
     expect(byName(real, "Phát triển web")).toMatchObject({ status: "scored" });
     // Graduation reads the CTĐT as filed both ways: the same groups, credits and GPA.
     expect(real.graduation).toEqual(filed.graduation);
-    expect(real.meta.calcVersion).toBe("comp-calc-v25");
+    expect(real.meta.calcVersion).toBe("comp-calc-v26");
   });
 });
 
@@ -1096,5 +1096,16 @@ describe("determinism", () => {
     reversed.weights.groups.reverse();
     reversed.career!.requirements.reverse();
     expect(calculateAssessment(reversed)).toEqual(calculateAssessment(inputs));
+  });
+});
+
+describe("comp-calc-v26 (user 2026-11-29): the plan progress agrees with Xét tốt nghiệp on an elective group", () => {
+  it("asks no TC309 choice of a student whose group Xét tốt nghiệp passes with another specialty's course", () => {
+    // HK243's TC309 course replaced by the AI course Nhập môn xử lý ảnh số: the CTĐT group holds one passed course (3 of 6 TC),
+    // and Xét tốt nghiệp counts the AI course in TC209 (v24). v25 still asked for "Chọn 1 trong 3 môn sau" of HK243.
+    const result = calculateAssessment(syntheticInputs({ career: null, terms: mapTerms((row) => (row[0] === "71ITIS30303" ? ["71ITAI40803", 3, 7, 3, "B"] : row)) }));
+    expect(result.graduation?.groups.find((group) => group.code === "TC209")).toMatchObject({ status: "pass", accumulatedCredits: 6, curriculumElectiveCode: "TC309" });
+    expect(result.progress?.late).toEqual([]);
+    expect(result.meta.calcVersion).toBe(CALC_VERSION);
   });
 });

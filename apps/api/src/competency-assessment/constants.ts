@@ -125,7 +125,14 @@ import type { Confidence, FitCode, GapStatus } from "./types.js";
  * counts twice in the "điểm phù hợp", and a career's met skills below Giỏi are still deepened. Stored results keep their
  * thresholds until "Đánh giá lại"; Khoảng trống kỹ năng says so (web requiredThresholdOutdated).
  */
-export const CALC_VERSION = "comp-calc-v25";
+/**
+ * v26 (user 2026-11-29, on Nguy cơ: a student's "Cần chú ý" did not match the student): the plan
+ * progress runs after the graduation check, and a choice ("Chọn 1 trong 4 môn sau") or credit group of a CTĐT elective group
+ * that Xét tốt nghiệp passes is met (plan-progress.ts doneGroups). A K29 CNPM student's TC209 was 9/9 TC on Xét tốt nghiệp with
+ * an AI course counted since v24, yet "Cảnh báo chậm tiến độ", Nguy cơ and the roadmap facts still asked for a third TC309
+ * course. Only the plan progress changes; competency scores and graduation are unchanged.
+ */
+export const CALC_VERSION = "comp-calc-v26";
 /**
  * The graduation evaluation uses no skill level, so it keeps the version of its last change:
  * comp-calc-v10 changed only levels and must not re-date every student's graduation advice. Neither does v24: it changes

@@ -1,5 +1,9 @@
 # Đánh giá năng lực sinh viên và nhận xét AI
 
+## comp-calc-v26: tiến độ theo kế hoạch khớp với Xét tốt nghiệp ở nhóm tự chọn (29/11/2026)
+
+Người dùng 29/11, ở trang Nguy cơ: mục Cần chú ý của một sinh viên K29 CNPM không đúng. Sinh viên được báo "Chọn 1 trong 4 môn sau (HK1 2025–2026): còn thiếu 1 học phần", trong khi Xét tốt nghiệp tính nhóm TC209 (TC309 của CTĐT) đủ 9/9 TC nhờ một môn đạt của chuyên ngành khác (quy tắc v24). Tiến độ theo kế hoạch (`plan-progress.ts`) chỉ đếm các môn của nhóm TC309 trong CTĐT nên vẫn thiếu một lần chọn. Từ v26 bộ tính chạy Xét tốt nghiệp trước rồi mới tính tiến độ: lần "Chọn k môn" hay nhóm tín chỉ (TC406) của một nhóm tự chọn mà Xét tốt nghiệp báo đạt được coi là đủ, ở mục trễ, học kỳ đang học và học kỳ tới (`doneGroups`), như Theo dõi tiến độ đã làm từ v20. Ảnh hưởng: Cảnh báo chậm tiến độ ở Tổng quan, trang Nguy cơ, thông báo và dữ kiện của Lộ trình AI; điểm năng lực và Xét tốt nghiệp không đổi. Kiểm tra trên dữ liệu thật (chỉ đọc, chỉ đếm): số sinh viên có mục thiếu tự chọn từ 10 xuống 9, chỉ một sinh viên thay đổi.
+
 ## comp-calc-v25: mọi kỹ năng nghề cần mức Khá (16/11/2026)
 
 Người dùng 16/11: "kỹ năng Bắt buộc cần đạt mức Giỏi, kỹ năng Ưu tiên cần đạt mức Khá cao quá nhỉ tôi nghĩ cài ở tất cả ở mức khá hiện tại là được rồi". `CAREER_THRESHOLDS` giờ là 62,5 (mức Khá) cho cả Bắt buộc và Ưu tiên (Bắt buộc là 80, mức Giỏi, từ comp-calc-v10 đến v24). Bắt buộc vẫn tính hệ số 2 trong điểm phù hợp, và kỹ năng nghề đã đạt ngưỡng nhưng dưới mức Giỏi vẫn được gợi ý nâng lên (deepen). Định hướng nghề nghiệp và Tổng quan tính trực tiếp nên đổi ngay; kết quả đã lưu ở Khoảng trống kỹ năng giữ ngưỡng cũ cho đến khi sinh viên bấm Đánh giá lại, và trang ghi chú điều đó (`requiredThresholdOutdatedText`). Dòng "Ngưỡng đạt" đọc ngưỡng đã lưu: "kỹ năng Bắt buộc và Ưu tiên đều từ 62,5 (mức Khá)". Hướng dẫn Trợ lý AI và câu hỏi thường gặp đổi theo.

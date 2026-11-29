@@ -199,10 +199,32 @@ describe("comp-calc-v20 (user 2026-11-05): a choice of an elective group whose c
     items: [item(1, "E1", "HK241"), item(2, "E2", "HK241"), item(3, "E3", "HK243"), item(4, "E4", "HK243"), item(5, "E5", "HK251"), item(6, "E6", "HK251")],
   };
   const codes = ["E1", "E2", "E3", "E4", "E5", "E6"];
-  const runChoices = (states: Record<string, CourseState>, quota: number) => planProgress({
-    plan: choicePlan, physicalEducationGroups: {}, currentTerm: "HK261",
+  const runChoices = (states: Record<string, CourseState>, quota: number, options: { doneGroups?: ReadonlySet<string>; currentTerm?: string } = {}) => planProgress({
+    plan: choicePlan, physicalEducationGroups: {}, currentTerm: options.currentTerm ?? "HK261",
     courses: new Map(codes.map((code) => [code, { code, name: `Môn ${code}`, credits: 3, state: states[code] ?? "not_taken", applicable: true, electiveCode: "TC209" }])),
     quotas: new Map([["TC209", { code: "TC209", courseCodes: codes, quota, source: "curriculum" as const }]]),
+    ...(options.doneGroups ? { doneGroups: options.doneGroups } : {}),
+  });
+
+  it("meets every choice of a group Xét tốt nghiệp passes, below the CTĐT group's credits too (comp-calc-v26, user 2026-11-29)", () => {
+    // 9 credits asked and 6 passed in the CTĐT group: HK251's choice is late, unless Xét tốt nghiệp passes the group (it also
+    // counts another specialty's course, v24): then nothing is late.
+    expect(runChoices({ E1: "passed", E2: "passed" }, 9).late.map((entry) => entry.termCode)).toEqual(["HK251"]);
+    expect(runChoices({ E1: "passed", E2: "passed" }, 9, { doneGroups: new Set(["TC209"]) }).late).toEqual([]);
+    // Studying HK243: its own choice and the next term's ask nothing more of a group already passed.
+    expect(runChoices({ E1: "passed" }, 9, { currentTerm: "HK243" })).toMatchObject({ current: [expect.objectContaining({ kind: "choice" })], next: [expect.objectContaining({ kind: "choice" })] });
+    expect(runChoices({ E1: "passed" }, 9, { currentTerm: "HK243", doneGroups: new Set(["TC209"]) })).toMatchObject({ late: [], current: [], next: [] });
+    // Another group passed changes nothing here.
+    expect(runChoices({ E1: "passed", E2: "passed" }, 9, { doneGroups: new Set(["TC406"]) }).late).toHaveLength(1);
+  });
+
+  it("meets a credit group outside the choice sections (TC406) once Xét tốt nghiệp passes it (comp-calc-v26)", () => {
+    const states: Record<string, CourseState> = { ...passedThroughHK243, "71ITSE41203": "passed", "71ITIN40304": "passed", "71ITGR40206": "failed" };
+    const progress = (doneGroups?: ReadonlySet<string>) => planProgress({
+      plan: plan.data, physicalEducationGroups: plan.physicalEducationGroups, currentTerm: "HK262", courses: courses(states), quotas, ...(doneGroups ? { doneGroups } : {}),
+    });
+    expect(progress().late).toEqual([expect.objectContaining({ kind: "choice", unit: "credit", missing: 6 })]);
+    expect(progress(new Set(["TC406"]))).toMatchObject({ late: [], lateCount: 0, lateCredits: 0 });
   });
 
   it("fills a later choice with a course of the group taken earlier, and meets the rest once the group's credits are reached", () => {
