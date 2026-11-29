@@ -1,11 +1,9 @@
 import express from "express";
 import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MailConsentClient } from "../auth/mail-consent-client.js";
 import type { DatabasePool } from "../db/pool.js";
 import { GmailError, type GmailService, type GmailStatus, type OpenGmail } from "../mail/gmail.js";
-import type { MailMessage, MailResult } from "../mail/graph-mail.js";
-import type { MailGrant, MailGrantStore, MailSenderStatus } from "../mail/grants.js";
+import type { MailMessage, MailResult } from "../mail/messages.js";
 import { createAnnouncementsRouter } from "./admin-router.js";
 
 // The faculty's announcements (AD-NOTI-01/02) over a fake database. Synthetic ids only.
@@ -20,8 +18,7 @@ const announcement = (extra: Record<string, unknown> = {}) => ({
 });
 
 type Rows = (sql: string, params: unknown[]) => { rowCount: number; rows: unknown[] } | undefined;
-type Mail = { client: MailConsentClient; grants: MailGrantStore; sendMail: (token: string, message: MailMessage) => Promise<MailResult> };
-function setup(options: { role?: string; admin?: boolean; rows?: Rows; mail?: Mail; gmail?: GmailService } = {}) {
+function setup(options: { role?: string; admin?: boolean; rows?: Rows; gmail?: GmailService } = {}) {
   const query = vi.fn(async (sql: string, params: unknown[] = []) => {
     if (sql.startsWith("SELECT id FROM users WHERE id=$1 AND entra_tenant_id=$2 AND is_active")) {
       return options.admin === false ? { rowCount: 0, rows: [] } : { rowCount: 1, rows: [{ id: ADMIN }] };
@@ -41,7 +38,7 @@ function setup(options: { role?: string; admin?: boolean; rows?: Rows; mail?: Ma
     next();
   });
   app.use("/a", createAnnouncementsRouter(pool, origin, {
-    staffEmailDomains: new Set(["vlu.edu.vn"]), ...(options.mail ? { mail: options.mail } : {}), ...(options.gmail ? { gmail: options.gmail } : {}),
+    staffEmailDomains: new Set(["vlu.edu.vn"]), ...(options.gmail ? { gmail: options.gmail } : {}),
   }));
   return { app, query, release, session, sql: () => query.mock.calls.map(([text, params]) => [String(text), params] as const) };
 }
@@ -231,192 +228,12 @@ describe("an announcement for picked students", () => {
   });
 });
 
-// AD-NOTI-04/05/06 (2026-11-23): email from the sender's school mailbox, its outcome, and Cài đặt thông báo. Made-up
-// addresses and tokens only; nothing reaches Microsoft.
-function mailFakes(options: { status?: MailSenderStatus | null; grant?: MailGrant | null; acquire?: () => Promise<{ accessToken: string; cache: string }>; result?: MailResult } = {}) {
-  const grant: MailGrant = { userId: ADMIN, address: "can.bo@example.edu", tenantId: "t", cache: "cache-1" };
-  const grants: MailGrantStore = {
-    save: vi.fn(async () => undefined),
-    load: vi.fn(async () => (options.grant === undefined ? grant : options.grant)),
-    remove: vi.fn(async () => true),
-    status: vi.fn(async () => (options.status === undefined ? { address: grant.address, grantedAt: "2026-11-23T02:00:00.000Z", lastError: null } : options.status)),
-    markFailed: vi.fn(async () => undefined),
-  };
-  const client: MailConsentClient = {
-    getConsentUrl: vi.fn(), exchangeCode: vi.fn(),
-    acquireToken: vi.fn(options.acquire ?? (async () => ({ accessToken: "graph-token", cache: "cache-2" }))),
-  };
-  const sent: MailMessage[] = [];
-  const sendMail = vi.fn(async (_token: string, message: MailMessage) => { sent.push(message); return options.result ?? { ok: true as const }; });
-  return { mail: { client, grants, sendMail }, grants, client, sendMail, sent };
-}
-
-describe("announcement emails and notification settings", () => {
-  it("says whether email can be sent and from which mailbox, and forgets the permission on request", async () => {
-    expect((await request(setup().app).get("/a/mail-sender").expect(200)).body).toEqual({ available: false, provider: "microsoft", sender: null });
-    const fakes = mailFakes();
-    const { app } = setup({ mail: fakes.mail });
-    expect((await request(app).get("/a/mail-sender").expect(200)).body).toEqual({
-      available: true, provider: "microsoft", sender: { address: "can.bo@example.edu", grantedAt: "2026-11-23T02:00:00.000Z", lastError: null },
-    });
-    await request(app).delete("/a/mail-sender").expect(403, { error: "invalid_origin" });
-    await request(app).delete("/a/mail-sender").set("Origin", origin).expect(204);
-    expect(fakes.grants.remove).toHaveBeenCalledWith(ADMIN);
-    await request(setup().app).delete("/a/mail-sender").set("Origin", origin).expect(503, { error: "mail_unavailable" });
-  });
-
-  it("sends the draft, or a plain test message, to the member's own mailbox only", async () => {
-    const fakes = mailFakes();
-    const { app } = setup({ mail: fakes.mail });
-    const draft = await request(app).post("/a/mail-sender/test").set("Origin", origin)
-      .send({ title: " Lịch đăng ký học phần ", body: "Mở từ 01/12.", link: "#plans" }).expect(200);
-    expect(draft.body).toEqual({ sent: true, to: "can.bo@example.edu", preview: true });
-    expect(fakes.sendMail).toHaveBeenCalledWith("graph-token", expect.anything());
-    expect(fakes.sent[0]).toMatchObject({ to: "can.bo@example.edu", subject: "[EduPath AI] Lịch đăng ký học phần" });
-    expect(fakes.sent[0]!.html).toContain("Chào Nguyễn Văn Cán Bộ,");
-    expect(fakes.sent[0]!.html).toContain("https://edupath.example/dashboard#plans");
-    // The renewed permission is kept.
-    expect(fakes.grants.save).toHaveBeenCalledWith(expect.objectContaining({ cache: "cache-2" }));
-    expect((await request(app).post("/a/mail-sender/test").set("Origin", origin).send({}).expect(200)).body.preview).toBe(false);
-    expect(fakes.sent[1]!.subject).toBe("[EduPath AI] Thư thử gửi thông báo qua email");
-    // Anything but the draft's fields is refused: the address is never the caller's choice.
-    await request(app).post("/a/mail-sender/test").set("Origin", origin).send({ to: "khac@example.edu" }).expect(400, { error: "invalid_input" });
-  });
-
-  it("asks to allow EduPath AI again when there is no usable permission, and passes a refusal on", async () => {
-    const unreadable = mailFakes({ grant: null });
-    await request(setup({ mail: unreadable.mail }).app).post("/a/mail-sender/test").set("Origin", origin).send({})
-      .expect(409, { error: "mail_grant_required" });
-    expect(unreadable.grants.markFailed).toHaveBeenCalledWith(ADMIN, "grant_required");
-    const refused = mailFakes({ acquire: async () => { throw Object.assign(new Error("again"), { errorCode: "grant_required" }); } });
-    await request(setup({ mail: refused.mail }).app).post("/a/mail-sender/test").set("Origin", origin).send({}).expect(409, { error: "mail_grant_required" });
-    expect(refused.grants.markFailed).toHaveBeenCalledWith(ADMIN, "grant_required");
-    const failing = mailFakes({ result: { ok: false, status: 403, code: "ErrorAccessDenied" } });
-    await request(setup({ mail: failing.mail }).app).post("/a/mail-sender/test").set("Origin", origin).send({})
-      .expect(502, { error: "send_failed", code: "ErrorAccessDenied" });
-  });
-
-  it("sends an announcement by email only from a usable permission, and queues one message per recipient", async () => {
-    const rows: Rows = (text) => (text.startsWith("SELECT u.id FROM users u") ? { rowCount: 2, rows: [{ id: A }, { id: B }] }
-      : text.startsWith("WITH r AS (SELECT u.id AS user_id") ? { rowCount: 1, rows: [{ queued: 1, noAddress: 1 }] }
-      : text.includes("WHERE a.id=$1") ? { rowCount: 1, rows: [announcement({
-        emailRequested: true, emailFrom: "can.bo@example.edu", email: { total: 2, sent: 0, pending: 1, failed: 0, cancelled: 0, noAddress: 1 },
-      })] } : undefined);
-    const send = (app: express.Express) => request(app).post("/a").set("Origin", origin).send({ title: "Lịch đăng ký học phần", body: "Mở từ 01/12.", email: true });
-    await send(setup({ rows }).app).expect(503, { error: "mail_unavailable" });
-    await send(setup({ rows, mail: mailFakes({ status: null }).mail }).app).expect(409, { error: "mail_grant_required" });
-    await send(setup({ rows, mail: mailFakes({ status: { address: "can.bo@example.edu", grantedAt: "2026-11-23T02:00:00.000Z", lastError: "grant_required" } }).mail }).app)
-      .expect(409, { error: "mail_grant_required" });
-    const { app, sql } = setup({ rows, mail: mailFakes().mail });
-    const response = await send(app).expect(201);
-    expect(response.body.announcement.email).toEqual({ from: "can.bo@example.edu", total: 2, sent: 0, pending: 1, failed: 0, cancelled: 0, noAddress: 1 });
-    const marked = sql().find(([text]) => text.startsWith("UPDATE ad_announcements SET email_requested=true"))!;
-    expect((marked[1] as unknown[]).slice(1)).toEqual([ADMIN, "can.bo@example.edu"]);
-    const queued = sql().find(([text]) => text.startsWith("WITH r AS (SELECT u.id AS user_id"))!;
-    expect((queued[1] as unknown[])[1]).toEqual([A, B]);
-    const statements = sql().map(([text]) => text);
-    expect(statements.indexOf(queued[0])).toBeLessThan(statements.lastIndexOf("COMMIT"));
-    // Without email nothing is queued, and the announcement says so.
-    const plain = setup({ rows: (text) => (text.startsWith("SELECT u.id FROM users u") ? { rowCount: 1, rows: [{ id: A }] }
-      : text.includes("WHERE a.id=$1") ? { rowCount: 1, rows: [announcement()] } : undefined) });
-    expect((await request(plain.app).post("/a").set("Origin", origin).send({ title: "T", body: "B" }).expect(201)).body.announcement.email).toBeNull();
-    expect(plain.sql().some(([text]) => text.startsWith("WITH r AS (SELECT u.id AS user_id") || text.startsWith("UPDATE ad_announcements SET email_requested"))).toBe(false);
-  });
-
-  it("lists the messages that did not go out and sends the failed ones again", async () => {
-    let withdrawn = false;
-    const rows: Rows = (text) => (text.startsWith("SELECT COALESCE(NULLIF(btrim(p.full_name),''),u.display_name,'') AS name") ? { rowCount: 2, rows: [
-      { name: "Trần Minh An", studentCode: "2374802019001", address: "an@example.edu", status: "failed", error: "ErrorInvalidRecipients", at: new Date("2026-11-23T03:00:00Z") },
-      { name: "Lê Thu Hà", studentCode: "2374802019002", address: null, status: "no_address", error: null, at: new Date("2026-11-23T02:00:00Z") },
-    ] } : text.startsWith("UPDATE ad_announcement_emails SET status='pending',attempts=0") ? { rowCount: 1, rows: [] }
-      : text.includes("WHERE a.id=$1") ? { rowCount: 1, rows: [announcement({ withdrawnAt: withdrawn ? new Date("2026-11-23T04:00:00Z") : null })] } : undefined);
-    const fakes = mailFakes();
-    const { app, sql } = setup({ rows, mail: fakes.mail });
-    expect((await request(app).get(`/a/${ANN}/emails`).expect(200)).body.items).toEqual([
-      { name: "Trần Minh An", studentCode: "2374802019001", address: "an@example.edu", status: "failed", error: "ErrorInvalidRecipients", at: "2026-11-23T03:00:00.000Z" },
-      { name: "Lê Thu Hà", studentCode: "2374802019002", address: null, status: "no_address", error: null, at: "2026-11-23T02:00:00.000Z" },
-    ]);
-    const retried = await request(app).post(`/a/${ANN}/emails/retry`).set("Origin", origin).send({}).expect(200);
-    expect(retried.body.requeued).toBe(1);
-    // They go from the mailbox of the member who asks.
-    const sender = sql().find(([text]) => text.startsWith("UPDATE ad_announcements SET email_sender_id=$2"))!;
-    expect(sender[1]).toEqual([ANN, ADMIN, "can.bo@example.edu"]);
-    withdrawn = true;
-    await request(app).post(`/a/${ANN}/emails/retry`).set("Origin", origin).send({}).expect(409, { error: "already_withdrawn" });
-    await request(setup({ mail: fakes.mail }).app).get(`/a/${ANN}/emails`).expect(404, { error: "not_found" });
-  });
-
-  it("turns a kind of automatic notification off and on, never the faculty's announcements nor the bell of an action done for a student", async () => {
-    const db = settingsDb();
-    const { app } = setup({ rows: db.rows });
-    const listed = (await request(app).get("/a/settings").expect(200)).body;
-    expect(listed.items.map((item: { key: string }) => item.key)).toEqual(["transcript", "assessment_comment", "roadmap", "graduation_advice", "warning", "catalog_updated", "advisor_action"]);
-    expect(listed.items.every((item: { enabled: boolean; email: boolean }) => item.enabled && !item.email)).toBe(true);
-    expect(listed.items.find((item: { key: string }) => item.key === "advisor_action").bellLocked).toBe(true);
-    // The emails of the last 30 days, per kind.
-    expect(listed.items.find((item: { key: string }) => item.key === "roadmap").emails).toEqual({ sent: 12, pending: 1, failed: 2, noAddress: 0 });
-    expect(listed.mail).toEqual({ available: false, sender: null, me: null });
-    const turned = await request(app).put("/a/settings/roadmap").set("Origin", origin).send({ enabled: false }).expect(200);
-    // Named as the admin portal names a person, never "MSSV - Họ tên - Lớp".
-    expect(turned.body.setting).toMatchObject({ key: "roadmap", label: "Lộ trình AI", enabled: false, email: false, updatedAt: "2026-11-23T05:00:00.000Z", updatedBy: "Nguyễn Văn Cán Bộ" });
-    expect(db.state.saved).toEqual([["roadmap", false, null, ADMIN]]);
-    // The bell off takes the email off too, and what has not gone out is cancelled.
-    expect(db.state.cancelled).toEqual(["roadmap"]);
-    await request(app).put("/a/settings/announcement").set("Origin", origin).send({ enabled: false }).expect(400, { error: "invalid_input" });
-    await request(app).put("/a/settings/roadmap").set("Origin", origin).send({ enabled: "no" }).expect(400, { error: "invalid_input" });
-    await request(app).put("/a/settings/roadmap").set("Origin", origin).send({}).expect(400, { error: "invalid_input" });
-    await request(app).put("/a/settings/advisor_action").set("Origin", origin).send({ enabled: false }).expect(400, { error: "bell_locked" });
-  });
-
-  it("sends a kind by email from the mailbox of the admin who turns the first one on, once they allowed EduPath AI", async () => {
-    await request(setup({ rows: settingsDb().rows }).app).put("/a/settings/roadmap").set("Origin", origin).send({ email: true }).expect(503, { error: "mail_unavailable" });
-    const without = settingsDb();
-    await request(setup({ rows: without.rows, mail: mailFakes({ status: null }).mail }).app).put("/a/settings/roadmap").set("Origin", origin).send({ email: true })
-      .expect(409, { error: "mail_grant_required" });
-    expect(without.state.sender).toBeNull();
-
-    const db = settingsDb();
-    const { app } = setup({ rows: db.rows, mail: mailFakes().mail });
-    const on = await request(app).put("/a/settings/roadmap").set("Origin", origin).send({ email: true }).expect(200);
-    expect(on.body.setting).toMatchObject({ key: "roadmap", enabled: true, email: true });
-    expect(db.state.sender).toBe(ADMIN);
-    expect(on.body.mail).toEqual({
-      available: true, sender: { name: "Nguyễn Văn Cán Bộ", address: "can.bo@example.edu", lastError: null, mine: true },
-      me: { address: "can.bo@example.edu", grantedAt: "2026-11-23T02:00:00.000Z", lastError: null },
-    });
-    // An email goes only with the bell notification.
-    await request(app).put("/a/settings/warning").set("Origin", origin).send({ enabled: false, email: true }).expect(400, { error: "invalid_input" });
-    await request(app).put("/a/settings/warning").set("Origin", origin).send({ enabled: false }).expect(200);
-    await request(app).put("/a/settings/warning").set("Origin", origin).send({ email: true }).expect(409, { error: "bell_off" });
-    // The email of an action done for a student may go on, its bell stays.
-    expect((await request(app).put("/a/settings/advisor_action").set("Origin", origin).send({ email: true }).expect(200)).body.setting)
-      .toMatchObject({ key: "advisor_action", enabled: true, email: true });
-    db.state.cancelled = [];
-    await request(app).put("/a/settings/roadmap").set("Origin", origin).send({ email: false }).expect(200);
-    expect(db.state.cancelled).toEqual(["roadmap"]);
-  });
-
-  it("lets another admin send from their own mailbox, and sends the failed automatic emails again", async () => {
-    const db = settingsDb();
-    await request(setup({ rows: db.rows, mail: mailFakes({ status: null }).mail }).app).post("/a/settings/mail-sender").set("Origin", origin).send({})
-      .expect(409, { error: "mail_grant_required" });
-    await request(setup({ rows: db.rows, mail: mailFakes().mail }).app).post("/a/settings/retry-emails").set("Origin", origin).send({})
-      .expect(409, { error: "mail_grant_required" });
-    const { app } = setup({ rows: db.rows, mail: mailFakes().mail });
-    expect((await request(app).post("/a/settings/mail-sender").set("Origin", origin).send({}).expect(200)).body.mail.sender).toMatchObject({ mine: true });
-    expect(db.state.sender).toBe(ADMIN);
-    const retried = await request(app).post("/a/settings/retry-emails").set("Origin", origin).send({}).expect(200);
-    expect(retried.body.requeued).toBe(2);
-    expect(db.state.requeuedFrom).toEqual([ADMIN]);
-    await request(app).post("/a/settings/retry-emails").set("Origin", origin).send({ all: true }).expect(400, { error: "invalid_input" });
-  });
-});
-
-// Gmail (2026-11-29, user: "tôi muốn chuyển qua dùng gmail"): one connected mailbox sends every email. Made-up addresses only;
+// AD-NOTI-04/05/06: the email of the announcements, its outcome and Cài đặt thông báo. Every email leaves from the one
+// connected Gmail (2026-11-29; the admins' own school mailboxes through Microsoft are gone). Made-up addresses only;
 // nothing reaches Google.
+const CONNECTED: GmailStatus = { address: "edupath.mau@gmail.com", connectedAt: "2026-11-29T02:00:00.000Z", connectedBy: "Nguyễn Văn Cán Bộ", lastError: null };
 function gmailFake(options: { status?: GmailStatus | null; open?: () => Promise<OpenGmail>; result?: MailResult; disconnected?: boolean } = {}) {
-  const status: GmailStatus | null = options.status === undefined
-    ? { address: "edupath.mau@gmail.com", connectedAt: "2026-11-29T02:00:00.000Z", connectedBy: "Nguyễn Văn Cán Bộ", lastError: null } : options.status;
+  const status: GmailStatus | null = options.status === undefined ? CONNECTED : options.status;
   const sent: MailMessage[] = [];
   const gmail: GmailService = {
     status: vi.fn(async () => status),
@@ -429,15 +246,19 @@ function gmailFake(options: { status?: GmailStatus | null; open?: () => Promise<
   };
   return { gmail, sent };
 }
+const REFUSED: GmailStatus = { ...CONNECTED, connectedBy: null, lastError: "grant_required" };
 
-describe("email through Gmail (2026-11-29)", () => {
-  it("says the one connected Gmail sends every email, over an admin's own Microsoft permission", async () => {
-    const { gmail } = gmailFake();
-    expect((await request(setup({ gmail, mail: mailFakes().mail }).app).get("/a/mail-sender").expect(200)).body).toEqual({
-      available: true, provider: "gmail", sender: { address: "edupath.mau@gmail.com", grantedAt: "2026-11-29T02:00:00.000Z", lastError: null },
+describe("announcement emails through the connected Gmail", () => {
+  it("says whether email can be sent and which Gmail sends it; nobody allows or takes back a mailbox of their own", async () => {
+    expect((await request(setup().app).get("/a/mail-sender").expect(200)).body).toEqual({ available: false, sender: null });
+    const { app } = setup({ gmail: gmailFake().gmail });
+    expect((await request(app).get("/a/mail-sender").expect(200)).body).toEqual({
+      available: true, sender: { address: "edupath.mau@gmail.com", grantedAt: "2026-11-29T02:00:00.000Z", lastError: null },
     });
-    expect((await request(setup({ gmail: gmailFake({ status: null }).gmail }).app).get("/a/mail-sender").expect(200)).body)
-      .toEqual({ available: true, provider: "gmail", sender: null });
+    expect((await request(setup({ gmail: gmailFake({ status: null }).gmail }).app).get("/a/mail-sender").expect(200)).body).toEqual({ available: true, sender: null });
+    // The routes of the school mailboxes are gone.
+    await request(app).delete("/a/mail-sender").set("Origin", origin).expect(404, { error: "not_found" });
+    await request(app).post("/a/settings/mail-sender").set("Origin", origin).send({}).expect(404, { error: "not_found" });
   });
 
   it("opens Google's consent page for one request kept in the session, and disconnects on request", async () => {
@@ -451,59 +272,145 @@ describe("email through Gmail (2026-11-29)", () => {
     expect(pending.verifier).toMatch(/^[\w-]{40,}$/);
     expect(started.body.url).toBe(`https://accounts.example/consent?state=${pending.state}`);
     const gone = await request(app).delete("/a/gmail").set("Origin", origin).send({}).expect(200);
-    expect(gone.body).toMatchObject({ address: "edupath.mau@gmail.com", mail: { available: true, provider: "gmail" } });
+    expect(gone.body).toMatchObject({ address: "edupath.mau@gmail.com", mail: { available: true } });
     expect(gmail.disconnect).toHaveBeenCalled();
     await request(setup({ gmail: gmailFake({ status: null, disconnected: false }).gmail }).app).delete("/a/gmail").set("Origin", origin).send({}).expect(404, { error: "not_found" });
   });
 
-  it("sends the test from the Gmail to the admin's own school mailbox, the draft when it has a title and a text", async () => {
+  it("sends the test from the Gmail to the admin's own address, the draft when it has a title and a text", async () => {
     const rows: Rows = (text) => (text.includes("AS address FROM users u WHERE u.id=$1") ? { rowCount: 1, rows: [{ address: "can.bo@vlu.edu.vn" }] } : undefined);
     const fake = gmailFake();
     const { app } = setup({ rows, gmail: fake.gmail });
     expect((await request(app).post("/a/mail-sender/test").set("Origin", origin).send({}).expect(200)).body).toEqual({ sent: true, to: "can.bo@vlu.edu.vn", preview: false });
     expect(fake.sent[0]).toMatchObject({ to: "can.bo@vlu.edu.vn", subject: "[EduPath AI] Thư thử gửi thông báo qua email" });
     expect(fake.sent[0]!.html).toContain("từ hộp thư Gmail edupath.mau@gmail.com");
-    const draft = await request(app).post("/a/mail-sender/test").set("Origin", origin).send({ title: "Lịch đăng ký học phần", body: "Mở từ 01/12." }).expect(200);
+    const draft = await request(app).post("/a/mail-sender/test").set("Origin", origin)
+      .send({ title: " Lịch đăng ký học phần ", body: "Mở từ 01/12.", link: "#plans" }).expect(200);
     expect(draft.body.preview).toBe(true);
     expect(fake.sent[1]!.subject).toBe("[EduPath AI] Lịch đăng ký học phần");
-    // Not connected, refused by Google, or Gmail's own refusal.
+    expect(fake.sent[1]!.html).toContain("Chào Nguyễn Văn Cán Bộ,");
+    expect(fake.sent[1]!.html).toContain("https://edupath.example/dashboard#plans");
+    // Anything but the draft's fields is refused: the address is never the caller's choice.
+    await request(app).post("/a/mail-sender/test").set("Origin", origin).send({ to: "khac@example.edu" }).expect(400, { error: "invalid_input" });
+    // No Google settings on the server, none connected, refused by Google, Gmail's own refusal, an account without an address.
+    await request(setup({ rows }).app).post("/a/mail-sender/test").set("Origin", origin).send({}).expect(503, { error: "mail_unavailable" });
     await request(setup({ rows, gmail: gmailFake({ status: null }).gmail }).app).post("/a/mail-sender/test").set("Origin", origin).send({}).expect(409, { error: "gmail_required" });
     await request(setup({ rows, gmail: gmailFake({ open: async () => { throw new GmailError("grant_required"); } }).gmail }).app)
       .post("/a/mail-sender/test").set("Origin", origin).send({}).expect(409, { error: "gmail_required" });
     await request(setup({ rows, gmail: gmailFake({ result: { ok: false, status: 400, code: "invalidArgument" } }).gmail }).app)
       .post("/a/mail-sender/test").set("Origin", origin).send({}).expect(502, { error: "send_failed", code: "invalidArgument" });
+    await request(setup({ rows: () => undefined, gmail: gmailFake().gmail }).app).post("/a/mail-sender/test").set("Origin", origin).send({}).expect(409, { error: "no_mailbox" });
   });
 
-  it("sends an announcement by email from the connected Gmail only", async () => {
+  it("sends an announcement by email only while the Gmail can send, and queues one message per recipient", async () => {
     const rows: Rows = (text) => (text.startsWith("SELECT u.id FROM users u") ? { rowCount: 2, rows: [{ id: A }, { id: B }] }
-      : text.startsWith("WITH r AS (SELECT u.id AS user_id") ? { rowCount: 1, rows: [{ queued: 2, noAddress: 0 }] }
+      : text.startsWith("WITH r AS (SELECT u.id AS user_id") ? { rowCount: 1, rows: [{ queued: 1, noAddress: 1 }] }
       : text.includes("WHERE a.id=$1") ? { rowCount: 1, rows: [announcement({
-        emailRequested: true, emailFrom: "edupath.mau@gmail.com", email: { total: 2, sent: 0, pending: 2, failed: 0, cancelled: 0, noAddress: 0 },
+        emailRequested: true, emailFrom: "edupath.mau@gmail.com", email: { total: 2, sent: 0, pending: 1, failed: 0, cancelled: 0, noAddress: 1 },
       })] } : undefined);
     const send = (app: express.Express) => request(app).post("/a").set("Origin", origin).send({ title: "Lịch đăng ký học phần", body: "Mở từ 01/12.", email: true });
+    await send(setup({ rows }).app).expect(503, { error: "mail_unavailable" });
     await send(setup({ rows, gmail: gmailFake({ status: null }).gmail }).app).expect(409, { error: "gmail_required" });
-    await send(setup({ rows, gmail: gmailFake({ status: { address: "edupath.mau@gmail.com", connectedAt: "2026-11-29T02:00:00.000Z", connectedBy: null, lastError: "grant_required" } }).gmail }).app)
-      .expect(409, { error: "gmail_required" });
+    await send(setup({ rows, gmail: gmailFake({ status: REFUSED }).gmail }).app).expect(409, { error: "gmail_required" });
     const { app, sql } = setup({ rows, gmail: gmailFake().gmail });
-    expect((await send(app).expect(201)).body.announcement.email).toMatchObject({ from: "edupath.mau@gmail.com", total: 2 });
+    const response = await send(app).expect(201);
+    expect(response.body.announcement.email).toEqual({ from: "edupath.mau@gmail.com", total: 2, sent: 0, pending: 1, failed: 0, cancelled: 0, noAddress: 1 });
     const marked = sql().find(([text]) => text.startsWith("UPDATE ad_announcements SET email_requested=true"))!;
     expect((marked[1] as unknown[]).slice(1)).toEqual([ADMIN, "edupath.mau@gmail.com"]);
+    const queued = sql().find(([text]) => text.startsWith("WITH r AS (SELECT u.id AS user_id"))!;
+    expect((queued[1] as unknown[])[1]).toEqual([A, B]);
+    const statements = sql().map(([text]) => text);
+    expect(statements.indexOf(queued[0])).toBeLessThan(statements.lastIndexOf("COMMIT"));
+    // Without email nothing is queued, and the announcement says so.
+    const plain = setup({ rows: (text) => (text.startsWith("SELECT u.id FROM users u") ? { rowCount: 1, rows: [{ id: A }] }
+      : text.includes("WHERE a.id=$1") ? { rowCount: 1, rows: [announcement()] } : undefined) });
+    expect((await request(plain.app).post("/a").set("Origin", origin).send({ title: "T", body: "B" }).expect(201)).body.announcement.email).toBeNull();
+    expect(plain.sql().some(([text]) => text.startsWith("WITH r AS (SELECT u.id AS user_id") || text.startsWith("UPDATE ad_announcements SET email_requested"))).toBe(false);
   });
 
-  it("turns a kind's email on once Gmail is connected, naming a sender for the queue, and has no mailbox of one's own", async () => {
+  it("lists the messages that did not go out and sends the failed ones again from the Gmail", async () => {
+    let withdrawn = false;
+    const rows: Rows = (text) => (text.startsWith("SELECT COALESCE(NULLIF(btrim(p.full_name),''),u.display_name,'') AS name") ? { rowCount: 2, rows: [
+      { name: "Trần Minh An", studentCode: "2374802019001", address: "an@example.edu", status: "failed", error: "invalidArgument", at: new Date("2026-11-23T03:00:00Z") },
+      { name: "Lê Thu Hà", studentCode: "2374802019002", address: null, status: "no_address", error: null, at: new Date("2026-11-23T02:00:00Z") },
+    ] } : text.startsWith("UPDATE ad_announcement_emails SET status='pending',attempts=0") ? { rowCount: 1, rows: [] }
+      : text.includes("WHERE a.id=$1") ? { rowCount: 1, rows: [announcement({ withdrawnAt: withdrawn ? new Date("2026-11-23T04:00:00Z") : null })] } : undefined);
+    const { app, sql } = setup({ rows, gmail: gmailFake().gmail });
+    expect((await request(app).get(`/a/${ANN}/emails`).expect(200)).body.items).toEqual([
+      { name: "Trần Minh An", studentCode: "2374802019001", address: "an@example.edu", status: "failed", error: "invalidArgument", at: "2026-11-23T03:00:00.000Z" },
+      { name: "Lê Thu Hà", studentCode: "2374802019002", address: null, status: "no_address", error: null, at: "2026-11-23T02:00:00.000Z" },
+    ]);
+    const retried = await request(app).post(`/a/${ANN}/emails/retry`).set("Origin", origin).send({}).expect(200);
+    expect(retried.body.requeued).toBe(1);
+    // They go from the Gmail, under the member who asks.
+    const sender = sql().find(([text]) => text.startsWith("UPDATE ad_announcements SET email_sender_id=$2"))!;
+    expect(sender[1]).toEqual([ANN, ADMIN, "edupath.mau@gmail.com"]);
+    withdrawn = true;
+    await request(app).post(`/a/${ANN}/emails/retry`).set("Origin", origin).send({}).expect(409, { error: "already_withdrawn" });
+    await request(setup({ rows, gmail: gmailFake({ status: REFUSED }).gmail }).app).post(`/a/${ANN}/emails/retry`).set("Origin", origin).send({})
+      .expect(409, { error: "gmail_required" });
+    await request(setup({ gmail: gmailFake().gmail }).app).get(`/a/${ANN}/emails`).expect(404, { error: "not_found" });
+  });
+
+  it("turns a kind of automatic notification off and on, never the faculty's announcements nor the bell of an action done for a student", async () => {
+    const db = settingsDb();
+    const { app } = setup({ rows: db.rows });
+    const listed = (await request(app).get("/a/settings").expect(200)).body;
+    expect(listed.items.map((item: { key: string }) => item.key)).toEqual(["transcript", "assessment_comment", "roadmap", "graduation_advice", "warning", "catalog_updated", "advisor_action"]);
+    expect(listed.items.every((item: { enabled: boolean; email: boolean }) => item.enabled && !item.email)).toBe(true);
+    expect(listed.items.find((item: { key: string }) => item.key === "advisor_action").bellLocked).toBe(true);
+    // The emails of the last 30 days, per kind.
+    expect(listed.items.find((item: { key: string }) => item.key === "roadmap").emails).toEqual({ sent: 12, pending: 1, failed: 2, noAddress: 0 });
+    expect(listed.mail).toEqual({ available: false, gmail: null });
+    const turned = await request(app).put("/a/settings/roadmap").set("Origin", origin).send({ enabled: false }).expect(200);
+    // Named as the admin portal names a person, never "MSSV - Họ tên - Lớp".
+    expect(turned.body.setting).toMatchObject({ key: "roadmap", label: "Lộ trình AI", enabled: false, email: false, updatedAt: "2026-11-23T05:00:00.000Z", updatedBy: "Nguyễn Văn Cán Bộ" });
+    expect(db.state.saved).toEqual([["roadmap", false, null, ADMIN]]);
+    // The bell off takes the email off too, and what has not gone out is cancelled.
+    expect(db.state.cancelled).toEqual(["roadmap"]);
+    await request(app).put("/a/settings/announcement").set("Origin", origin).send({ enabled: false }).expect(400, { error: "invalid_input" });
+    await request(app).put("/a/settings/roadmap").set("Origin", origin).send({ enabled: "no" }).expect(400, { error: "invalid_input" });
+    await request(app).put("/a/settings/roadmap").set("Origin", origin).send({}).expect(400, { error: "invalid_input" });
+    await request(app).put("/a/settings/advisor_action").set("Origin", origin).send({ enabled: false }).expect(400, { error: "bell_locked" });
+  });
+
+  it("sends a kind by email once the Gmail is connected, naming the account the queue holds the emails under", async () => {
+    await request(setup({ rows: settingsDb().rows }).app).put("/a/settings/roadmap").set("Origin", origin).send({ email: true }).expect(503, { error: "mail_unavailable" });
     const without = settingsDb();
     await request(setup({ rows: without.rows, gmail: gmailFake({ status: null }).gmail }).app).put("/a/settings/roadmap").set("Origin", origin).send({ email: true })
       .expect(409, { error: "gmail_required" });
+    expect(without.state.sender).toBeNull();
+
     const db = settingsDb();
     const { app } = setup({ rows: db.rows, gmail: gmailFake().gmail });
-    const listed = (await request(app).get("/a/settings").expect(200)).body.mail;
-    expect(listed).toMatchObject({ available: true, provider: "gmail", gmail: { address: "edupath.mau@gmail.com" }, sender: { address: "edupath.mau@gmail.com", mine: false } });
+    expect((await request(app).get("/a/settings").expect(200)).body.mail).toEqual({ available: true, gmail: CONNECTED });
     const on = await request(app).put("/a/settings/roadmap").set("Origin", origin).send({ email: true }).expect(200);
-    expect(on.body.setting).toMatchObject({ key: "roadmap", email: true });
+    expect(on.body.setting).toMatchObject({ key: "roadmap", enabled: true, email: true });
+    expect(on.body.mail).toEqual({ available: true, gmail: CONNECTED });
     expect(db.state.sender).toBe(ADMIN);
-    await request(app).post("/a/settings/mail-sender").set("Origin", origin).send({}).expect(409, { error: "gmail_managed" });
+    // An email goes only with the bell notification.
+    await request(app).put("/a/settings/warning").set("Origin", origin).send({ enabled: false, email: true }).expect(400, { error: "invalid_input" });
+    await request(app).put("/a/settings/warning").set("Origin", origin).send({ enabled: false }).expect(200);
+    await request(app).put("/a/settings/warning").set("Origin", origin).send({ email: true }).expect(409, { error: "bell_off" });
+    // The email of an action done for a student may go on, its bell stays.
+    expect((await request(app).put("/a/settings/advisor_action").set("Origin", origin).send({ email: true }).expect(200)).body.setting)
+      .toMatchObject({ key: "advisor_action", enabled: true, email: true });
+    db.state.cancelled = [];
+    await request(app).put("/a/settings/roadmap").set("Origin", origin).send({ email: false }).expect(200);
+    expect(db.state.cancelled).toEqual(["roadmap"]);
+  });
+
+  it("sends the failed automatic emails again from the Gmail, under the account already named", async () => {
+    await request(setup({ rows: settingsDb().rows, gmail: gmailFake({ status: REFUSED }).gmail }).app).post("/a/settings/retry-emails").set("Origin", origin).send({})
+      .expect(409, { error: "gmail_required" });
+    const db = settingsDb();
+    db.state.sender = B;
+    const { app } = setup({ rows: db.rows, gmail: gmailFake().gmail });
     const retried = await request(app).post("/a/settings/retry-emails").set("Origin", origin).send({}).expect(200);
     expect(retried.body.requeued).toBe(2);
+    expect(db.state.requeuedFrom).toEqual([B]);
+    expect(db.state.sender).toBe(B);
+    await request(app).post("/a/settings/retry-emails").set("Origin", origin).send({ all: true }).expect(400, { error: "invalid_input" });
   });
 });
 
@@ -529,10 +436,8 @@ function settingsDb() {
     }
     if (text.startsWith("SELECT (CASE WHEN e.kind")) return { rowCount: 1, rows: [{ setting: "roadmap", sent: 12, pending: 1, failed: 2, noAddress: 0 }] };
     if (text.startsWith("UPDATE stu_notification_emails SET status='cancelled'")) { state.cancelled.push(params[0]); return { rowCount: 0, rows: [] }; }
-    if (text.startsWith("SELECT m.sender_id")) {
-      return state.sender ? { rowCount: 1, rows: [{ userId: state.sender, name: "2374802010145 - Nguyễn Văn Cán Bộ - 71K29CNTT08", address: "can.bo@example.edu", lastError: null }] } : { rowCount: 0, rows: [] };
-    }
-    if (text.startsWith("INSERT INTO ad_notification_mail")) { state.sender = params[0] as string; return { rowCount: 1, rows: [] }; }
+    // nameQueueOwner: a named account stays.
+    if (text.startsWith("INSERT INTO ad_notification_mail")) { state.sender = state.sender ?? (params[0] as string); return { rowCount: 1, rows: [{ owner: state.sender }] }; }
     if (text.startsWith("UPDATE stu_notification_emails SET status='pending',attempts=0")) { state.requeuedFrom.push(params[0]); return { rowCount: 2, rows: [] }; }
     return undefined;
   };

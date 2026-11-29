@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { announcementMailMessage, announcementSubject } from "./messages.js";
+import { announcementMailMessage, announcementSubject, escapeHtml, vietnamTime } from "./messages.js";
 
 // A made-up announcement and student.
 describe("the email a student receives for an announcement (AD-NOTI-04, 2026-11-23)", () => {
@@ -32,5 +32,13 @@ describe("the email a student receives for an announcement (AD-NOTI-04, 2026-11-
     expect(own.html).not.toContain("Khoa");
     const khoa = announcementMailMessage({ to: "a@example.edu", name: "An", title: "T", body: "B", link: null }, "https://edupath.example");
     expect(khoa.html).toContain("Thông báo của Khoa Công nghệ Thông tin");
+  });
+});
+
+describe("the helpers of every message", () => {
+  it("writes a moment in Vietnam time and makes text safe inside HTML", () => {
+    expect(vietnamTime(new Date("2026-11-23T02:15:00Z"))).toBe("09:15 23/11/2026");
+    expect(vietnamTime(new Date("2026-12-31T17:05:00Z"))).toBe("00:05 01/01/2027");
+    expect(escapeHtml(`Nguyễn <Văn> "A" & 'B'`)).toBe("Nguyễn &#60;Văn&#62; &#34;A&#34; &#38; &#39;B&#39;");
   });
 });

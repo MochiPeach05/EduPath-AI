@@ -1,7 +1,8 @@
 // The queue of the automatic notifications' emails (stu_notification_emails, migration 067; Cài đặt thông báo, 2026-11-23).
 // A notification written while its kind's email is on queues one message, in the same statement chain as the notification
-// (notify.ts); the mail worker (worker.ts) sends it from the mailbox named in ad_notification_mail, sharing that mailbox's
-// 24 messages a minute with its announcement emails, and retries a temporary failure like them. A message whose
+// (notify.ts), under the account named in ad_notification_mail (settings.ts nameQueueOwner); the mail worker (worker.ts)
+// sends it from the connected Gmail within the same 24 messages a minute as the announcement emails, and retries a
+// temporary failure like them. A message whose
 // notification the student deleted, or whose kind's email was turned off, before it went out is cancelled.
 import type { PoolClient } from "pg";
 import type { DatabasePool } from "../db/pool.js";

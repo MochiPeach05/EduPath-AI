@@ -1,9 +1,10 @@
 // The connected Gmail of EduPath AI (ad_mail_gmail, migration 071; user 2026-11-29): one row, the address and Google's
-// refresh token sealed like the Microsoft permissions (grant-crypto.ts, AES-256-GCM with a key from SESSION_SECRET). The
-// admin who connects it also becomes the named sender of the automatic emails when none is (ad_notification_mail), so
-// notify.ts queues their emails; with Gmail every message leaves from this one mailbox whoever is named.
+// refresh token sealed with AES-256-GCM and a key from SESSION_SECRET (grant-crypto.ts). The admin who connects it is also
+// named as the account the automatic emails are queued under when none is (notifications/settings.ts nameQueueOwner), so
+// notify.ts queues their emails; every message leaves from this one mailbox.
 import type { PoolClient } from "pg";
 import type { DatabasePool } from "../db/pool.js";
+import { nameQueueOwner } from "../notifications/settings.js";
 import { personName } from "../users/person-name.js";
 import type { GmailStatus, GmailStore } from "./gmail.js";
 import { openGrant, sealGrant } from "./grant-crypto.js";
@@ -36,11 +37,8 @@ export class PostgresGmailStore implements GmailStore {
         ON CONFLICT (id) DO UPDATE SET address=EXCLUDED.address,refresh_token=EXCLUDED.refresh_token,connected_by=EXCLUDED.connected_by,
           connected_at=now(),last_error=NULL`,
       [address.toLowerCase(), sealGrant(refreshToken, this.key), userId]);
-    // The automatic emails are queued only while a sender is named (notification-outbox.ts): the admin who connects is.
-    await this.db.query(
-      `INSERT INTO ad_notification_mail(id,sender_id,updated_by) VALUES(true,$1,$1)
-        ON CONFLICT (id) DO UPDATE SET sender_id=COALESCE(ad_notification_mail.sender_id,EXCLUDED.sender_id),
-          updated_at=CASE WHEN ad_notification_mail.sender_id IS NULL THEN now() ELSE ad_notification_mail.updated_at END`, [userId]);
+    // The automatic emails are queued only under a named account (notification-outbox.ts): the admin who connects, if none is.
+    await nameQueueOwner(this.db, userId);
   }
 
   public async remove(): Promise<boolean> {

@@ -1,9 +1,25 @@
 // What a student receives by email (2026-11-23): an announcement the faculty sends with email (AD-NOTI-04; defaults the
-// user approved: "[EduPath AI] <tiêu đề>", one message per student, replies go to the sender's mailbox), and an automatic
+// user approved: "[EduPath AI] <tiêu đề>", one message per student, replies go to the sending mailbox), and an automatic
 // notification whose email an admin turned on in Cài đặt thông báo. The message holds the notification's title and text, a
-// greeting by name and a button to EduPath AI: nothing else about the student.
+// greeting by name and a button to EduPath AI: nothing else about the student. Every message leaves from the connected
+// Gmail (gmail.ts; 2026-11-29, user: "Xóa phần gửi Microsoft luôn đi xóa hẳn luôn").
 import { PORTAL_PAGES, isPortalPage } from "../notifications/model.js";
-import { escapeHtml, type MailMessage } from "./graph-mail.js";
+
+/** One email: to whom, its subject and its HTML text. */
+export type MailMessage = { to: string; subject: string; html: string };
+/** code: Gmail's reason ("userRateLimitExceeded", "invalidArgument"…), "http_<status>" or "network_error". */
+export type MailResult = { ok: true } | { ok: false; status: number; code: string };
+
+/** Text made safe inside HTML. */
+export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
+
+/** "09:15 23/11/2026" in Vietnam time, as every page writes a moment. */
+export function vietnamTime(at: Date): string {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric", hourCycle: "h23",
+  }).formatToParts(at).map((part) => [part.type, part.value]));
+  return `${parts.hour}:${parts.minute} ${parts.day}/${parts.month}/${parts.year}`;
+}
 
 export type AnnouncementMail = {
   to: string; name: string | null; title: string; body: string; link: string | null;

@@ -1,14 +1,15 @@
 // The queue of announcement emails (ad_announcement_emails, migration 066; AD-NOTI-04, 05). An announcement sent with email
-// queues one message per recipient in its own transaction; the mail worker (worker.ts) sends them from the sender's
-// mailbox a few at a time, so at most 24 a minute leave one mailbox (Exchange Online allows 30), and retries a temporary
-// failure after 1, 5 and 15 minutes before giving up. Withdrawing the announcement cancels what has not gone out.
+// queues one message per recipient in its own transaction; the mail worker (worker.ts) sends them from the connected Gmail
+// a few at a time, at most 24 a minute in all, and retries a temporary failure after 1, 5 and 15 minutes before giving up.
+// Withdrawing the announcement cancels what has not gone out. email_sender_id names who sent it (or sent the failed ones
+// again); the worker takes the queue sender by sender.
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { DatabasePool } from "../db/pool.js";
 
 type Db = Pick<DatabasePool, "query"> | Pick<PoolClient, "query">;
 
-/** Messages one sender may send in one tick of the worker (every 15 s: 24 a minute). */
+/** Messages the worker sends in one tick (every 15 s: 24 a minute), from both queues together. */
 export const EMAILS_PER_TICK = 6;
 /** Attempts before a message is given up (the first and three retries). */
 export const MAX_ATTEMPTS = 4;

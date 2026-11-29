@@ -290,8 +290,6 @@ export const AUDIT_ROUTES: readonly AuditRoute[] = [
     describe: ({ params, result }) => ({ summary: `Thu hồi thông báo "${str(obj(obj(result).announcement).title) || params.id}"`, ...target("announcement", params.id) }) },
   { method: "POST", path: "/announcements/mail-sender/test", kind: "notify", action: "Gửi email thử",
     describe: ({ result }) => (obj(result).preview === true ? "Gửi bản thông báo đang soạn đến email của chính mình để xem trước" : "Gửi email thử đến hộp thư của chính mình") },
-  { method: "DELETE", path: "/announcements/mail-sender", kind: "notify", action: "Thu hồi quyền gửi email",
-    describe: () => "Thu hồi quyền gửi email thông báo từ hộp thư trường của mình" },
   { method: "POST", path: "/announcements/gmail/connect", kind: "notify", action: "Kết nối Gmail gửi email",
     skip: "chỉ mở trang Google; lần kết nối thành công ghi ở auth/router.ts /google/callback" },
   { method: "DELETE", path: "/announcements/gmail", kind: "notify", action: "Ngắt kết nối Gmail gửi email",
@@ -311,8 +309,6 @@ export const AUDIT_ROUTES: readonly AuditRoute[] = [
       const text = parts.join(", ");
       return text.charAt(0).toUpperCase() + text.slice(1);
     } },
-  { method: "POST", path: "/announcements/settings/mail-sender", kind: "notify", action: "Đổi hộp thư gửi email thông báo",
-    describe: () => "Dùng hộp thư trường của mình để gửi email thông báo tự động" },
   { method: "POST", path: "/announcements/settings/retry-emails", kind: "notify", action: "Gửi lại email lỗi",
     describe: ({ result }) => {
       const requeued = num(obj(result).requeued);

@@ -6,8 +6,8 @@
 // email. Turning a kind off stops new notifications only: those already in a bell stay. The faculty's announcements are
 // always written (their email is chosen when each is sent), and so are the notifications of a cố vấn học tập's actions (the
 // privacy policy promises the student is told whenever someone acts for them): only their email can be turned on.
-// The emails leave from one school mailbox, named in ad_notification_mail: the admin who turns the first email on, or who
-// presses "Dùng hộp thư của tôi"; the permission itself is that admin's row of ad_mail_senders (mail/grants.ts).
+// Every email leaves from the connected Gmail (mail/gmail.ts, 2026-11-29); the automatic ones are queued under one account,
+// named in ad_notification_mail (nameQueueOwner).
 import type { PoolClient } from "pg";
 import type { DatabasePool } from "../db/pool.js";
 import { personName } from "../users/person-name.js";
@@ -83,28 +83,23 @@ export async function saveNotificationSetting(db: Db, key: NotificationSettingKe
   return (await listNotificationSettings(db)).find((item) => item.key === key)!;
 }
 
-/** Whose mailbox sends the automatic emails: name, the address of their permission (null: none any more) and its error. */
-export type AutoMailSender = { userId: string; name: string | null; address: string | null; lastError: string | null };
-
-export async function autoMailSender(db: Db): Promise<AutoMailSender | null> {
-  const row = (await db.query<AutoMailSender>(
-    `SELECT m.sender_id AS "userId",u.display_name AS name,s.address,s.last_error AS "lastError"
-      FROM ad_notification_mail m LEFT JOIN users u ON u.id=m.sender_id LEFT JOIN ad_mail_senders s ON s.user_id=m.sender_id
-      WHERE m.sender_id IS NOT NULL`)).rows[0];
-  return row ? { ...row, name: row.name ? personName(row.name) || row.name : null } : null;
-}
-/** A sender whose permission works: it exists and Microsoft has not asked to allow again. */
-export const usableAutoSender = (sender: AutoMailSender | null) => Boolean(sender?.address && !sender.lastError);
-
-/** The automatic emails leave from `userId`'s mailbox from now on, the queued ones too. */
-export async function setAutoMailSender(db: Db, userId: string, actorId: string): Promise<void> {
-  await db.query(
-    `INSERT INTO ad_notification_mail(id,sender_id,updated_by) VALUES(true,$1,$2)
-      ON CONFLICT (id) DO UPDATE SET sender_id=EXCLUDED.sender_id,updated_at=now(),updated_by=EXCLUDED.updated_by`, [userId, actorId]);
-  await db.query("UPDATE stu_notification_emails SET sender_id=$1,updated_at=now() WHERE status='pending' AND sender_id IS DISTINCT FROM $1", [userId]);
+/**
+ * The account the automatic emails are queued under (ad_notification_mail, migration 067): the queue needs one
+ * (mail/notification-outbox.ts) though every message leaves from the connected Gmail. The first admin who connects the
+ * Gmail, turns an email on or sends the failed ones again becomes it; one already named stays (an account deleted leaves
+ * none, and the next admin is named). Returns the account.
+ */
+export async function nameQueueOwner(db: Db, userId: string): Promise<string> {
+  const row = (await db.query<{ owner: string | null }>(
+    `INSERT INTO ad_notification_mail(id,sender_id,updated_by) VALUES(true,$1,$1)
+      ON CONFLICT (id) DO UPDATE SET sender_id=COALESCE(ad_notification_mail.sender_id,EXCLUDED.sender_id),
+        updated_at=CASE WHEN ad_notification_mail.sender_id IS NULL THEN now() ELSE ad_notification_mail.updated_at END,
+        updated_by=CASE WHEN ad_notification_mail.sender_id IS NULL THEN EXCLUDED.updated_by ELSE ad_notification_mail.updated_by END
+      RETURNING sender_id AS owner`, [userId])).rows[0];
+  return row?.owner ?? userId;
 }
 
-/** "Gửi lại email lỗi": the failed automatic emails of the last EMAIL_STATS_DAYS days go again from `senderId`'s mailbox. */
+/** "Gửi lại email lỗi": the failed automatic emails of the last EMAIL_STATS_DAYS days go again, queued under `senderId`. */
 export async function retryFailedNotificationEmails(db: Db, senderId: string): Promise<number> {
   const result = await db.query(
     `UPDATE stu_notification_emails SET status='pending',attempts=0,error=NULL,next_attempt_at=now(),updated_at=now(),sender_id=$1

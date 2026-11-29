@@ -1,6 +1,8 @@
-// The stored permission to send mail (ad_mail_senders.token_cache, migration 066) is encrypted at rest: AES-256-GCM with a
-// key derived from SESSION_SECRET by HKDF, so a copy of the database alone cannot send mail. Changing SESSION_SECRET makes
-// every stored permission unreadable; the senders then allow EduPath AI again once (approved plan, 2026-11-23).
+// The stored permission to send mail (Google's refresh token of the connected Gmail, ad_mail_gmail, migration 071) is
+// encrypted at rest: AES-256-GCM with a key derived from SESSION_SECRET by HKDF, so a copy of the database alone cannot send
+// mail. Changing SESSION_SECRET makes it unreadable; an admin then connects the Gmail again (approved plan, 2026-11-23). The
+// key's HKDF info keeps the name of the first table that held such permissions (ad_mail_senders, 066, dropped by 072), so a
+// stored token stays readable.
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 
 const VERSION = "v1";

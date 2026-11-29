@@ -3,19 +3,16 @@
 // apps/web/src/notification-types.ts). An announcement reaches the active student accounts of the chosen cohorts and majors
 // (none chosen: every student), or since 2026-11-25 the students picked one by one (user: "thêm tính năng có thể gửi tới
 // từng bạn sinh viên mình chọn"), as a notification in their bell. Since 2026-11-23 the sender may also send it by email
-// (user: "Làm cả 04, 05, 06", "Chỉ sinh viên đã có tài khoản", "Dùng mặc định"): from their own school mailbox through
-// Microsoft Graph, once they allowed EduPath AI on Microsoft's page (auth/router.ts), one message per student, sent by the
-// mail worker (mail/worker.ts). Since 2026-11-29 (user: "tôi muốn chuyển qua dùng gmail"), with GOOGLE_MAIL_CLIENT_ID set,
-// every email leaves from the one Gmail an admin connected on Cài đặt thông báo (mail/gmail.ts), whoever sends it.
+// (user: "Làm cả 04, 05, 06", "Chỉ sinh viên đã có tài khoản", "Dùng mặc định"), one message per student, sent by the mail
+// worker (mail/worker.ts). Since 2026-11-29 (user: "tôi muốn chuyển qua dùng gmail") every email leaves from the one Gmail
+// an admin connected on Cài đặt thông báo (mail/gmail.ts), whoever sends it; the sending from each admin's own school
+// mailbox through Microsoft is gone (user: "Xóa phần gửi Microsoft luôn đi xóa hẳn luôn").
 import { Router, type ErrorRequestHandler } from "express";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import { adminRoles, type AuthenticatedUser } from "../auth/types.js";
-import type { MailConsentClient, MailToken } from "../auth/mail-consent-client.js";
 import type { DatabasePool } from "../db/pool.js";
 import { createGmailTransaction, GmailError, gmailTestMessage, type GmailService, type GmailStatus, type OpenGmail } from "../mail/gmail.js";
-import { testMailMessage, type SendMail } from "../mail/graph-mail.js";
-import type { MailGrantStore } from "../mail/grants.js";
 import { announcementMailMessage } from "../mail/messages.js";
 import { emailProblems, RECIPIENT_ADDRESS, retryFailedEmails } from "../mail/outbox.js";
 import { requireAdminAccess } from "../middleware/authorization.js";
@@ -28,8 +25,7 @@ import {
   targetLabel, withdrawAnnouncement,
 } from "./repository.js";
 import {
-  autoMailSender, listNotificationSettings, NOTIFICATION_SETTING_KEYS, NOTIFICATION_SETTINGS, retryFailedNotificationEmails, saveNotificationSetting,
-  setAutoMailSender, usableAutoSender,
+  listNotificationSettings, nameQueueOwner, NOTIFICATION_SETTING_KEYS, NOTIFICATION_SETTINGS, retryFailedNotificationEmails, saveNotificationSetting,
 } from "./settings.js";
 
 class AnnouncementError extends Error {
@@ -59,7 +55,7 @@ const sendBody = z.object({
   majors: z.array(major).max(10).default([]),
   /** The students picked one by one (account ids); then no cohort and no major is given. */
   students: z.array(id).max(ANNOUNCEMENT_STUDENTS_MAX).default([]),
-  /** Also by email, from the sender's school mailbox (AD-NOTI-04). */
+  /** Also by email, from the connected Gmail (AD-NOTI-04). */
   email: z.boolean().default(false),
   /** Under the Khoa's name (default) or EduPath AI's (migration 068). */
   sender: z.enum(ANNOUNCEMENT_SENDERS).default("khoa"),
@@ -109,9 +105,7 @@ async function access(db: Pick<DatabasePool, "query"> | PoolClient, actor: Authe
 export type AnnouncementsRouterOptions = {
   /** Staff mailbox domains (config.staffEmailDomains): such accounts never use the student portal, so they receive nothing. */
   staffEmailDomains?: ReadonlySet<string>;
-  /** Email (AD-NOTI-04): Microsoft's tokens, the senders' stored permissions and how a message is sent. Without it: bell only. */
-  mail?: { client: MailConsentClient; grants: MailGrantStore; sendMail: SendMail };
-  /** Gmail (2026-11-29): when given, every email leaves from its one connected mailbox instead of the admins' own. */
+  /** Email (AD-NOTI-04; Gmail since 2026-11-29): the one connected Gmail every email leaves from. Without it: bell only. */
   gmail?: GmailService;
 };
 
@@ -121,7 +115,6 @@ const gmailSenderView = (status: GmailStatus | null) => (status ? { address: sta
 export function createAnnouncementsRouter(pool: DatabasePool | undefined, webOrigin: string, options: AnnouncementsRouterOptions = {}) {
   const router = Router();
   const staff = [...(options.staffEmailDomains ?? [])].map((domain) => domain.toLowerCase());
-  const mail = options.mail;
   const gmail = options.gmail;
 
   router.use((_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
@@ -133,19 +126,15 @@ export function createAnnouncementsRouter(pool: DatabasePool | undefined, webOri
     next();
   });
 
-  /** The connected Gmail, usable now (connected, and Google did not refuse it); else 409 gmail_required. */
-  const usableGmail = async (service: GmailService) => {
-    const status = await service.status();
+  /**
+   * The connected Gmail, usable now: 503 mail_unavailable when the server has no Google settings, 409 gmail_required while
+   * none is connected or Google refused it (connect again on Cài đặt thông báo).
+   */
+  const usableGmail = async (): Promise<GmailStatus> => {
+    if (!gmail) throw new AnnouncementError("mail_unavailable", 503);
+    const status = await gmail.status();
     if (!status || status.lastError) throw new AnnouncementError("gmail_required", 409);
     return status;
-  };
-  /** The member's permission to send from their mailbox, usable now (allowed, and Microsoft did not ask to allow again). */
-  const usableSender = async (userId: string): Promise<{ address: string }> => {
-    if (gmail) return usableGmail(gmail);
-    if (!mail) throw new AnnouncementError("mail_unavailable", 503);
-    const sender = await mail.grants.status(userId);
-    if (!sender || sender.lastError) throw new AnnouncementError("mail_grant_required", 409);
-    return sender;
   };
 
   router.get("/", async (req, res) => {
@@ -170,11 +159,10 @@ export function createAnnouncementsRouter(pool: DatabasePool | undefined, webOri
     res.json({ items: await searchRecipients(pool!, query.q ?? "", staff, query.limit ?? 20) });
   });
 
-  /** Whether email can be sent at all, and from which mailbox the member allowed it. */
+  /** Whether email can be sent at all, and the connected Gmail. */
   router.get("/mail-sender", async (req, res) => {
     z.object({}).strict().parse(req.query);
-    if (gmail) { res.json({ available: true, provider: "gmail", sender: gmailSenderView(await gmail.status()) }); return; }
-    res.json({ available: Boolean(mail), provider: "microsoft", sender: mail ? await mail.grants.status(req.session.user!.userId) : null });
+    res.json({ available: Boolean(gmail), sender: gmail ? gmailSenderView(await gmail.status()) : null });
   });
 
   /**
@@ -196,73 +184,37 @@ export function createAnnouncementsRouter(pool: DatabasePool | undefined, webOri
     if (!gmail) throw new AnnouncementError("gmail_unavailable", 503);
     const before = await gmail.status();
     if (!await gmail.disconnect()) throw new AnnouncementError("not_found", 404);
-    res.json({ address: before?.address ?? null, mail: await autoMailState(req.session.user!.userId) });
+    res.json({ address: before?.address ?? null, mail: await autoMailState() });
   });
 
-  /** "Thu hồi quyền gửi email": EduPath AI forgets the member's permission at once. */
-  router.delete("/mail-sender", async (req, res) => {
-    if (!mail) throw new AnnouncementError("mail_unavailable", 503);
-    await mail.grants.remove(req.session.user!.userId);
-    res.status(204).end();
-  });
-
-  /** "Gửi email thử cho chính tôi": one message to the member's own mailbox, the draft when it has a title and a text. */
+  /**
+   * "Gửi email thử cho chính tôi": one message from the connected Gmail to the caller's own address, the draft when it has a
+   * title and a text.
+   */
   router.post("/mail-sender/test", async (req, res) => {
     const input = testBody.parse(req.body ?? {});
     const user = req.session.user!;
-    if (gmail) {
-      // From the connected Gmail to the admin's own school mailbox.
-      await usableGmail(gmail);
-      let box: OpenGmail;
-      try {
-        box = await gmail.open();
-      } catch (error) {
-        const code = error instanceof GmailError ? error.code : "token_failed";
-        if (code === "grant_required" || code === "not_connected") throw new AnnouncementError("gmail_required", 409);
-        throw new AnnouncementError("send_failed", 502, { code });
-      }
-      const to = (await pool!.query<{ address: string | null }>(`SELECT ${RECIPIENT_ADDRESS} AS address FROM users u WHERE u.id=$1`, [user.userId])).rows[0]?.address;
-      if (!to) throw new AnnouncementError("no_mailbox", 409);
-      const title = cleanTitle(input.title), body = cleanBody(input.body);
-      const link = isPortalPage(input.link) ? input.link : null;
-      const preview = Boolean(title && body);
-      const name = personName(user.name);
-      const message = preview
-        ? announcementMailMessage({ to, name, title, body, link, sender: input.sender ?? "khoa" }, webOrigin)
-        : gmailTestMessage(to, name, box.address, new Date(), webOrigin);
-      const result = await box.send(message);
-      if (!result.ok) throw new AnnouncementError("send_failed", 502, { code: result.code });
-      res.json({ sent: true, to, preview });
-      return;
-    }
-    if (!mail) throw new AnnouncementError("mail_unavailable", 503);
-    const grant = await mail.grants.load(user.userId);
-    if (!grant) {
-      // A stored permission that can no longer be read (SESSION_SECRET changed) asks to allow again, like a refused one.
-      await mail.grants.markFailed(user.userId, "grant_required");
-      throw new AnnouncementError("mail_grant_required", 409);
-    }
-    let token: MailToken;
+    await usableGmail();
+    let box: OpenGmail;
     try {
-      token = await mail.client.acquireToken(grant.tenantId, grant.cache);
+      box = await gmail!.open();
     } catch (error) {
-      if ((error as { errorCode?: unknown } | null)?.errorCode === "grant_required") {
-        await mail.grants.markFailed(user.userId, "grant_required");
-        throw new AnnouncementError("mail_grant_required", 409);
-      }
-      throw new AnnouncementError("send_failed", 502, { code: "token_failed" });
+      const code = error instanceof GmailError ? error.code : "token_failed";
+      if (code === "grant_required" || code === "not_connected") throw new AnnouncementError("gmail_required", 409);
+      throw new AnnouncementError("send_failed", 502, { code });
     }
-    if (token.cache !== grant.cache) await mail.grants.save({ ...grant, cache: token.cache });
+    const to = (await pool!.query<{ address: string | null }>(`SELECT ${RECIPIENT_ADDRESS} AS address FROM users u WHERE u.id=$1`, [user.userId])).rows[0]?.address;
+    if (!to) throw new AnnouncementError("no_mailbox", 409);
     const title = cleanTitle(input.title), body = cleanBody(input.body);
     const link = isPortalPage(input.link) ? input.link : null;
     const preview = Boolean(title && body);
     const name = personName(user.name);
     const message = preview
-      ? announcementMailMessage({ to: grant.address, name, title, body, link, sender: input.sender ?? "khoa" }, webOrigin)
-      : testMailMessage(grant.address, name, new Date(), webOrigin);
-    const result = await mail.sendMail(token.accessToken, message);
+      ? announcementMailMessage({ to, name, title, body, link, sender: input.sender ?? "khoa" }, webOrigin)
+      : gmailTestMessage(to, name, box.address, new Date(), webOrigin);
+    const result = await box.send(message);
     if (!result.ok) throw new AnnouncementError("send_failed", 502, { code: result.code });
-    res.json({ sent: true, to: grant.address, preview });
+    res.json({ sent: true, to, preview });
   });
 
   router.post("/", async (req, res) => {
@@ -281,7 +233,7 @@ export function createAnnouncementsRouter(pool: DatabasePool | undefined, webOri
     const target: AnnouncementTarget = students.length
       ? { cohorts: [], majors: [], students } : { cohorts: unique(parsed.data.cohorts), majors: unique(parsed.data.majors) };
     const user = req.session.user!;
-    const email = parsed.data.email ? { senderId: user.userId, from: (await usableSender(user.userId)).address } : null;
+    const email = parsed.data.email ? { senderId: user.userId, from: (await usableGmail()).address } : null;
     const client = await pool!.connect();
     try {
       await client.query("BEGIN");
@@ -334,12 +286,12 @@ export function createAnnouncementsRouter(pool: DatabasePool | undefined, webOri
     res.json({ items: await emailProblems(pool!, announcementId) });
   });
 
-  /** "Gửi lại thư lỗi": the failed messages go again, from the mailbox of the member who asks. */
+  /** "Gửi lại thư lỗi": the failed messages go again from the connected Gmail, under the member who asks. */
   router.post("/:id/emails/retry", async (req, res) => {
     z.object({}).strict().parse(req.body ?? {});
     const announcementId = id.parse(req.params.id);
     const user = req.session.user!;
-    const sender = await usableSender(user.userId);
+    const sender = await usableGmail();
     const client = await pool!.connect();
     try {
       await client.query("BEGIN");
@@ -358,40 +310,18 @@ export function createAnnouncementsRouter(pool: DatabasePool | undefined, webOri
     }
   });
 
-  /**
-   * Whose mailbox sends the automatic notifications' emails, as the settings page shows it (lastError "grant_required"
-   * also when that member took the permission back), and the caller's own permission.
-   */
-  const autoMailState = async (userId: string) => {
-    if (gmail) {
-      // Every email leaves from the connected Gmail: no admin's own mailbox to choose.
-      const status = await gmail.status();
-      return { available: true, provider: "gmail", gmail: status, sender: status ? { name: "EduPath AI", address: status.address, lastError: status.lastError, mine: false } : null, me: null };
-    }
-    if (!mail) return { available: false, sender: null, me: null };
-    const sender = await autoMailSender(pool!);
-    return {
-      available: true,
-      sender: sender ? { name: sender.name, address: sender.address, lastError: sender.address ? sender.lastError : "grant_required", mine: sender.userId === userId } : null,
-      me: await mail.grants.status(userId),
-    };
-  };
-  /** The caller's permission, usable now; else 409 (allow EduPath AI on Microsoft's page first, or again). */
-  const usableOwnGrant = async (userId: string) => {
-    if (!mail) throw new AnnouncementError("mail_unavailable", 503);
-    const mine = await mail.grants.status(userId);
-    if (!mine || mine.lastError) throw new AnnouncementError("mail_grant_required", 409);
-  };
+  /** The email of the settings page: whether the server sends any, and the connected Gmail (null while none is). */
+  const autoMailState = async () => ({ available: Boolean(gmail), gmail: gmail ? await gmail.status() : null });
 
   /** AD-NOTI-06 Cài đặt thông báo: the kinds of automatic notifications, whether each is on and goes by email. */
   router.get("/settings", async (req, res) => {
     z.object({}).strict().parse(req.query);
-    res.json({ items: await listNotificationSettings(pool!), mail: await autoMailState(req.session.user!.userId) });
+    res.json({ items: await listNotificationSettings(pool!), mail: await autoMailState() });
   });
 
   /**
-   * Turns a kind's bell notification and/or its email on or off. The first email turned on while no working mailbox is
-   * named makes the caller's mailbox the sender (it needs their permission).
+   * Turns a kind's bell notification and/or its email on or off. An email goes on only with its bell notification and while
+   * the Gmail is connected; the queue then has an account to hold the emails under (nameQueueOwner).
    */
   router.put("/settings/:setting", async (req, res) => {
     const key = z.enum(NOTIFICATION_SETTING_KEYS).parse(req.params.setting);
@@ -400,48 +330,21 @@ export function createAnnouncementsRouter(pool: DatabasePool | undefined, webOri
     if (NOTIFICATION_SETTINGS.find((item) => item.key === key)!.bellLocked && change.enabled === false) throw new AnnouncementError("bell_locked", 400);
     if (change.email === true) {
       if (change.enabled === false) throw new AnnouncementError("invalid_input", 400);
-      if (!mail && !gmail) throw new AnnouncementError("mail_unavailable", 503);
+      if (!gmail) throw new AnnouncementError("mail_unavailable", 503);
       const current = (await listNotificationSettings(pool!)).find((item) => item.key === key)!;
       if (!current.enabled && change.enabled !== true) throw new AnnouncementError("bell_off", 409);
-      if (gmail) {
-        await usableGmail(gmail);
-        // The queue needs a named sender (notification-outbox.ts); with Gmail any admin will do.
-        if (!await autoMailSender(pool!)) await setAutoMailSender(pool!, user.userId, user.userId);
-      } else if (!usableAutoSender(await autoMailSender(pool!))) {
-        await usableOwnGrant(user.userId);
-        await setAutoMailSender(pool!, user.userId, user.userId);
-      }
+      await usableGmail();
+      await nameQueueOwner(pool!, user.userId);
     }
-    res.json({ setting: await saveNotificationSetting(pool!, key, change, user.userId), mail: await autoMailState(user.userId) });
+    res.json({ setting: await saveNotificationSetting(pool!, key, change, user.userId), mail: await autoMailState() });
   });
 
-  /** "Dùng hộp thư của tôi": the automatic emails leave from the caller's mailbox from now on, the queued ones too. */
-  router.post("/settings/mail-sender", async (req, res) => {
-    z.object({}).strict().parse(req.body ?? {});
-    const user = req.session.user!;
-    // With Gmail every email leaves from the connected Gmail: there is no mailbox of one's own to use.
-    if (gmail) throw new AnnouncementError("gmail_managed", 409);
-    await usableOwnGrant(user.userId);
-    await setAutoMailSender(pool!, user.userId, user.userId);
-    res.json({ mail: await autoMailState(user.userId) });
-  });
-
-  /** "Gửi lại email lỗi": the failed automatic emails of the last 30 days go again from the named mailbox. */
+  /** "Gửi lại email lỗi": the failed automatic emails of the last 30 days go again from the connected Gmail. */
   router.post("/settings/retry-emails", async (req, res) => {
     z.object({}).strict().parse(req.body ?? {});
-    if (gmail) {
-      await usableGmail(gmail);
-      const named = await autoMailSender(pool!);
-      const senderId = named?.userId ?? req.session.user!.userId;
-      if (!named) await setAutoMailSender(pool!, senderId, senderId);
-      res.json({ requeued: await retryFailedNotificationEmails(pool!, senderId), items: await listNotificationSettings(pool!) });
-      return;
-    }
-    if (!mail) throw new AnnouncementError("mail_unavailable", 503);
-    const sender = await autoMailSender(pool!);
-    if (!sender || !usableAutoSender(sender)) throw new AnnouncementError("mail_grant_required", 409);
-    const requeued = await retryFailedNotificationEmails(pool!, sender.userId);
-    res.json({ requeued, items: await listNotificationSettings(pool!) });
+    await usableGmail();
+    const owner = await nameQueueOwner(pool!, req.session.user!.userId);
+    res.json({ requeued: await retryFailedNotificationEmails(pool!, owner), items: await listNotificationSettings(pool!) });
   });
 
   router.use((_req, res) => { res.status(404).json({ error: "not_found" }); });

@@ -1,10 +1,7 @@
 import "dotenv/config";
 import { createApp } from "./app.js";
 import { MsalMicrosoftAuthClient } from "./auth/microsoft-auth-client.js";
-import { MsalMailConsentClient } from "./auth/mail-consent-client.js";
 import { mailGrantKey } from "./mail/grant-crypto.js";
-import { sendGraphMail } from "./mail/graph-mail.js";
-import { PostgresMailGrantStore } from "./mail/grants.js";
 import { GmailMailbox } from "./mail/gmail.js";
 import { PostgresGmailStore } from "./mail/gmail-store.js";
 import { startMailWorker } from "./mail/worker.js";
@@ -40,10 +37,8 @@ async function startServer(): Promise<void> {
     }
 
     const microsoftAuthClient = new MsalMicrosoftAuthClient(config);
-    // Announcement emails (AD-NOTI-04, 2026-11-23): the senders' permissions are kept encrypted with a key from SESSION_SECRET.
-    const mailConsentClient = new MsalMailConsentClient(config);
-    const mailGrants = databasePool ? new PostgresMailGrantStore(databasePool, mailGrantKey(config.session.secret)) : undefined;
-    // Gmail (2026-11-29): with GOOGLE_MAIL_CLIENT_ID and _SECRET every email leaves from the Gmail an admin connected.
+    // Email (AD-NOTI-04; Gmail since 2026-11-29): with GOOGLE_MAIL_CLIENT_ID and _SECRET every email leaves from the Gmail an
+    // admin connected, its permission kept encrypted with a key from SESSION_SECRET. Without them the site sends no email.
     const gmail = config.gmail && databasePool
       ? new GmailMailbox(config.gmail, new PostgresGmailStore(databasePool, mailGrantKey(config.session.secret))) : undefined;
     if (gmail) console.log("[MAIL] Emails go out through Gmail");
@@ -53,8 +48,6 @@ async function startServer(): Promise<void> {
     const app = createApp({
       config,
       microsoftAuthClient,
-      mailConsentClient,
-      ...(mailGrants ? { mailGrants } : {}),
       ...(gmail ? { gmail } : {}),
       userRepository,
       ...(databasePool ? {
@@ -68,8 +61,8 @@ async function startServer(): Promise<void> {
 
     let cloudWorker: ReturnType<typeof startCloudAiWorker> | null = null;
     // The announcement emails go out from this process, a few every 15 seconds (mail/worker.ts).
-    const mailWorker = databasePool && mailGrants
-      ? startMailWorker({ db: databasePool, client: mailConsentClient, grants: mailGrants, sendMail: sendGraphMail, webOrigin: config.webOrigin, ...(gmail ? { gmail } : {}) })
+    const mailWorker = databasePool && gmail
+      ? startMailWorker({ db: databasePool, gmail, webOrigin: config.webOrigin })
       : null;
     const server = app.listen(config.port, () => {
       console.log(`EduPath API listening on http://localhost:${config.port}`);

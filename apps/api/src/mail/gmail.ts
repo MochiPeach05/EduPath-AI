@@ -5,7 +5,7 @@
 // password, which opens the whole account). Google's refresh token is kept encrypted (gmail-store.ts) and renewed into
 // an access token when mail goes out. Render's free plan blocks SMTP, so mail goes over HTTPS to the Gmail API.
 import { createHash, randomBytes } from "node:crypto";
-import { escapeHtml, vietnamTime, type MailMessage, type MailResult } from "./graph-mail.js";
+import { escapeHtml, vietnamTime, type MailMessage, type MailResult } from "./messages.js";
 
 export const GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 export const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -32,7 +32,7 @@ export function createGmailTransaction(now = Date.now()): GmailConnectTransactio
   return { state: randomBytes(24).toString("base64url"), verifier: randomBytes(48).toString("base64url"), createdAt: now };
 }
 
-/** A request left more than 10 minutes on Google's page is refused, like Microsoft's consent. */
+/** A request left more than 10 minutes on Google's page is refused. */
 export const gmailTransactionFresh = (transaction: GmailConnectTransaction, now = Date.now()) =>
   now - transaction.createdAt >= 0 && now - transaction.createdAt <= 10 * 60_000;
 

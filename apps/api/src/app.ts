@@ -36,9 +36,6 @@ import { postgresTextLayerJobs, startTextLayerReader, textLayerPython } from "./
 import { createNeuronBudget } from "./ai-worker/budget.js";
 import type { AppConfig } from "./config.js";
 import { createAuthRouter } from "./auth/router.js";
-import type { MailConsentClient } from "./auth/mail-consent-client.js";
-import { sendGraphMail, type SendMail } from "./mail/graph-mail.js";
-import type { MailGrantStore } from "./mail/grants.js";
 import type { MicrosoftAuthClient } from "./auth/types.js";
 import type { UserRepository } from "./users/user-repository.js";
 import type { AuthActivity } from "./auth/activity.js";
@@ -66,12 +63,7 @@ interface CreateAppDependencies {
   userRepository: UserRepository;
   sessionStore?: Store;
   adminAccountRepository?: AdminAccountRepository;
-  /** The email test of AD-NOTI-04 (Microsoft's Mail.Send consent) and how it sends; see auth/router.ts. */
-  mailConsentClient?: MailConsentClient;
-  sendMail?: SendMail;
-  /** The senders' stored permissions (mail/grants.ts): with mailConsentClient, announcements may go by email. */
-  mailGrants?: MailGrantStore;
-  /** Gmail (2026-11-29, mail/gmail.ts): when given, every email leaves from its one connected mailbox. */
+  /** Gmail (2026-11-29, mail/gmail.ts): every email leaves from its one connected mailbox; without it, bell only. */
   gmail?: GmailService;
 }
 
@@ -86,9 +78,6 @@ export function createApp({
   adminAccountRepository,
   authActivity,
   studentProfileRepository,
-  mailConsentClient,
-  sendMail,
-  mailGrants,
   gmail
 }: CreateAppDependencies) {
   const app = express();
@@ -192,7 +181,6 @@ export function createApp({
     "/api/auth",
     createAuthRouter({
       config, microsoftAuthClient, userRepository, ...(authActivity ? { authActivity } : {}),
-      ...(mailConsentClient ? { mailConsentClient } : {}), ...(sendMail ? { sendMail } : {}), ...(mailGrants ? { mailGrants } : {}),
       ...(gmail ? { gmail, audit: (actor, entry) => recordAudit(databasePool, actor, entry) } : {})
     })
   );
@@ -265,7 +253,6 @@ export function createApp({
   app.use("/api/student/notifications", createStudentNotificationsRouter(databasePool, config.webOrigin));
   app.use("/api/admin/announcements", createAnnouncementsRouter(databasePool, config.webOrigin, {
     staffEmailDomains: config.staffEmailDomains,
-    ...(mailConsentClient && mailGrants ? { mail: { client: mailConsentClient, grants: mailGrants, sendMail: sendMail ?? sendGraphMail } } : {}),
     ...(gmail ? { gmail } : {})
   }));
   // AI comments are queued only when AI_WORKER_KEY is configured; otherwise ai_status is 'disabled'.

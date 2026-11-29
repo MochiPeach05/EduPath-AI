@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AnnouncementsManagement, {
-  ANNOUNCEMENT_ROW, AnnouncementPreview, SENDERS, AnnouncementRequestError, AutoMailPanel, EmailChannel, EmailPreview, EmailProblemList, FALLBACK_OPTIONS, GmailPanel, MAIL_CONSENT_API,
-  PORTAL_PAGES, RecipientList, STUDENT_RESULTS, SentTable, SettingsList, StudentPicker, autoSenderReady, emailErrorText, emailMinutes, emailReachText,
-  emailStatsText, emailSummary, emailTestOutcome, gmailOutcome, majorText, nextSenderAddress, openLabel, ownGrantReady, pageLabel, pickedReachText, pickedSummary, reachQuery,
+  ANNOUNCEMENT_ROW, AnnouncementPreview, SENDERS, AnnouncementRequestError, EmailChannel, EmailPreview, EmailProblemList, FALLBACK_OPTIONS, GmailPanel,
+  PORTAL_PAGES, RecipientList, STUDENT_RESULTS, SentTable, SettingsList, StudentPicker, emailErrorText, emailMinutes, emailReachText,
+  emailStatsText, emailSummary, gmailOutcome, majorText, openLabel, pageLabel, pickedReachText, pickedSummary, reachQuery,
   reachText, reachedText, readShare, readText, searchStatus, sentTime, settingsSummary, studentLine, targetText, toggleValue, withdrawEmailText, type MailSenderView,
 } from "./AnnouncementsManagement";
 import { useTableSort } from "./table-sort";
@@ -114,7 +114,7 @@ describe("compose page (redesigned 2026-11-25)", () => {
     const off = renderToStaticMarkup(<EmailPreview title="" body="" link={null} from={null} on={false} />);
     expect(off).toContain("Chưa bật kênh email: sinh viên chỉ nhận thông báo ở chuông.");
     expect(off).toContain('<span class="an-mail-button">Mở EduPath AI</span>');
-    expect(off).toContain("<dd>Hộp thư trường của bạn</dd>");
+    expect(off).toContain("<dd>Gmail của EduPath AI</dd>");
   });
 });
 
@@ -257,17 +257,16 @@ describe("announcement emails (AD-NOTI-04/05, 2026-11-23)", () => {
 
   it("says why a message did not go out, in words, with the mail service's code when there is no better text", () => {
     expect(emailErrorText("no_address", null)).toBe("Tài khoản chưa có địa chỉ email");
-    expect(emailErrorText("failed", "grant_required")).toContain("đã hết hạn hoặc bị thu hồi");
-    expect(emailErrorText("failed", "ErrorInvalidRecipients")).toBe("Địa chỉ email không nhận được thư");
+    expect(emailErrorText("failed", "grant_required")).toBe("Chưa kết nối Gmail gửi thư, hoặc Google đã thu hồi quyền gửi thư");
     expect(emailErrorText("failed", "http_503")).toBe("Máy chủ gửi thư gặp lỗi; đã thử lại nhiều lần");
-    expect(emailErrorText("failed", "ErrorAccessDenied")).toBe("Không gửi được thư (mã ErrorAccessDenied)");
+    expect(emailErrorText("failed", "invalidArgument")).toBe("Không gửi được thư (mã invalidArgument)");
     expect(emailErrorText("failed", "<b>")).toBe("Không gửi được thư");
-    // Gmail's limits (2026-11-29) read like Microsoft's.
-    for (const code of ["ErrorTooManyRequests", "dailyLimitExceeded", "userRateLimitExceeded"]) {
+    // Gmail's limits.
+    for (const code of ["http_429", "dailyLimitExceeded", "userRateLimitExceeded"]) {
       expect(emailErrorText("failed", code)).toBe("Hộp thư gửi đã chạm giới hạn số thư; đã thử lại nhiều lần");
     }
     const html = renderToStaticMarkup(<EmailProblemList items={[
-      { name: "Trần Minh An", studentCode: "2374802019001", address: "an@example.edu", status: "failed", error: "ErrorInvalidRecipients", at: "2026-11-23T03:00:00.000Z" },
+      { name: "Trần Minh An", studentCode: "2374802019001", address: "an@example.edu", status: "failed", error: "invalidArgument", at: "2026-11-23T03:00:00.000Z" },
       { name: "", studentCode: null, address: null, status: "no_address", error: null, at: "2026-11-23T03:00:00.000Z" },
     ]} />);
     expect(html).toContain("<td>Trần Minh An<small>an@example.edu</small></td>");
@@ -277,42 +276,8 @@ describe("announcement emails (AD-NOTI-04/05, 2026-11-23)", () => {
   });
 
   it("puts the mail service's code after the page's own text of a failed request", () => {
-    expect(new AnnouncementRequestError("send_failed", 502, "ErrorAccessDenied").message).toBe("Không gửi được thư. Vui lòng thử lại sau. Mã lỗi: ErrorAccessDenied.");
-    expect(new AnnouncementRequestError("mail_grant_required", 409).message).toContain("cho phép EduPath AI gửi thư từ hộp thư trường của mình trước");
-  });
-
-  const view = (extra: Partial<MailSenderView> = {}): MailSenderView => ({ loading: false, failed: false, available: true, sender: null, reload: () => undefined, ...extra });
-  const channel = (mail: MailSenderView, checked = false) => renderToStaticMarkup(<EmailChannel mail={mail} checked={checked} onCheck={() => undefined}
-    draft={{ title: "T", body: "B", link: null }} reach="300 sinh viên nhận thêm email." />);
-
-  it("asks the member to allow EduPath AI first, then offers email, a test to themself and taking the permission back", () => {
-    const off = (html: string) => html.includes('aria-checked="false" aria-label="Gửi kèm email trường của sinh viên" disabled=""');
-    const first = channel(view());
-    expect(off(first)).toBe(true);
-    expect(first).toContain("<small>Cần cho phép một lần</small>");
-    expect(first).toContain("Microsoft sẽ hỏi bạn cho phép EduPath AI gửi thư");
-    expect(first).toMatch(/<svg[^>]*>.*?<\/svg> Cho phép gửi từ hộp thư của tôi<\/button>/);
-    expect(first).not.toContain("Gửi email thử cho chính tôi");
-
-    const ready = channel(view({ sender: { address: "can.bo@example.edu", grantedAt: "2026-11-23T02:00:00.000Z", lastError: null } }), true);
-    expect(ready).toContain('aria-checked="true" aria-label="Gửi kèm email trường của sinh viên">');
-    expect(ready).toContain('class="an-channel an-email an-channel-on"');
-    expect(ready).toContain("Gửi từ hộp thư <strong>can.bo@example.edu</strong>. Mỗi sinh viên nhận một email riêng, gửi dần khoảng 25 thư mỗi phút; email đã gửi không thu hồi được.");
-    expect(ready).toContain('<p class="an-reach an-reach-ok">300 sinh viên nhận thêm email.</p>');
-    expect(ready).toContain("Gửi email thử cho chính tôi");
-    expect(ready).toContain("Thu hồi quyền");
-    expect(ready).not.toContain("Cho phép gửi từ hộp thư của tôi");
-
-    const again = channel(view({ sender: { address: "can.bo@example.edu", grantedAt: "2026-11-23T02:00:00.000Z", lastError: "grant_required" } }), true);
-    expect(off(again)).toBe(true);
-    expect(again).toContain("<small>Cần cho phép lại</small>");
-    expect(again).toContain('<p class="an-email-text an-email-warn">Microsoft cần bạn cho phép lại');
-    expect(again).toContain("Cho phép lại</button>");
-    expect(again).not.toContain("an-reach-ok");
-
-    expect(channel(view({ available: false }))).toContain("Máy chủ chưa bật chức năng gửi email.");
-    expect(channel(view({ available: false }))).not.toContain("am-outline");
-    expect(channel(view({ available: false, failed: true }))).toContain("Thử lại</button>");
+    expect(new AnnouncementRequestError("send_failed", 502, "invalidArgument").message).toBe("Không gửi được thư. Vui lòng thử lại sau. Mã lỗi: invalidArgument.");
+    expect(new AnnouncementRequestError("gmail_required", 409).message).toContain("Một quản trị viên vào Cài đặt thông báo và bấm “Kết nối Gmail”.");
   });
 
   it("offers the email on the preview's own tab", () => {
@@ -371,46 +336,6 @@ describe("Cài đặt thông báo (AD-NOTI-06, 2026-11-23)", () => {
     expect(list(items, { saving: "warning:email" })).toContain('aria-label="Loại warning: gửi kèm email" disabled=""><span class="an-switch-track" aria-hidden="true"></span><span class="an-switch-label">Đang lưu…</span>');
   });
 
-  const mail = (extra: Partial<AutoMailState> = {}): AutoMailState => ({ available: true, sender: null, me: null, ...extra });
-  const me = { address: "can.bo@example.edu", grantedAt: "2026-11-23T02:00:00.000Z", lastError: null };
-  const panel = (state: AutoMailState, failed = 0) => renderToStaticMarkup(<AutoMailPanel mail={state} stats={{ sent: 40, pending: 2, failed, noAddress: 0 }}
-    canManage busy={null} onConsent={() => undefined} onUseMine={() => undefined} onRetry={() => undefined} />);
-
-  it("says whose mailbox sends the automatic emails and what to do when there is none or it must be allowed again", () => {
-    const none = panel(mail());
-    expect(none).toContain("Hãy cho phép EduPath AI gửi thư từ hộp thư trường của bạn");
-    expect(none).toContain("Cho phép gửi từ hộp thư của tôi</button>");
-    expect(none).toContain("30 ngày qua: 40 đã gửi · 2 đang gửi.");
-    const allowed = panel(mail({ me }));
-    expect(allowed).toContain("email sẽ gửi từ hộp thư <strong>can.bo@example.edu</strong> của bạn");
-    expect(allowed).toContain("Dùng hộp thư của tôi</button>");
-    expect(allowed).not.toContain("Cho phép gửi từ hộp thư của tôi");
-
-    const sender = { name: "Nguyễn Văn Cán Bộ", address: "khoa@example.edu", lastError: null, mine: false };
-    const theirs = panel(mail({ sender, me }), 3);
-    expect(theirs).toContain("Gửi từ hộp thư <strong>khoa@example.edu</strong> (Nguyễn Văn Cán Bộ).");
-    expect(theirs).toContain("Dùng hộp thư của tôi</button>");
-    expect(theirs).toContain("Gửi lại email lỗi (3)</button>");
-    const own = panel(mail({ sender: { ...sender, address: "can.bo@example.edu", mine: true }, me }));
-    expect(own).toContain("Gửi từ hộp thư <strong>can.bo@example.edu</strong> của bạn.");
-    expect(own).not.toContain("<button");
-
-    const broken = panel(mail({ sender: { ...sender, mine: true, lastError: "grant_required" }, me: { ...me, lastError: "grant_required" } }), 3);
-    expect(broken).toContain('class="an-automail an-automail-warn"');
-    expect(broken).toContain("Hộp thư khoa@example.edu của bạn cần được cho phép lại nên email tự động đang chưa gửi được.");
-    expect(broken).toContain("Cho phép lại</button>");
-    // Nothing goes again until the mailbox works.
-    expect(broken).not.toContain("Gửi lại email lỗi");
-    expect(panel(mail({ available: false }))).toContain("Máy chủ chưa bật chức năng gửi email.");
-
-    expect(autoSenderReady(mail({ sender }))).toBe(true);
-    expect(autoSenderReady(mail({ sender: { ...sender, address: null } }))).toBe(false);
-    expect(ownGrantReady(mail({ me }))).toBe(true);
-    expect(nextSenderAddress(mail({ sender, me }))).toBe("khoa@example.edu");
-    expect(nextSenderAddress(mail({ sender: { ...sender, lastError: "grant_required" }, me }))).toBe("can.bo@example.edu");
-    expect(nextSenderAddress(mail())).toBeNull();
-  });
-
   it("opens on the settings while they load", () => {
     const html = renderToStaticMarkup(<AnnouncementsManagement canManage section="settings" />);
     expect(html).toContain("Thông báo tự động gửi sinh viên");
@@ -419,44 +344,12 @@ describe("Cài đặt thông báo (AD-NOTI-06, 2026-11-23)", () => {
   });
 });
 
-describe("the email test of AD-NOTI-04: Microsoft's Mail.Send from the member's own mailbox (2026-11-23)", () => {
-  afterEach(() => vi.unstubAllGlobals());
-  const at = (search: string) => ({
-    location: { search, href: `http://localhost:5173/quantri/gui-thong-bao${search}` },
-    history: { state: null, replaceState: vi.fn() },
-  });
-
+describe("Kênh gửi (AD-NOTI-04)", () => {
   it("puts email under Kênh gửi, after the bell, inside the form an account without rights cannot use", () => {
-    expect(MAIL_CONSENT_API).toBe("/api/auth/microsoft/mail-consent");
     const html = renderToStaticMarkup(<AnnouncementsManagement canManage section="compose" />);
     expect(html.indexOf("Trong EduPath AI (chuông thông báo của sinh viên)")).toBeLessThan(html.indexOf("Email trường của sinh viên"));
     const viewer = renderToStaticMarkup(<AnnouncementsManagement canManage={false} section="compose" />);
     expect(viewer.indexOf('<fieldset class="cm-fields" disabled="">')).toBeLessThan(viewer.indexOf("Email trường của sinh viên"));
-  });
-
-  it("says each outcome Microsoft's page can come back with, passing on only plain codes", () => {
-    expect(emailTestOutcome("?emailTest=sent")).toMatchObject({ ok: true, text: expect.stringContaining("Đã cho phép EduPath AI gửi thư từ hộp thư trường của bạn và đã gửi một thư thử đến chính bạn.") });
-    expect(emailTestOutcome("?emailTest=failed&code=grant_not_saved")!.text).toBe("Microsoft đã cấp quyền nhưng EduPath AI chưa lưu được quyền này. Hãy thử lại.");
-    expect(emailTestOutcome("?emailTest=denied")!.text).not.toContain("Gmail");
-    expect(emailTestOutcome("?emailTest=denied&code=AADSTS65004")).toEqual({
-      ok: false, text: expect.stringContaining("Microsoft chưa cấp quyền gửi thư (mã AADSTS65004). Nếu trang Microsoft báo cần quản trị viên phê duyệt"),
-    });
-    expect(emailTestOutcome("?emailTest=send_failed&code=MailboxNotEnabledForRESTAPI")!.text).toContain("(mã MailboxNotEnabledForRESTAPI)");
-    for (const outcome of ["other_account", "expired", "signed_out", "failed"]) expect(emailTestOutcome(`?emailTest=${outcome}`)).toMatchObject({ ok: false });
-    expect(emailTestOutcome("?emailTest=failed&code=%3Cb%3E")!.text).toBe("Chưa xin được quyền gửi thư của Microsoft. Hãy thử lại.");
-    expect(emailTestOutcome("?emailTest=other")).toBeNull();
-    expect(emailTestOutcome("")).toBeNull();
-  });
-
-  it("shows the outcome above the form when the member comes back", () => {
-    vi.stubGlobal("window", at("?emailTest=denied&code=AADSTS65004"));
-    const denied = renderToStaticMarkup(<AnnouncementsManagement canManage section="compose" />);
-    expect(denied).toContain('<p class="admin-error" role="alert">Microsoft chưa cấp quyền gửi thư (mã AADSTS65004).');
-    expect(denied.indexOf("Microsoft chưa cấp quyền gửi thư")).toBeLessThan(denied.indexOf("Người nhận"));
-    vi.stubGlobal("window", at("?emailTest=sent"));
-    expect(renderToStaticMarkup(<AnnouncementsManagement canManage section="compose" />)).toMatch(/<div class="an-success" role="status"><svg[^>]*>.*?<\/svg><p>Đã cho phép EduPath AI/);
-    vi.stubGlobal("window", at(""));
-    expect(renderToStaticMarkup(<AnnouncementsManagement canManage section="compose" />)).not.toContain("Đã cho phép EduPath AI");
   });
 });
 
@@ -465,7 +358,7 @@ describe("email through Gmail (2026-11-29)", () => {
   afterEach(() => vi.unstubAllGlobals());
   const connected = { address: "edupath.mau@gmail.com", grantedAt: "2026-11-29T02:00:00.000Z", lastError: null };
   const view = (extra: Partial<MailSenderView> = {}): MailSenderView => ({
-    loading: false, failed: false, available: true, provider: "gmail", sender: null, reload: () => undefined, ...extra,
+    loading: false, failed: false, available: true, sender: null, reload: () => undefined, ...extra,
   });
   const card = (mail: MailSenderView, checked = false, openSettings?: () => void) => renderToStaticMarkup(<EmailChannel mail={mail} checked={checked}
     onCheck={() => undefined} draft={{ title: "T", body: "B", link: null }} reach="300 sinh viên nhận thêm email." openSettings={openSettings} />);
@@ -497,10 +390,7 @@ describe("email through Gmail (2026-11-29)", () => {
     expect(refused).not.toContain("an-reach-ok");
   });
 
-  const mail = (gmail: AutoMailState["gmail"]): AutoMailState => ({
-    available: true, provider: "gmail", gmail, me: null,
-    sender: gmail ? { name: "EduPath AI", address: gmail.address, lastError: gmail.lastError, mine: false } : null,
-  });
+  const mail = (gmail: AutoMailState["gmail"]): AutoMailState => ({ available: true, gmail });
   const status = { address: "edupath.mau@gmail.com", connectedAt: "2026-11-29T02:00:00.000Z", connectedBy: "Quản trị viên mẫu", lastError: null };
   const panel = (state: AutoMailState, options: { failed?: number; canManage?: boolean; busy?: "connect" | "disconnect" | "retry" | null } = {}) =>
     renderToStaticMarkup(<GmailPanel mail={state} stats={{ sent: 40, pending: 2, failed: options.failed ?? 0, noAddress: 0 }} canManage={options.canManage ?? true}
@@ -515,6 +405,10 @@ describe("email through Gmail (2026-11-29)", () => {
     expect(none).not.toContain("Ngắt kết nối");
     expect(none).toContain("Email tự động 30 ngày qua: 40 đã gửi · 2 đang gửi.");
     expect(panel(mail(null), { busy: "connect" })).toContain("Đang mở trang Google…</button>");
+    // Without Google settings the server sends no email: nothing to connect.
+    const off = panel({ available: false, gmail: null });
+    expect(off).toContain("Máy chủ chưa bật chức năng gửi email.");
+    expect(off).not.toContain("<button");
 
     const ready = panel(mail(status), { failed: 3 });
     expect(ready).toContain("gửi từ <strong>edupath.mau@gmail.com</strong>. EduPath AI chỉ có quyền gửi thư, không đọc được hộp thư.");

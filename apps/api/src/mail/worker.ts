@@ -1,16 +1,12 @@
-// The mail worker of the API process (AD-NOTI-04, 2026-11-23): every 15 seconds it sends the due emails of each sender from
-// that sender's own school mailbox through Microsoft Graph: the announcement emails (outbox.ts) and the automatic
-// notifications' emails an admin turned on in Cài đặt thông báo (notification-outbox.ts), together at most 6 a round per
-// mailbox. The token comes from the sender's stored permission (grants.ts), renewed by MSAL as Microsoft allows. Render's
-// free instance sleeps after a while without visits; whatever is still queued then goes out when it wakes, so the queues
-// live in the database, never in memory.
+// The mail worker of the API process (AD-NOTI-04, 2026-11-23; Gmail only since 2026-11-29, user: "Xóa phần gửi Microsoft
+// luôn đi xóa hẳn luôn"): every 15 seconds it sends the due emails from the one connected Gmail (gmail.ts): the
+// announcement emails (outbox.ts) and the automatic notifications' emails an admin turned on in Cài đặt thông báo
+// (notification-outbox.ts), together at most 6 a round. Render's free instance sleeps after a while without visits;
+// whatever is still queued then goes out when it wakes, so the queues live in the database, never in memory.
 import type { DatabasePool } from "../db/pool.js";
-import type { MailConsentClient, MailToken } from "../auth/mail-consent-client.js";
 import { personName } from "../users/person-name.js";
 import { GmailError, type GmailService, type OpenGmail } from "./gmail.js";
-import type { MailMessage, MailResult, SendMail } from "./graph-mail.js";
-import type { MailGrantStore } from "./grants.js";
-import { announcementMailMessage, notificationMailMessage } from "./messages.js";
+import { announcementMailMessage, notificationMailMessage, type MailMessage, type MailResult } from "./messages.js";
 import {
   claimDueNotificationEmails, failDueNotificationEmails, sendersWithDueNotificationEmails, tidyNotificationEmails,
 } from "./notification-outbox.js";
@@ -21,24 +17,16 @@ import {
 
 export type MailWorkerDeps = {
   db: Pick<DatabasePool, "query">;
-  client: MailConsentClient;
-  grants: MailGrantStore;
-  sendMail: SendMail;
-  /** Gmail (2026-11-29): when given, every due message leaves from its one connected mailbox, whoever sent it. */
-  gmail?: GmailService;
+  /** The connected Gmail every message leaves from. */
+  gmail: GmailService;
   webOrigin: string;
   perTick?: number;
   log?: (line: string) => void;
 };
 
-/** Graph's answer worth another try later: no answer, an expired token, throttling or a server error. */
+/** Gmail's answer worth another try later: no answer, an expired token, a limit reached or a server error. */
 export const isTemporary = (result: Extract<MailResult, { ok: false }>) =>
   result.status === 0 || result.status === 401 || result.status === 408 || result.status === 429 || result.status >= 500;
-
-const codeOf = (error: unknown) => {
-  const code = (error as { errorCode?: unknown } | null)?.errorCode;
-  return typeof code === "string" && /^[\w.-]{1,60}$/.test(code) ? code : "token_failed";
-};
 
 export type TickOutcome = { sent: number; retried: number; failed: number };
 /** One message to send: its queue, row, address, attempts so far (this one included) and what it says. */
@@ -49,11 +37,11 @@ const failSender = async (db: MailWorkerDeps["db"], sender: string, code: string
   (await failDueEmails(db, sender, code)) + (await failDueNotificationEmails(db, sender, code));
 
 /**
- * One round: tidy the queues (when `tidy`), then for each sender with due messages renew the token and send a few,
- * announcements first.
+ * One round: tidy the queues (when `tidy`), then, when anything is due, open the Gmail and send at most perTick messages
+ * in all, sender by sender, announcements first.
  */
 export async function runMailTick(deps: MailWorkerDeps, options: { tidy?: boolean } = {}): Promise<TickOutcome> {
-  const { db, client, grants, sendMail, webOrigin } = deps;
+  const { db } = deps;
   const log = deps.log ?? ((line: string) => console.error(line));
   const outcome: TickOutcome = { sent: 0, retried: 0, failed: 0 };
   if (options.tidy ?? true) {
@@ -61,56 +49,34 @@ export async function runMailTick(deps: MailWorkerDeps, options: { tidy?: boolea
     await tidyNotificationEmails(db);
   }
   const senders = [...new Set([...await sendersWithDueEmails(db), ...await sendersWithDueNotificationEmails(db)])];
-  if (deps.gmail) {
-    if (!senders.length) return outcome;
-    let mailbox: OpenGmail;
-    try {
-      mailbox = await deps.gmail.open();
-    } catch (error) {
-      const code = error instanceof GmailError ? error.code : "token_failed";
-      if (code === "not_connected" || code === "grant_required") {
-        // No Gmail connected, or Google refused it: Cài đặt thông báo says so, and "Gửi lại email lỗi" sends these later.
-        for (const sender of senders) outcome.failed += await failSender(db, sender, "grant_required");
-      } else {
-        log(`[MAIL] Gmail did not answer (${code}); the messages wait for the next round`);
-      }
-      return outcome;
+  if (!senders.length) return outcome;
+  let mailbox: OpenGmail;
+  try {
+    mailbox = await deps.gmail.open();
+  } catch (error) {
+    const code = error instanceof GmailError ? error.code : "token_failed";
+    if (code === "not_connected" || code === "grant_required") {
+      // No Gmail connected, or Google refused it: Cài đặt thông báo says so, and "Gửi lại email lỗi" sends these later.
+      for (const sender of senders) outcome.failed += await failSender(db, sender, "grant_required");
+    } else {
+      log(`[MAIL] Gmail did not answer (${code}); the messages wait for the next round`);
     }
-    for (const sender of senders) await sendJobs(db, await claimJobs(deps, sender), (message) => mailbox.send(message), outcome);
     return outcome;
   }
+  // One mailbox for everyone: the round's room is shared by the senders in turn.
+  let room = deps.perTick ?? EMAILS_PER_TICK;
   for (const sender of senders) {
-    const grant = await grants.load(sender);
-    if (!grant) {
-      // Gone, or no longer readable (SESSION_SECRET changed): the page asks the member to allow EduPath AI again.
-      await grants.markFailed(sender, "grant_required");
-      outcome.failed += await failSender(db, sender, "grant_required");
-      continue;
-    }
-    let token: MailToken;
-    try {
-      token = await client.acquireToken(grant.tenantId, grant.cache);
-    } catch (error) {
-      const code = codeOf(error);
-      if (code === "grant_required") {
-        // Microsoft wants the member to allow EduPath AI again: their page says so, and "Gửi lại thư lỗi" sends these later.
-        await grants.markFailed(sender, code);
-        outcome.failed += await failSender(db, sender, code);
-      } else {
-        log(`[MAIL] The token was not renewed (${code}); the messages wait for the next round`);
-      }
-      continue;
-    }
-    if (token.cache !== grant.cache) await grants.save({ ...grant, cache: token.cache });
-    await sendJobs(db, await claimJobs(deps, sender), (message) => sendMail(token.accessToken, message), outcome);
+    if (room <= 0) break;
+    const jobs = await claimJobs(deps, sender, room);
+    room -= jobs.length;
+    await sendJobs(db, jobs, (message) => mailbox.send(message), outcome);
   }
   return outcome;
 }
 
-/** A sender's due messages, at most perTick a round, announcements first. */
-async function claimJobs(deps: MailWorkerDeps, sender: string): Promise<Job[]> {
+/** A sender's due messages, at most `limit`, announcements first. */
+async function claimJobs(deps: MailWorkerDeps, sender: string, limit: number): Promise<Job[]> {
   const { db, webOrigin } = deps;
-  const limit = deps.perTick ?? EMAILS_PER_TICK;
   const announcements = await claimDueEmails(db, sender, limit);
   const notifications = await claimDueNotificationEmails(db, sender, limit - announcements.length);
   const name = (value: string | null) => (value ? personName(value) : null);

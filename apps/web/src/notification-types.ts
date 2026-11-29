@@ -6,14 +6,14 @@
  * https://claude.ai/code/artifact/e8499fd2-b393-45c5-a261-1fead4e09652
  *
  * Email (AD-NOTI-04/05, 2026-11-23; user: "Làm cả 04, 05, 06", "Chỉ sinh viên đã có tài khoản", "Dùng mặc định"): an
- * announcement may also go to the students' school address, from the sender's own school mailbox through Microsoft Graph
- * (Mail.Send, allowed once on Microsoft's page: POST /api/auth/microsoft/mail-consent). One message per student, about 25
- * a minute, tried again on a passing failure, not kept in the sender's Sent Items; a sent email cannot be withdrawn. The
- * addresses and outcomes are kept 90 days. AD-NOTI-06 Cài đặt thông báo turns each kind of automatic notification off and
- * on; the faculty's announcements and the notifications of a cố vấn học tập's actions are always written. Since the same
- * evening (user: "ngoài có thể cập nhật thông báo cho thông báo ở trang sinh viên thì có thể gửi tới email những thông báo
- * này nữa") each kind may also go by email, off by default, from one school mailbox: the admin who turns the first email
- * on, or who presses "Dùng hộp thư của tôi".
+ * announcement may also go to the students' school address. Since 2026-11-29 (user: "tôi muốn chuyển qua dùng gmail", then
+ * "Xóa phần gửi Microsoft luôn đi xóa hẳn luôn") every email leaves from the one Gmail an admin connected on Cài đặt thông
+ * báo (Gmail API, the right to send only); the sending from each admin's school mailbox through Microsoft is gone. One
+ * message per student, about 25 a minute, tried again on a passing failure; Gmail keeps a copy in its Sent folder; a sent
+ * email cannot be withdrawn. The addresses and outcomes are kept 90 days. AD-NOTI-06 Cài đặt thông báo turns each kind of
+ * automatic notification off and on; the faculty's announcements and the notifications of a cố vấn học tập's actions are
+ * always written. Since 2026-11-23 evening (user: "ngoài có thể cập nhật thông báo cho thông báo ở trang sinh viên thì có
+ * thể gửi tới email những thông báo này nữa") each kind may also go by email, off by default.
  *
  * Student, /api/student/notifications:
  * GET    /?filter=all|unread|ai|warn|khoa|sys&limit=50&order=newest|unread → { items: StudentNotification[]; unread: number }
@@ -30,26 +30,25 @@
  * GET    /options                                     → { cohorts: string[]; majors: { code: string; name: string }[] }  (of the students on file)
  * GET    /reach?cohorts=K29,K30&majors=7480201        → { count: number; withEmail: number }               (students who would receive it, and those of them with an address; majors are programme codes from /options)
  * GET    /students?q=hoa&limit=20                     → { items: RecipientStudent[] }                      ("Chọn sinh viên", 2026-11-25: every word typed in the name, MSSV, class or address, tones and case ignored; by given name)
- * POST   / { title, body, link, cohorts, majors, students, email, sender } → 201 { announcement: Announcement }   (students: account ids picked one by one, at most 200, then no cohort and no major; email: also by email, from the caller's mailbox; sender: "khoa" (default) or "edupath", 2026-11-25)
+ * POST   / { title, body, link, cohorts, majors, students, email, sender } → 201 { announcement: Announcement }   (students: account ids picked one by one, at most 200, then no cohort and no major; email: also by email, from the connected Gmail; sender: "khoa" (default) or "edupath", 2026-11-25)
  * GET    /:id/recipients                              → { items: RecipientStudent[] }                      (the picked students of an announcement; none for a group one)
  * POST   /:id/withdraw {}                             → { announcement: Announcement }                     (removes it from every bell and cancels the emails not sent yet)
  * GET    /:id/emails                                  → { items: EmailProblem[] }                          (the messages that did not go out)
- * POST   /:id/emails/retry {}                         → { announcement: Announcement; requeued: number }   (the failed ones again, from the caller's mailbox)
- * GET    /mail-sender                                 → MailSenderState                                    (whether email can be sent, and from which mailbox the caller allowed it)
- * DELETE /mail-sender                                 → 204                                                (EduPath AI forgets the caller's permission)
- * POST   /mail-sender/test { title?, body?, link? }   → { sent: true; to: string; preview: boolean }       (one message to the caller's own mailbox: the draft when it has a title and a text)
+ * POST   /:id/emails/retry {}                         → { announcement: Announcement; requeued: number }   (the failed ones again, from the connected Gmail)
+ * GET    /mail-sender                                 → MailSenderState                                    (whether email can be sent, and the connected Gmail)
+ * POST   /mail-sender/test { title?, body?, link? }   → { sent: true; to: string; preview: boolean }       (one message from the Gmail to the caller's own address: the draft when it has a title and a text)
  * POST   /gmail/connect {}                            → { url: string }                                    (Google's consent page, "Kết nối Gmail"; 2026-11-29)
  * DELETE /gmail                                       → { address: string | null; mail: AutoMailState }    ("Ngắt kết nối Gmail")
  * GET    /settings                                    → { items: NotificationSetting[]; mail: AutoMailState }
- * PUT    /settings/:key { enabled?, email? }          → { setting: NotificationSetting; mail: AutoMailState }    (the bell off takes the email off; the first email on without a working sender makes the caller's mailbox the sender)
- * POST   /settings/mail-sender {}                     → { mail: AutoMailState }                            ("Dùng hộp thư của tôi")
+ * PUT    /settings/:key { enabled?, email? }          → { setting: NotificationSetting; mail: AutoMailState }    (the bell off takes the email off; an email goes on only while the Gmail is connected)
  * POST   /settings/retry-emails {}                    → { requeued: number; items: NotificationSetting[] } (the failed automatic emails of the last 30 days)
  *
  * Errors: { error } with 400 invalid_input | title_required | body_required | no_recipients, 401 authentication_required,
- * 403 insufficient_role | invalid_origin | account_unavailable, 404 not_found, 409 already_withdrawn | mail_grant_required
- * (allow EduPath AI on Microsoft's page first, or again) | bell_off (turn the notification on before its email), 400
- * bell_locked (Việc làm thay sinh viên is always in the bell), 502 send_failed (with code, Microsoft's own), 503
- * database_required | mail_unavailable (the server sends no email).
+ * 403 insufficient_role | invalid_origin | account_unavailable, 404 not_found, 409 already_withdrawn | gmail_required
+ * (connect the Gmail on Cài đặt thông báo first, or again) | no_mailbox (the caller's account has no address for the test) |
+ * bell_off (turn the notification on before its email), 400 bell_locked (Việc làm thay sinh viên is always in the bell),
+ * 502 send_failed (with code, Gmail's own), 503 database_required | mail_unavailable (the server has no Google settings:
+ * it sends no email) | gmail_unavailable (the same, for "Kết nối Gmail").
  * Lists return the newest `limit` (50 by default); there is no paging past it. The bell shows one notification per topic, the
  * newest (user review 2026-10-30: "có 2 cặp trùng nhau"): a new run of an AI job replaces the notification of the run
  * before, a catalog update the one before about the same catalog; warnings and announcements collapse only when their title
@@ -147,18 +146,13 @@ export type AnnouncementEmail = {
   noAddress: number;
 };
 
-/** A member's permission to send from their school mailbox; lastError "grant_required" when Microsoft asks to allow again. */
+/** The connected Gmail as the compose page shows it (grantedAt: when it was connected); lastError "grant_required" once Google refused it. */
 export type MailSender = { address: string; grantedAt: string; lastError: string | null };
-/**
- * Where email leaves from: "microsoft", each admin's own school mailbox (2026-11-23); "gmail", the one Gmail an admin
- * connected on Cài đặt thông báo (2026-11-29, user: "tôi muốn chuyển qua dùng gmail"), whoever sends.
- */
-export type MailProvider = "microsoft" | "gmail";
-export type MailSenderState = { available: boolean; provider?: MailProvider; sender: MailSender | null };
+export type MailSenderState = { available: boolean; sender: MailSender | null };
 /** The connected Gmail: lastError "grant_required" once Google refused it (connect again). */
 export type GmailStatus = { address: string; connectedAt: string; connectedBy: string | null; lastError: string | null };
 
-/** A message that did not go out: failed (error: Microsoft's code or grant_required, sender_missing) or no_address. */
+/** A message that did not go out: failed (error: Gmail's reason or grant_required, sender_missing) or no_address. */
 export type EmailProblem = {
   name: string;
   studentCode: string | null;
@@ -187,15 +181,5 @@ export type NotificationSetting = {
   updatedBy: string | null;
   emails: EmailStats;
 };
-/**
- * Whose mailbox sends the automatic emails (sender; lastError "grant_required" when Microsoft asks that member to allow
- * EduPath AI again or the permission was taken back), and the caller's own permission (me).
- */
-export type AutoMailState = {
-  available: boolean;
-  provider?: MailProvider;
-  /** With Gmail: the connected mailbox, null while none is. */
-  gmail?: GmailStatus | null;
-  sender: { name: string | null; address: string | null; lastError: string | null; mine: boolean } | null;
-  me: MailSender | null;
-};
+/** The email of Cài đặt thông báo: whether the server sends any (Google settings present), and the connected Gmail (null while none is). */
+export type AutoMailState = { available: boolean; gmail: GmailStatus | null };

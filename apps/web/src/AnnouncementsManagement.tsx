@@ -7,7 +7,7 @@ import { sortRows, useTableSort, type SortRule } from "./table-sort";
 import {
   ANNOUNCEMENTS_API, ANNOUNCEMENT_BODY_MAX, ANNOUNCEMENT_STUDENTS_MAX, ANNOUNCEMENT_TITLE_MAX, type Announcement, type AnnouncementEmail, type AnnouncementSender,
   type AnnouncementTarget,
-  type AutoMailState, type EmailProblem, type EmailStats, type MailProvider, type MailSender, type NotificationSetting, type RecipientStudent,
+  type AutoMailState, type EmailProblem, type EmailStats, type MailSender, type NotificationSetting, type RecipientStudent,
 } from "./notification-types";
 import { nameInitials } from "./person-name";
 import { SESSION_EXPIRED_EVENT, adminErrorText } from "./admin-errors";
@@ -19,8 +19,8 @@ import "./announcements.css";
 // Quản lý thông báo (AD-NOTI-01…06): the faculty writes an announcement to cohorts and majors (none chosen: every student)
 // and it shows at once in the bell of those students; "Thông báo đã gửi" counts who has read each one and withdraws one from every
 // bell. Since 2026-11-23 an announcement may also go by email (AD-NOTI-04; user: "Làm cả 04, 05, 06", "Chỉ sinh viên đã có
-// tài khoản", "Dùng mặc định"): from the sender's own school mailbox, once they allowed EduPath AI on Microsoft's page, one
-// message per student and about 25 a minute; "Thông báo đã gửi" shows how many went out and sends the failed ones again (AD-NOTI-05),
+// tài khoản", "Dùng mặc định"), since 2026-11-29 from the one Gmail an admin connected on Cài đặt thông báo (user: "Xóa phần
+// gửi Microsoft luôn đi xóa hẳn luôn": no admin's own school mailbox any more), one message per student and about 25 a minute; "Thông báo đã gửi" shows how many went out and sends the failed ones again (AD-NOTI-05),
 // and "Cài đặt thông báo" turns the kinds of automatic notifications off and on (AD-NOTI-06). Contract: notification-types.ts.
 // 2026-11-25 (user: "Sửa lại giao diện gửi thông báo đẹp hơn và thêm tính năng có thể gửi tới từng bạn sinh viên mình chọn
 // nữa"): the compose page is three steps (Người nhận, Nội dung, Kênh gửi) beside a rail with the summary, the send button and
@@ -62,16 +62,14 @@ const failures: Record<string, string> = {
   insufficient_role: "Bạn không còn quyền thực hiện thao tác này.",
   invalid_origin: "Yêu cầu không hợp lệ. Vui lòng tải lại trang.",
   mail_unavailable: "Máy chủ chưa bật chức năng gửi email.",
-  mail_grant_required: "Bạn cần cho phép EduPath AI gửi thư từ hộp thư trường của mình trước (nút “Cho phép gửi từ hộp thư của tôi” ở trang Gửi thông báo).",
   send_failed: "Không gửi được thư. Vui lòng thử lại sau.",
   gmail_required: "Chưa kết nối Gmail gửi email, hoặc Gmail cần kết nối lại. Một quản trị viên vào Cài đặt thông báo và bấm “Kết nối Gmail”.",
   gmail_unavailable: "Máy chủ chưa bật gửi email qua Gmail.",
-  gmail_managed: "Email đang gửi từ Gmail của EduPath AI nên không đổi sang hộp thư khác được.",
   no_mailbox: "Tài khoản của bạn chưa có địa chỉ email để nhận thư thử.",
   bell_off: "Hãy bật thông báo này trước khi bật email.",
   bell_locked: "Thông báo việc làm thay sinh viên luôn hiện trong chuông của sinh viên.",
 };
-/** Microsoft's own code when it is a plain one, shown so the team can look it up; null otherwise. */
+/** The mail service's own code when it is a plain one, shown so the team can look it up; null otherwise. */
 export const plainCode = (value: unknown) => (typeof value === "string" && /^[A-Za-z0-9_.-]{1,80}$/.test(value) ? value : null);
 const withCode = (text: string, code: string | null) => (code ? `${text} Mã lỗi: ${code}.` : text);
 export class AnnouncementRequestError extends Error {
@@ -169,15 +167,13 @@ export function emailSummary(email: AnnouncementEmail): { sent: string; share: n
   ].filter(Boolean);
   return { sent: `${number(email.sent)}/${number(total)}`, share: total ? Math.min(100, Math.round((email.sent / total) * 100)) : 0, notes, trouble: email.failed > 0 };
 }
-/** Why a message did not go out, in words; Microsoft's own code when there is no better text. */
+/** Why a message did not go out, in words; Gmail's own code when there is no better text. */
 export function emailErrorText(status: EmailProblem["status"], code: string | null): string {
   if (status === "no_address") return "Tài khoản chưa có địa chỉ email";
   switch (code) {
-    case "grant_required": return "Quyền gửi thư từ hộp thư của người gửi đã hết hạn hoặc bị thu hồi";
+    case "grant_required": return "Chưa kết nối Gmail gửi thư, hoặc Google đã thu hồi quyền gửi thư";
     case "sender_missing": return "Tài khoản người gửi không còn";
-    case "ErrorInvalidRecipients": case "ErrorInvalidRecipient": case "ErrorRecipientNotFound": return "Địa chỉ email không nhận được thư";
-    case "ErrorTooManyRequests": case "ApplicationThrottled": case "MailboxConcurrency": case "http_429":
-    case "rateLimitExceeded": case "userRateLimitExceeded": case "dailyLimitExceeded": case "quotaExceeded":
+    case "http_429": case "rateLimitExceeded": case "userRateLimitExceeded": case "dailyLimitExceeded": case "quotaExceeded":
       return "Hộp thư gửi đã chạm giới hạn số thư; đã thử lại nhiều lần";
     case "network_error": return "Không kết nối được máy chủ gửi thư; đã thử lại nhiều lần";
     case "token_failed": return "Không lấy được quyền gửi thư";
@@ -216,45 +212,8 @@ function useAnnouncementOptions(): AnnouncementOptions {
   return options;
 }
 
-/** Where the member allows EduPath AI to send from their mailbox (auth/router.ts): the address of Microsoft's consent page. */
-export const MAIL_CONSENT_API = "/api/auth/microsoft/mail-consent";
-
-/**
- * What Microsoft's page came back with (?emailTest=…&code=…), as the page says it; null for any other address. The code is
- * Microsoft's or Graph's own, shown so the team can look it up. "sent": the permission is kept and a test message went to
- * the member's own mailbox.
- */
-export function emailTestOutcome(search: string): { ok: boolean; text: string } | null {
-  const params = new URLSearchParams(search);
-  const raw = plainCode(params.get("code"));
-  const code = raw ? ` (mã ${raw})` : "";
-  switch (params.get("emailTest")) {
-    case "sent": return { ok: true, text: "Đã cho phép EduPath AI gửi thư từ hộp thư trường của bạn và đã gửi một thư thử đến chính bạn. Mở Outlook để kiểm tra; thư có thể đến sau 1–2 phút, nếu chưa thấy hãy xem cả mục Email rác. Giờ bạn có thể chọn gửi thông báo qua email." };
-    case "denied": return { ok: false, text: `Microsoft chưa cấp quyền gửi thư${code}. Nếu trang Microsoft báo cần quản trị viên phê duyệt thì trường đang chặn quyền này và cần bộ phận IT của trường cấp quyền. Nếu bạn chỉ bấm Hủy, hãy thử lại và chọn Chấp nhận.` };
-    case "other_account": return { ok: false, text: "Bạn đã chọn một tài khoản Microsoft khác tài khoản đang đăng nhập EduPath AI nên chưa có thư nào được gửi. Hãy thử lại và chọn đúng tài khoản trường của bạn." };
-    case "send_failed": return { ok: false, text: `Microsoft đã cấp quyền nhưng không gửi được thư thử${code}. Tài khoản này có thể chưa có hộp thư Outlook của trường.` };
-    case "expired": return { ok: false, text: "Yêu cầu bị hủy vì để quá 10 phút ở trang Microsoft. Hãy bấm cho phép một lần nữa." };
-    case "signed_out": return { ok: false, text: "Phiên đăng nhập EduPath AI đã hết trong lúc ở trang Microsoft nên chưa gửi thư. Hãy đăng nhập lại rồi thử lại." };
-    case "failed": return raw === "grant_not_saved"
-      ? { ok: false, text: "Microsoft đã cấp quyền nhưng EduPath AI chưa lưu được quyền này. Hãy thử lại." }
-      : { ok: false, text: `Chưa xin được quyền gửi thư của Microsoft${code}. Hãy thử lại.` };
-    default: return null;
-  }
-}
-
-/** What Microsoft's page came back with, once (?emailTest=…), taken out of the address so a reload does not repeat it. */
-function useEmailTestOutcome() {
-  const [outcome] = useState(() => (typeof window === "undefined" ? null : emailTestOutcome(window.location.search)));
-  useEffect(() => {
-    if (!outcome) return;
-    const url = new URL(window.location.href);
-    url.searchParams.delete("emailTest");
-    url.searchParams.delete("code");
-    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-  }, [outcome]);
-  return outcome;
-}
-function EmailTestBanner({ outcome }: { outcome: { ok: boolean; text: string } | null }) {
+/** What came back from Google's page, above the page: green when it went well. */
+function OutcomeBanner({ outcome }: { outcome: { ok: boolean; text: string } | null }) {
   if (!outcome) return null;
   return outcome.ok
     ? <div className="an-success" role="status"><Icon name="check" /><p>{outcome.text}</p></div>
@@ -293,42 +252,18 @@ function useGmailOutcome() {
   return outcome;
 }
 
-const MAIL_CONSENT_ERRORS: Readonly<Record<string, string>> = {
-  insufficient_role: "Tài khoản của bạn không gửi được thông báo.",
-  mail_unavailable: "Máy chủ chưa bật chức năng gửi email.",
-};
-
-/**
- * Opens Microsoft's page where the member allows EduPath AI to send from their mailbox, coming back to `page` (Gửi thông
- * báo or Cài đặt thông báo); the error's text when it cannot.
- */
-async function openMailConsent(page: "compose" | "settings" = "compose"): Promise<string> {
-  try {
-    const response = await fetch(MAIL_CONSENT_API, {
-      method: "POST", credentials: "include", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ page }),
-    });
-    if (response.status === 401) window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
-    const body = await response.json().catch(() => ({})) as { url?: unknown };
-    if (!response.ok || typeof body.url !== "string") return adminErrorText(response.status, body, MAIL_CONSENT_ERRORS);
-    window.location.assign(body.url);
-    return "";
-  } catch {
-    return "Không mở được trang Microsoft. Vui lòng thử lại.";
-  }
-}
-
-/** The member's permission to send email, as GET /mail-sender says it. */
-export type MailSenderView = { loading: boolean; failed: boolean; available: boolean; provider?: MailProvider; sender: MailSender | null; reload: () => void };
+/** Whether email can be sent, and the connected Gmail, as GET /mail-sender says it. */
+export type MailSenderView = { loading: boolean; failed: boolean; available: boolean; sender: MailSender | null; reload: () => void };
 function useMailSender(): MailSenderView {
   const [state, setState] = useState<Omit<MailSenderView, "reload">>({ loading: true, failed: false, available: false, sender: null });
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     setState((current) => ({ ...current, loading: true, failed: false }));
-    announcementRequest<{ available?: unknown; provider?: unknown; sender?: MailSender | null }>("/mail-sender", { signal: controller.signal }).then((data) => {
+    announcementRequest<{ available?: unknown; sender?: MailSender | null }>("/mail-sender", { signal: controller.signal }).then((data) => {
       if (controller.signal.aborted) return;
       const sender = data.sender && typeof data.sender.address === "string" ? data.sender : null;
-      setState({ loading: false, failed: false, available: data.available === true, provider: data.provider === "gmail" ? "gmail" : "microsoft", sender });
+      setState({ loading: false, failed: false, available: data.available === true, sender });
     }, () => { if (!controller.signal.aborted) setState({ loading: false, failed: true, available: false, sender: null }); });
     return () => controller.abort();
   }, [revision]);
@@ -336,54 +271,41 @@ function useMailSender(): MailSenderView {
 }
 
 /**
- * Kênh gửi: email trường của sinh viên (AD-NOTI-04). Usable once the member allowed EduPath AI on Microsoft's page; the
- * test message goes to the member's own mailbox only (the draft, when it has a title and a text).
+ * Kênh gửi: email trường của sinh viên (AD-NOTI-04). Every email leaves from the Gmail an admin connected on Cài đặt thông
+ * báo (2026-11-29); the test message goes to the member's own address only (the draft, when it has a title and a text).
  */
 export function EmailChannel({ mail, checked, onCheck, draft, reach, openSettings }: {
   mail: MailSenderView; checked: boolean; onCheck: (on: boolean) => void; draft: { title: string; body: string; link: string | null; sender?: AnnouncementSender };
   reach: string | null;
-  /** Cài đặt thông báo, where an admin connects the Gmail (2026-11-29). */
+  /** Cài đặt thông báo, where an admin connects the Gmail. */
   openSettings?: (() => void) | undefined;
 }) {
-  const [busy, setBusy] = useState<"consent" | "test" | null>(null);
+  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const [revoking, setRevoking] = useState(false);
   const sender = mail.sender;
   const usable = Boolean(sender && !sender.lastError);
-  // Gmail (2026-11-29): one mailbox of EduPath AI, connected on Cài đặt thông báo; nobody allows their own here.
-  const gmail = mail.provider === "gmail";
-  const consent = async () => {
-    setBusy("consent"); setNotice(null);
-    const failure = await openMailConsent();
-    // Without a failure the browser is on its way to Microsoft's page: the button stays busy.
-    if (failure) { setNotice({ ok: false, text: failure }); setBusy(null); }
-  };
   const test = async () => {
-    setBusy("test"); setNotice(null);
+    setBusy(true); setNotice(null);
     try {
       const sent = await announcementRequest<{ to: string; preview: boolean }>("/mail-sender/test", {
         method: "POST", body: JSON.stringify({ title: draft.title.trim(), body: draft.body.trim(), link: draft.link, sender: draft.sender ?? "khoa" }),
       });
       setNotice({ ok: true, text: `Đã gửi ${sent.preview ? "bản thông báo đang soạn" : "thư thử"} đến ${sent.to}. Thư có thể đến sau 1–2 phút; nếu chưa thấy, hãy xem cả mục Email rác.` });
     } catch (failure) {
-      if (failure instanceof AnnouncementRequestError && (failure.code === "mail_grant_required" || failure.code === "gmail_required")) mail.reload();
+      if (failure instanceof AnnouncementRequestError && failure.code === "gmail_required") mail.reload();
       setNotice({ ok: false, text: (failure as Error).message });
-    } finally { setBusy(null); }
+    } finally { setBusy(false); }
   };
   let text: ReactNode;
   if (mail.loading) text = "Đang kiểm tra quyền gửi email…";
   else if (mail.failed) text = "Chưa kiểm tra được quyền gửi email.";
   else if (!mail.available) text = "Máy chủ chưa bật chức năng gửi email.";
-  else if (gmail && !sender) text = "Email gửi từ hộp thư Gmail của EduPath AI, nhưng chưa có Gmail nào được kết nối. Một quản trị viên kết nối một lần ở trang Cài đặt thông báo.";
-  else if (gmail && sender?.lastError) text = `Google không còn cho phép gửi thư từ ${sender.address}. Hãy kết nối lại ở trang Cài đặt thông báo; email chưa gửi đã chuyển thành lỗi và gửi lại được ở trang Thông báo đã gửi.`;
-  else if (gmail) text = <>Gửi từ hộp thư Gmail <strong>{sender!.address}</strong> của EduPath AI. Mỗi sinh viên nhận một email riêng, gửi dần khoảng 25 thư mỗi phút; email đã gửi không thu hồi được.</>;
-  else if (!sender) text = "Email được gửi từ hộp thư trường của chính bạn. Bấm nút bên dưới, Microsoft sẽ hỏi bạn cho phép EduPath AI gửi thư; EduPath AI gửi kèm một thư thử đến chính bạn.";
-  else if (sender.lastError) text = `Microsoft cần bạn cho phép lại để gửi thư từ hộp thư ${sender.address}. Email chưa gửi của bạn đã chuyển thành lỗi; sau khi cho phép lại, bạn gửi lại được ở trang Thông báo đã gửi.`;
-  else text = <>Gửi từ hộp thư <strong>{sender.address}</strong>. Mỗi sinh viên nhận một email riêng, gửi dần khoảng 25 thư mỗi phút; email đã gửi không thu hồi được.</>;
+  else if (!sender) text = "Email gửi từ hộp thư Gmail của EduPath AI, nhưng chưa có Gmail nào được kết nối. Một quản trị viên kết nối một lần ở trang Cài đặt thông báo.";
+  else if (sender.lastError) text = `Google không còn cho phép gửi thư từ ${sender.address}. Hãy kết nối lại ở trang Cài đặt thông báo; email chưa gửi đã chuyển thành lỗi và gửi lại được ở trang Thông báo đã gửi.`;
+  else text = <>Gửi từ hộp thư Gmail <strong>{sender.address}</strong> của EduPath AI. Mỗi sinh viên nhận một email riêng, gửi dần khoảng 25 thư mỗi phút; email đã gửi không thu hồi được.</>;
   const on = checked && usable;
   const state = mail.loading ? "Đang kiểm tra quyền gửi…" : mail.failed ? "Chưa kiểm tra được" : !mail.available ? "Máy chủ chưa bật email"
-    : !sender ? (gmail ? "Chưa kết nối Gmail" : "Cần cho phép một lần") : sender.lastError ? (gmail ? "Cần kết nối lại Gmail" : "Cần cho phép lại")
-    : on ? "Gửi kèm thông báo này" : "Không gửi email";
+    : !sender ? "Chưa kết nối Gmail" : sender.lastError ? "Cần kết nối lại Gmail" : on ? "Gửi kèm thông báo này" : "Không gửi email";
   return <div className={`an-channel an-email${on ? " an-channel-on" : ""}`}>
     <div className="an-channel-head">
       <span className="an-channel-icon" aria-hidden="true"><Icon name="mail" /></span>
@@ -394,43 +316,14 @@ export function EmailChannel({ mail, checked, onCheck, draft, reach, openSetting
     {on && reach && <p className="an-reach an-reach-ok">{reach}</p>}
     <div className="an-email-actions">
       {mail.failed && <button type="button" className="am-outline" onClick={mail.reload}><Icon name="refresh" /> Thử lại</button>}
-      {!mail.loading && mail.available && !usable && !gmail && <button type="button" className="am-outline" disabled={busy !== null} onClick={() => void consent()}>
-        <Icon name="mail" /> {busy === "consent" ? "Đang mở trang Microsoft…" : sender ? "Cho phép lại" : "Cho phép gửi từ hộp thư của tôi"}</button>}
-      {!mail.loading && mail.available && !usable && gmail && openSettings && <button type="button" className="am-outline" onClick={openSettings}>
+      {!mail.loading && mail.available && !usable && openSettings && <button type="button" className="am-outline" onClick={openSettings}>
         <Icon name="settings" /> Mở Cài đặt thông báo</button>}
-      {usable && <>
-        <button type="button" className="am-outline" disabled={busy !== null} onClick={() => void test()}><Icon name="mail" /> {busy === "test" ? "Đang gửi thư thử…" : "Gửi email thử cho chính tôi"}</button>
-        {!gmail && <button type="button" className="am-outline" disabled={busy !== null} onClick={() => setRevoking(true)}><Icon name="lock" /> Thu hồi quyền</button>}
-      </>}
+      {usable && <button type="button" className="am-outline" disabled={busy} onClick={() => void test()}>
+        <Icon name="mail" /> {busy ? "Đang gửi thư thử…" : "Gửi email thử cho chính tôi"}</button>}
     </div>
     {usable && <small className="an-email-hint">Thư thử chỉ đến hộp thư của bạn; khi đã có tiêu đề và nội dung, thư thử chính là thông báo đang soạn.</small>}
     {notice && <p className={notice.ok ? "an-email-ok" : "admin-error"} role={notice.ok ? "status" : "alert"}>{notice.text}</p>}
-    {revoking && sender && <RevokeMailDialog address={sender.address} close={() => setRevoking(false)} done={() => {
-      setRevoking(false); onCheck(false); mail.reload();
-      setNotice({ ok: true, text: "Đã thu hồi quyền gửi email từ hộp thư của bạn." });
-    }} />}
   </div>;
-}
-
-function RevokeMailDialog({ address, close, done }: { address: string; close: () => void; done: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  return <Modal title="Thu hồi quyền gửi email" size="sm" busy={busy} onClose={close}>
-    <div className="cm-dialog-body cm-form">
-      <strong>{address}</strong>
-      <p>EduPath AI sẽ xóa ngay quyền gửi thư từ hộp thư này. Email chưa gửi của các thông báo bạn đã gửi sẽ chuyển thành lỗi; bạn gửi lại được ở trang Thông báo đã gửi sau khi cho phép lại.</p>
-      <p>Quyền bạn đã đồng ý ở trang Microsoft vẫn hiện trong mục ứng dụng của tài khoản Microsoft; bạn có thể gỡ ở đó nếu muốn.</p>
-      {error && <p className="admin-error" role="alert">{error}</p>}
-      <div className="cm-actions cm-dialog-actions">
-        <button type="button" className="am-outline" disabled={busy} onClick={close}><Icon name="close" /> Hủy</button>
-        <button type="button" className="am-primary am-delete" disabled={busy} onClick={async () => {
-          setBusy(true); setError("");
-          try { await announcementRequest("/mail-sender", { method: "DELETE" }); done(); }
-          catch (failure) { setError((failure as Error).message); setBusy(false); }
-        }}><Icon name="lock" /> {busy ? "Đang thu hồi…" : "Thu hồi quyền"}</button>
-      </div>
-    </div>
-  </Modal>;
 }
 
 /* ------------------------------------------------------------------ Chọn từng sinh viên (2026-11-25) */
@@ -591,7 +484,7 @@ export function EmailPreview({ title, body, link, from, on, sender = "khoa" }: {
     <div className="an-mail-frame">
       <dl className="an-mail-head">
         <div><dt>Tiêu đề</dt><dd><strong>[EduPath AI] {heading}</strong></dd></div>
-        <div><dt>Từ</dt><dd>{from ?? "Hộp thư trường của bạn"}</dd></div>
+        <div><dt>Từ</dt><dd>{from ?? "Gmail của EduPath AI"}</dd></div>
         <div><dt>Đến</dt><dd>Email trường của từng sinh viên</dd></div>
       </dl>
       <div className="an-mail-body">
@@ -656,7 +549,6 @@ function ComposeAnnouncement({ canManage, navigate }: { canManage: boolean; navi
   const [error, setError] = useState("");
   const [sent, setSent] = useState<Announcement | null>(null);
   const [sender, setSender] = useState<AnnouncementSender>("khoa");
-  const emailTest = useEmailTestOutcome();
   // Picks made on the fallback list keep only what GET /options offers once it answers.
   useEffect(() => {
     setTarget((current) => {
@@ -700,18 +592,17 @@ function ComposeAnnouncement({ canManage, navigate }: { canManage: boolean; navi
       // Email is chosen again for each announcement: a sent email cannot be withdrawn.
       setSent(announcement); setConfirming(false); setWantEmail(false); reset();
     } catch (failure) {
-      if (failure instanceof AnnouncementRequestError && failure.code === "mail_grant_required") mail.reload();
+      if (failure instanceof AnnouncementRequestError && failure.code === "gmail_required") mail.reload();
       setError((failure as Error).message); setConfirming(false);
     } finally { setBusy(false); }
   };
   const pendingText = countFailed ? "Chưa đếm được" : "Đang đếm…";
   const countText = recipients === null ? pendingText : `${number(recipients)} sinh viên`;
   return <section className="cm-workspace an-workspace">
-    <EmailTestBanner outcome={emailTest} />
     {sent && <div className="an-success" role="status">
       <Icon name="check" />
       <p>Đã gửi <strong>“{sent.title}”</strong> tới {reachedText(sent)}.
-        {sent.email ? ` Email đang được gửi dần từ hộp thư ${sent.email.from ?? "của bạn"}, khoảng 25 thư mỗi phút; xem tiến độ ở trang Thông báo đã gửi.` : ""}</p>
+        {sent.email ? ` Email đang được gửi dần từ hộp thư ${sent.email.from ?? "Gmail của EduPath AI"}, khoảng 25 thư mỗi phút; xem tiến độ ở trang Thông báo đã gửi.` : ""}</p>
       {navigate && <button type="button" className="am-outline" onClick={() => navigate(SENT_PATH)}>Xem thông báo đã gửi</button>}
     </div>}
     {!canManage && <p className="an-readonly" role="note">Bạn chỉ có quyền xem. Quản trị viên mới gửi được thông báo.</p>}
@@ -951,7 +842,7 @@ function EmailDetail({ announcement, email, canManage, onChanged }: {
     try {
       const result = await announcementRequest<{ announcement: Announcement; requeued: number }>(`/${encodeURIComponent(announcement.id)}/emails/retry`, { method: "POST", body: "{}" });
       setMessage(result.requeued
-        ? { ok: true, text: `Đã xếp ${number(result.requeued)} email để gửi lại từ hộp thư ${result.announcement.email?.from ?? "của bạn"}.` }
+        ? { ok: true, text: `Đã xếp ${number(result.requeued)} email để gửi lại từ hộp thư ${result.announcement.email?.from ?? "Gmail của EduPath AI"}.` }
         : { ok: true, text: "Không còn email lỗi nào để gửi lại." });
       onChanged(result.announcement);
       setRevision((n) => n + 1);
@@ -1066,13 +957,6 @@ const sumStats = (items: readonly NotificationSetting[]): EmailStats => items.re
   noAddress: total.noAddress + item.emails.noAddress,
 }), { sent: 0, pending: 0, failed: 0, noAddress: 0 });
 
-/** The automatic emails can leave now: a named sender whose permission works. */
-export const autoSenderReady = (mail: AutoMailState) => Boolean(mail.sender?.address && !mail.sender.lastError);
-/** The caller's own permission works (they can become the sender). */
-export const ownGrantReady = (mail: AutoMailState) => Boolean(mail.me && !mail.me.lastError);
-/** The mailbox an email turned on now would leave from: the sender's, else the caller's (who then becomes the sender). */
-export const nextSenderAddress = (mail: AutoMailState) => (autoSenderReady(mail) ? mail.sender!.address : ownGrantReady(mail) ? mail.me!.address : null);
-
 function Switch({ on, label, busy, disabled, onClick }: { on: boolean; label: string; busy: boolean; disabled: boolean; onClick: () => void }) {
   return <button type="button" role="switch" className="an-switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={onClick}>
     <span className="an-switch-track" aria-hidden="true" /><span className="an-switch-label">{busy ? "Đang lưu…" : on ? "Bật" : "Tắt"}</span>
@@ -1120,47 +1004,6 @@ export function SettingsList({ items, canManage, saving, emailReady, onBell, onE
 }
 
 /**
- * Whose school mailbox sends the automatic emails, what to do when there is none or it needs Microsoft's permission
- * again, and how the emails of the last 30 days went.
- */
-export function AutoMailPanel({ mail, stats, canManage, busy, onConsent, onUseMine, onRetry }: {
-  mail: AutoMailState; stats: EmailStats; canManage: boolean; busy: "consent" | "mine" | "retry" | null;
-  onConsent: () => void; onUseMine: () => void; onRetry: () => void;
-}) {
-  if (!mail.available) return <div className="an-automail"><p className="an-email-text">Máy chủ chưa bật chức năng gửi email.</p></div>;
-  const sender = mail.sender;
-  const ready = autoSenderReady(mail);
-  const mine = ownGrantReady(mail);
-  let text: ReactNode;
-  if (!sender) {
-    text = mine
-      ? <>Chưa chọn hộp thư gửi. Khi bạn bật Email ở một loại thông báo, email sẽ gửi từ hộp thư <strong>{mail.me!.address}</strong> của bạn.</>
-      : "Chưa chọn hộp thư gửi. Hãy cho phép EduPath AI gửi thư từ hộp thư trường của bạn, rồi bật Email ở những loại thông báo muốn gửi.";
-  } else if (!ready) {
-    text = `Hộp thư ${sender.address ?? "gửi email"}${sender.mine ? " của bạn" : sender.name ? ` (${sender.name})` : ""} cần được cho phép lại nên email tự động đang chưa gửi được.`;
-  } else {
-    text = <>Gửi từ hộp thư <strong>{sender.address}</strong>{sender.mine ? " của bạn" : sender.name ? ` (${sender.name})` : ""}. Mỗi sinh viên nhận một email riêng, gửi dần khoảng 25 thư mỗi phút; email đã gửi không thu hồi được.</>;
-  }
-  const totals = emailStatsText(stats);
-  const consentLabel = sender?.mine ? "Cho phép lại" : "Cho phép gửi từ hộp thư của tôi";
-  return <div className={`an-automail${sender && !ready ? " an-automail-warn" : ""}`}>
-    <div className="an-automail-text">
-      <strong>Email thông báo tự động</strong>
-      <p className={`an-email-text${sender && !ready ? " an-email-warn" : ""}`}>{text}</p>
-      <small className="an-email-hint">{totals ? `30 ngày qua: ${totals}.` : "30 ngày qua chưa gửi email tự động nào."}</small>
-    </div>
-    <div className="an-email-actions">
-      {!mine && (!ready || !sender?.mine) && <button type="button" className="am-outline" disabled={!canManage || busy !== null} onClick={onConsent}>
-        <Icon name="mail" /> {busy === "consent" ? "Đang mở trang Microsoft…" : consentLabel}</button>}
-      {mine && (!sender || !sender.mine) && <button type="button" className="am-outline" disabled={!canManage || busy !== null} onClick={onUseMine}>
-        <Icon name="user" /> {busy === "mine" ? "Đang đổi…" : "Dùng hộp thư của tôi"}</button>}
-      {ready && stats.failed > 0 && <button type="button" className="am-outline" disabled={!canManage || busy !== null} onClick={onRetry}>
-        <Icon name="refresh" /> {busy === "retry" ? "Đang xếp lại…" : `Gửi lại email lỗi (${number(stats.failed)})`}</button>}
-    </div>
-  </div>;
-}
-
-/**
  * Cài đặt thông báo with Gmail (2026-11-29, user: "tôi muốn chuyển qua dùng gmail"): the one Gmail every email leaves from,
  * connected once on Google's page with the right to send only, and how the automatic emails of the last 30 days went.
  */
@@ -1168,7 +1011,8 @@ export function GmailPanel({ mail, stats, canManage, busy, onConnect, onDisconne
   mail: AutoMailState; stats: EmailStats; canManage: boolean; busy: "connect" | "disconnect" | "retry" | null;
   onConnect: () => void; onDisconnect: () => void; onRetry: () => void;
 }) {
-  const gmail = mail.gmail ?? null;
+  if (!mail.available) return <div className="an-automail"><p className="an-email-text">Máy chủ chưa bật chức năng gửi email.</p></div>;
+  const gmail = mail.gmail;
   const ready = Boolean(gmail && !gmail.lastError);
   let text: ReactNode;
   if (!gmail) text = "Chưa kết nối Gmail. Bấm “Kết nối Gmail”, đăng nhập hộp thư Gmail của EduPath AI rồi bấm Cho phép. EduPath AI chỉ được gửi thư, không đọc được hộp thư.";
@@ -1198,15 +1042,14 @@ function NotificationSettings({ canManage }: { canManage: boolean }) {
   const [saved, setSaved] = useState<Record<string, NotificationSetting>>({});
   const [mailState, setMailState] = useState<AutoMailState | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"consent" | "mine" | "retry" | "connect" | "disconnect" | null>(null);
+  const [busy, setBusy] = useState<"connect" | "disconnect" | "retry" | null>(null);
   const [disconnecting, setDisconnecting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [confirming, setConfirming] = useState<NotificationSetting | null>(null);
-  const emailTest = useEmailTestOutcome();
   const gmailBack = useGmailOutcome();
   const items = (remote.data?.items ?? []).map((item) => saved[item.key] ?? item);
-  const mail: AutoMailState = mailState ?? remote.data?.mail ?? { available: false, sender: null, me: null };
+  const mail: AutoMailState = mailState ?? remote.data?.mail ?? { available: false, gmail: null };
   const save = async (item: NotificationSetting, change: { enabled?: boolean; email?: boolean }, slot: string) => {
     setSaving(slot); setError(""); setNotice("");
     try {
@@ -1218,26 +1061,14 @@ function NotificationSettings({ canManage }: { canManage: boolean }) {
     } catch (failure) { setError((failure as Error).message); }
     finally { setSaving(null); }
   };
-  const run = async (kind: "mine" | "retry") => {
-    setBusy(kind); setError(""); setNotice("");
+  const retry = async () => {
+    setBusy("retry"); setError(""); setNotice("");
     try {
-      if (kind === "mine") {
-        const result = await announcementRequest<{ mail: AutoMailState }>("/settings/mail-sender", { method: "POST", body: "{}" });
-        setMailState(result.mail);
-        setNotice("Từ giờ email thông báo tự động gửi từ hộp thư của bạn, kể cả những email đang chờ gửi.");
-      } else {
-        const result = await announcementRequest<{ requeued: number; items: NotificationSetting[] }>("/settings/retry-emails", { method: "POST", body: "{}" });
-        setSaved(Object.fromEntries(result.items.map((item) => [item.key, item])));
-        setNotice(result.requeued ? `Đã xếp ${number(result.requeued)} email để gửi lại.` : "Không còn email lỗi nào để gửi lại.");
-      }
+      const result = await announcementRequest<{ requeued: number; items: NotificationSetting[] }>("/settings/retry-emails", { method: "POST", body: "{}" });
+      setSaved(Object.fromEntries(result.items.map((item) => [item.key, item])));
+      setNotice(result.requeued ? `Đã xếp ${number(result.requeued)} email để gửi lại.` : "Không còn email lỗi nào để gửi lại.");
     } catch (failure) { setError((failure as Error).message); }
     finally { setBusy(null); }
-  };
-  const consent = async () => {
-    setBusy("consent"); setError(""); setNotice("");
-    const failure = await openMailConsent("settings");
-    // Without a failure the browser is on its way to Microsoft's page: the button stays busy.
-    if (failure) { setError(failure); setBusy(null); }
   };
   // Gmail (2026-11-29): Google's page, then back here with ?gmail=…; disconnecting asks first.
   const connectGmail = async () => {
@@ -1257,11 +1088,10 @@ function NotificationSettings({ canManage }: { canManage: boolean }) {
     } catch (failure) { setError((failure as Error).message); }
     finally { setBusy(null); }
   };
-  const gmailMode = mail.provider === "gmail";
-  const from = nextSenderAddress(mail);
+  const from = mail.gmail?.address ?? null;
+  const emailReady = Boolean(mail.gmail && !mail.gmail.lastError);
   return <section className="cm-workspace an-workspace">
-    <EmailTestBanner outcome={emailTest} />
-    <EmailTestBanner outcome={gmailBack} />
+    <OutcomeBanner outcome={gmailBack} />
     <section className="cm-panel an-settings" aria-labelledby="an-settings-title">
       <div className="an-panel-head">
         <h2 id="an-settings-title">Thông báo tự động gửi sinh viên</h2>
@@ -1270,13 +1100,10 @@ function NotificationSettings({ canManage }: { canManage: boolean }) {
       {!canManage && <p className="an-readonly" role="note">Bạn chỉ có quyền xem. Quản trị viên mới thay đổi được cài đặt.</p>}
       <Status {...remote} />
       {remote.data && <>
-        {gmailMode
-          ? <GmailPanel mail={mail} stats={sumStats(items)} canManage={canManage} busy={busy === "connect" || busy === "disconnect" || busy === "retry" ? busy : null}
-            onConnect={() => void connectGmail()} onDisconnect={() => setDisconnecting(true)} onRetry={() => void run("retry")} />
-          : <AutoMailPanel mail={mail} stats={sumStats(items)} canManage={canManage} busy={busy === "consent" || busy === "mine" || busy === "retry" ? busy : null}
-            onConsent={() => void consent()} onUseMine={() => void run("mine")} onRetry={() => void run("retry")} />}
+        <GmailPanel mail={mail} stats={sumStats(items)} canManage={canManage} busy={busy}
+          onConnect={() => void connectGmail()} onDisconnect={() => setDisconnecting(true)} onRetry={() => void retry()} />
         <p className="an-settings-count" role="status">{settingsSummary(items)}</p>
-        <SettingsList items={items} canManage={canManage} saving={saving} emailReady={mail.available && Boolean(from)}
+        <SettingsList items={items} canManage={canManage} saving={saving} emailReady={emailReady}
           onBell={(item) => void save(item, { enabled: !item.enabled }, `${item.key}:bell`)}
           onEmail={(item) => (item.email ? void save(item, { email: false }, `${item.key}:email`) : setConfirming(item))} />
         {notice && <p className="an-email-ok" role="status">{notice}</p>}
