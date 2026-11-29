@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AnnouncementsManagement, {
-  ANNOUNCEMENT_ROW, AnnouncementPreview, SENDERS, AnnouncementRequestError, EmailChannel, EmailPreview, EmailProblemList, FALLBACK_OPTIONS, GmailPanel,
+  ANNOUNCEMENT_ROW, AnnouncementPreview, MAIL_NOTE, SENDERS, AnnouncementRequestError, EmailChannel, EmailPreview, EmailProblemList, FALLBACK_OPTIONS, GmailPanel,
   PORTAL_PAGES, RecipientList, STUDENT_RESULTS, SentTable, SettingsList, StudentPicker, emailErrorText, emailMinutes, emailReachText,
   emailStatsText, emailSummary, gmailOutcome, majorText, openLabel, pageLabel, pickedReachText, pickedSummary, reachQuery,
   reachText, reachedText, readShare, readText, searchStatus, sentTime, settingsSummary, studentLine, targetText, toggleValue, withdrawEmailText, type MailSenderView,
@@ -104,21 +104,20 @@ describe("compose page (redesigned 2026-11-25)", () => {
     expect(blank).not.toContain("an-preview-button");
   });
 
-  it("previews the email in the frame the server draws: logo, badge, title, greeting, paragraphs, details, note, button, contacts", () => {
+  it("previews the email in the frame the server draws: the logo alone at the top, line, title, sender, text, button, signature", () => {
     const html = renderToStaticMarkup(<EmailPreview title=" Lịch đăng ký " body={"Mở từ 01/12.\nHạn 05/12.\n\nXem kế hoạch."} link="#plans" from="can.bo@example.edu" on />);
     expect(html).toContain("<dd><strong>[EduPath AI] Lịch đăng ký</strong></dd>");
     expect(html).toContain("<dd>can.bo@example.edu</dd>");
-    expect(html).toContain('<img src="/email-edupath-logo.png" alt="EduPath AI"');
-    expect(html).toContain('<span class="an-mail-badge">Thông báo của Khoa</span><strong class="an-mail-title">Lịch đăng ký</strong>');
+    expect(html).toContain('<div class="an-mail-card"><img class="an-mail-logo" src="/email-edupath-logo.png" alt="EduPath AI"');
+    expect(html).toContain('<span class="an-mail-label">THÔNG BÁO CỦA KHOA</span><strong class="an-mail-title">Lịch đăng ký</strong><span class="an-mail-meta">Khoa Công nghệ Thông tin · lúc bấm Gửi thông báo</span>');
     expect(html).toContain("<p>Xin chào <b>[họ tên sinh viên]</b>,</p><p>Mở từ 01/12.\nHạn 05/12.</p><p>Xem kế hoạch.</p>");
-    expect(html).toContain("<div><dt>Người gửi</dt><dd>Khoa Công nghệ Thông tin</dd></div>");
-    expect(html).toContain("<div><dt>Xem trên EduPath AI</dt><dd>Kế hoạch đào tạo</dd></div>");
     expect(html).toContain('<span class="an-mail-button">Mở Kế hoạch đào tạo trên EduPath AI</span>');
-    expect(html).toContain("<span>Hỗ trợ: hotrosinhvien@vlu.edu.vn | vlu.edu.vn</span>");
+    expect(html).toContain('<span>Thân mến,</span><strong class="an-mail-from">KHOA CÔNG NGHỆ THÔNG TIN</strong><span>Email hỗ trợ: hotrosinhvien@vlu.edu.vn | vlu.edu.vn</span>');
     expect(html).toContain('<img src="/email-vlu-logo-white.png" alt="Trường Đại học Văn Lang"');
     // Under EduPath AI's name the email never names the Khoa.
     const own = renderToStaticMarkup(<EmailPreview title="T" body="B" link={null} from={null} on sender="edupath" />);
-    expect(own).toContain('<span class="an-mail-badge">Thông báo từ EduPath AI</span>');
+    expect(own).toContain('<span class="an-mail-label">THÔNG BÁO TỪ EDUPATH AI</span>');
+    expect(own).toContain('<strong class="an-mail-from">EDUPATH AI</strong>');
     expect(own).not.toContain("Khoa");
     expect(html).not.toContain("Chưa bật kênh email");
     const off = renderToStaticMarkup(<EmailPreview title="" body="" link={null} from={null} on={false} />);
@@ -143,7 +142,7 @@ describe("Người gửi: Khoa or EduPath AI (2026-11-25)", () => {
     expect(bell).toContain("lọc được theo &quot;Hệ thống&quot;");
     expect(bell).not.toContain("Từ Khoa");
     const mail = renderToStaticMarkup(<EmailPreview title="Nhắc đăng ký" body="B" link={null} from={null} on sender="edupath" />);
-    expect(mail).toContain(`<p class="an-mail-note">${SENDERS.edupath.foot}</p>`);
+    expect(mail).toContain(`<p class="an-mail-note">${MAIL_NOTE}</p>`);
     expect(mail).not.toContain("Khoa");
     expect(renderToStaticMarkup(<AnnouncementPreview title="T" body="B" link={null} />)).toContain("<small>Từ Khoa · Vừa xong · chưa đọc</small>");
   });

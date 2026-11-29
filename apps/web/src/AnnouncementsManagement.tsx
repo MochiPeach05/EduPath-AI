@@ -460,31 +460,28 @@ function StepHead({ step, id, title, text, meta }: { step: number; id: string; t
 }
 
 /** How each sender appears: the bell's icon and label, the page's name for it, and the email's last line (mail/messages.ts). */
-export const SENDERS: Readonly<Record<AnnouncementSender, { glyph: string; bell: string; name: string; foot: string }>> = {
-  khoa: {
-    glyph: "K", bell: "Từ Khoa", name: "Khoa Công nghệ Thông tin",
-    foot: "Thông báo của Khoa Công nghệ Thông tin, Trường Đại học Văn Lang, gửi qua EduPath AI. Bạn cũng xem được thông báo này ở chuông thông báo trên EduPath AI.",
-  },
-  edupath: {
-    glyph: "i", bell: "Hệ thống", name: "EduPath AI",
-    foot: "Thông báo do EduPath AI gửi. Bạn cũng xem được thông báo này ở chuông thông báo trên EduPath AI.",
-  },
+export const SENDERS: Readonly<Record<AnnouncementSender, { glyph: string; bell: string; name: string; mailLabel: string }>> = {
+  khoa: { glyph: "K", bell: "Từ Khoa", name: "Khoa Công nghệ Thông tin", mailLabel: "THÔNG BÁO CỦA KHOA" },
+  edupath: { glyph: "i", bell: "Hệ thống", name: "EduPath AI", mailLabel: "THÔNG BÁO TỪ EDUPATH AI" },
 };
+/** The grey line under the email's button (ANNOUNCEMENT_NOTE of mail/messages.ts). */
+export const MAIL_NOTE = "Bạn cũng xem được thông báo này ở chuông thông báo trên EduPath AI.";
 /** The paragraphs of the email as messages.ts writes them: a blank line starts a new one; a single break stays inside. */
 const mailParagraphs = (text: string) => text.replace(/\r\n?/g, "\n").split(/\n{2,}/).map((part) => part.trim()).filter(Boolean);
 
 /**
  * The email a student receives (mail/messages.ts announcementMailMessage, in the frame of mail/email-layout.ts since
- * 2026-11-29), for the preview: the EduPath AI logo over a red rule, the badge, the title, the greeting, the text, the box
- * of details, the note and the button, then the school's contacts and the navy band with the Van Lang logo.
+ * 2026-11-29), for the preview: the EduPath AI logo alone in the top corner, the coloured line, the title and who sends it,
+ * the greeting, the text, the button and the grey note, then the signature as the school's emails sign and the navy band
+ * with the Van Lang logo.
  */
 export function EmailPreview({ title, body, link, from, on, sender = "khoa" }: {
   title: string; body: string; link: string | null; from: string | null; on: boolean; sender?: AnnouncementSender;
 }) {
   const heading = title.trim() || "Tiêu đề thông báo";
   const button = openLabel(link);
-  const page = pageLabel(link);
   const text = body.trim() || "Nội dung sẽ hiện ở đây khi sinh viên mở thư.";
+  const who = SENDERS[sender];
   return <div className="an-mail">
     {!on && <p className="an-preview-off">Chưa bật kênh email: sinh viên chỉ nhận thông báo ở chuông.</p>}
     <div className="an-mail-frame">
@@ -495,26 +492,22 @@ export function EmailPreview({ title, body, link, from, on, sender = "khoa" }: {
       </dl>
       <div className="an-mail-page">
         <div className="an-mail-card">
-          <div className="an-mail-brand">
-            <img src="/email-edupath-logo.png" alt="EduPath AI" width={150} height={50} />
-            <p>Hệ thống đánh giá năng lực và tư vấn lộ trình học tập – Trường Đại học Văn Lang</p>
-          </div>
+          <img className="an-mail-logo" src="/email-edupath-logo.png" alt="EduPath AI" width={126} height={42} />
           <div className="an-mail-body">
-            <span className="an-mail-badge">{sender === "edupath" ? "Thông báo từ EduPath AI" : "Thông báo của Khoa"}</span>
+            <span className="an-mail-label">{who.mailLabel}</span>
             <strong className="an-mail-title">{heading}</strong>
+            <span className="an-mail-meta">{who.name} · lúc bấm Gửi thông báo</span>
             <p>Xin chào <b>[họ tên sinh viên]</b>,</p>
             {mailParagraphs(text).map((part, index) => <p key={index}>{part}</p>)}
-            <dl className="an-mail-details">
-              <div><dt>Người gửi</dt><dd>{SENDERS[sender].name}</dd></div>
-              <div><dt>Thời gian gửi</dt><dd>Lúc bấm Gửi thông báo</dd></div>
-              {page && <div><dt>Xem trên EduPath AI</dt><dd>{page}</dd></div>}
-            </dl>
-            <p className="an-mail-note">{SENDERS[sender].foot}</p>
             <span className="an-mail-button">{button ? `${button} trên EduPath AI` : "Mở EduPath AI"}</span>
+            <p className="an-mail-note">{MAIL_NOTE}</p>
           </div>
-          <div className="an-mail-contacts">
-            <strong>TRƯỜNG ĐẠI HỌC VĂN LANG</strong>
-            <span>Hỗ trợ: {supportEmail} | vlu.edu.vn</span>
+          <div className="an-mail-sign">
+            <span>Thân mến,</span>
+            <strong className="an-mail-from">{who.name.toLocaleUpperCase("vi-VN")}</strong>
+            <span>Email hỗ trợ: {supportEmail} | vlu.edu.vn</span>
+            <strong className="an-mail-school">TRƯỜNG ĐẠI HỌC VĂN LANG</strong>
+            <span><b>Cơ sở chính:</b> 69/68 Đặng Thùy Trâm, P. Bình Lợi Trung, TP. HCM</span>
           </div>
           <div className="an-mail-band">
             <img src="/email-vlu-logo-white.png" alt="Trường Đại học Văn Lang" width={95} height={24} />

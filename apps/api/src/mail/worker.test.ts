@@ -85,8 +85,8 @@ describe("the mail worker (AD-NOTI-04; Gmail only since 2026-11-29)", () => {
     expect(sent[2]!.html).toContain(">Mở Lộ trình học tập trên EduPath AI</a>");
     expect(sent[2]!.html).toContain("Thư này do EduPath AI gửi tự động");
     // The notification's kind and moment reach the email.
-    expect(sent[2]!.html).toContain(">Đã tạo xong</span>");
-    expect(sent[2]!.html).toContain(">10:05 29/11/2026</td>");
+    expect(sent[2]!.html).toContain(">LỘ TRÌNH AI</p>");
+    expect(sent[2]!.html).toContain(">Thông báo tự động · 10:05 29/11/2026</p>");
     expect(updates.map((update) => [update.kind, update.params[0]])).toEqual([["sent", "a"], ["sent", "b"], ["auto-sent", "n1"]]);
 
     // A full round of announcements leaves no room this round.

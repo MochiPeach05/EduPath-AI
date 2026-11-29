@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { announcementMailMessage, announcementSubject, escapeHtml, kindLabel, notificationMailMessage, vietnamTime } from "./messages.js";
+import { announcementMailMessage, announcementSubject, escapeHtml, kindLine, notificationMailMessage, vietnamTime } from "./messages.js";
 
 // A made-up announcement and student.
 describe("the email a student receives for an announcement (AD-NOTI-04, 2026-11-23)", () => {
@@ -12,12 +12,11 @@ describe("the email a student receives for an announcement (AD-NOTI-04, 2026-11-
     expect(message.subject).toBe("[EduPath AI] Lịch đăng ký học phần HK2");
     expect(message.html).toContain("Xin chào <strong>Trần Minh An</strong>,");
     expect(message.html).toContain(">Lịch đăng ký học phần HK2</h1>");
-    expect(message.html).toContain(">Thông báo của Khoa</span>");
-    // The box of details: who, when, which page.
-    expect(message.html).toContain(">Người gửi</td>");
-    expect(message.html).toContain(">Khoa Công nghệ Thông tin</td>");
-    expect(message.html).toContain(">08:30 29/11/2026</td>");
-    expect(message.html).toContain(">Kế hoạch đào tạo</td>");
+    // The line above the title, who and when under it, the school's way of signing.
+    expect(message.html).toContain(">THÔNG BÁO CỦA KHOA</p>");
+    expect(message.html).toContain(">Khoa Công nghệ Thông tin · 08:30 29/11/2026</p>");
+    expect(message.html).toContain(">Thân mến,</p>");
+    expect(message.html).toContain(">KHOA CÔNG NGHỆ THÔNG TIN</p>");
     expect(message.html).toContain("Đăng ký mở từ 01/12.<br>Hạn chót 05/12.</p>");
     expect(message.html).toContain("Xem kế hoạch &#60;trước&#62; khi đăng ký.");
     expect(message.html).toContain('href="https://edupath.example/dashboard#plans"');
@@ -28,18 +27,22 @@ describe("the email a student receives for an announcement (AD-NOTI-04, 2026-11-
   it("opens EduPath AI when there is no related page, and greets without a name", () => {
     const message = announcementMailMessage({ to: "a@example.edu", name: null, title: "T", body: "B", link: "javascript:alert(1)" }, "https://edupath.example");
     expect(message.html).toContain("Xin chào bạn,");
-    expect(message.html).not.toContain("Xem trên EduPath AI");
+    // Without a moment the line names the sender alone.
+    expect(message.html).toContain(">Khoa Công nghệ Thông tin</p>");
     expect(message.html).toContain('href="https://edupath.example/dashboard"');
     expect(message.html).toContain(">Mở EduPath AI</a>");
     expect(announcementSubject("Tiêu đề\nhai dòng")).toBe("[EduPath AI] Tiêu đề hai dòng");
   });
 
-  it("ends an announcement sent under EduPath AI's name with EduPath AI's line, never the Khoa's (2026-11-25)", () => {
+  it("signs an announcement sent under EduPath AI's name as EduPath AI, never the Khoa (2026-11-25)", () => {
     const own = announcementMailMessage({ to: "a@example.edu", name: "An", title: "T", body: "B", link: null, sender: "edupath" }, "https://edupath.example");
-    expect(own.html).toContain("Thông báo do EduPath AI gửi. Bạn cũng xem được thông báo này ở chuông thông báo trên EduPath AI.");
+    expect(own.html).toContain(">THÔNG BÁO TỪ EDUPATH AI</p>");
+    expect(own.html).toContain(">EDUPATH AI</p>");
+    expect(own.html).toContain("Bạn cũng xem được thông báo này ở chuông thông báo trên EduPath AI.");
     expect(own.html).not.toContain("Khoa");
+    expect(own.text).not.toContain("Khoa");
     const khoa = announcementMailMessage({ to: "a@example.edu", name: "An", title: "T", body: "B", link: null }, "https://edupath.example");
-    expect(khoa.html).toContain("Thông báo của Khoa Công nghệ Thông tin");
+    expect(khoa.html).toContain(">KHOA CÔNG NGHỆ THÔNG TIN</p>");
   });
 });
 
@@ -65,25 +68,28 @@ describe("the frame of every email (2026-11-29)", () => {
     expect(message.text).not.toContain("<");
   });
 
-  it("puts the start of the text in the inbox preview and the school's contacts at the end", () => {
+  it("puts the start of the text in the inbox preview, the logo alone at the top and the school's contacts at the end", () => {
     expect(message.html).toMatch(/<div style="display:none;[^"]*">Mở từ 01\/12\.<\/div>/);
+    // Only the logo above the content: no line under it, no subtitle (user, 2026-11-29).
+    expect(message.html).toMatch(/<tr><td style="padding:26px 36px 0;">\s*<img src="cid:edupath-logo@edupath-ai"[^>]*>\s*<\/td><\/tr>/);
+    expect(message.html).not.toContain("Hệ thống đánh giá năng lực");
     expect(message.html).toContain("TRƯỜNG ĐẠI HỌC VĂN LANG");
     expect(message.html).toContain('href="mailto:hotrosinhvien@vlu.edu.vn"');
     expect(message.html).toContain("AI ĐỒNG HÀNH · HỌC TẬP BỨT PHÁ");
   });
 
-  it("gives an automatic notification its kind's badge and name", () => {
+  it("gives an automatic notification the line of its kind, coloured by how it went, signed by EduPath AI", () => {
     const failed = notificationMailMessage({
       to: "a@example.edu", name: "An", title: "Lộ trình AI chưa tạo được", body: "Hãy thử lại sau.", link: "#roadmap", linkLabel: "Mở Lộ trình học tập", kind: "roadmap_failed",
     }, "https://edupath.example");
-    expect(failed.html).toContain(">Chưa tạo được</span>");
-    expect(failed.html).toContain("#fff1dc");
-    expect(failed.html).toContain(">Lộ trình AI</td>");
+    expect(failed.html).toMatch(/color:#a35a00;">LỘ TRÌNH AI<\/p>/);
+    expect(failed.html).toContain(">Thông báo tự động</p>");
     expect(failed.html).toContain(">Mở Lộ trình học tập trên EduPath AI</a>");
-    expect(kindLabel("transcript_ready")).toBe("Đọc bảng điểm");
-    expect(kindLabel("advisor_action")).toBe("Việc làm thay sinh viên");
-    expect(kindLabel("unknown")).toBeNull();
+    expect(failed.html).toContain(">EDUPATH AI</p>");
+    expect(kindLine("transcript_ready")).toEqual({ label: "Bảng điểm", tone: "success" });
+    expect(kindLine("advisor_action")).toEqual({ label: "Cố vấn học tập", tone: "info" });
+    expect(kindLine("unknown")).toEqual({ label: "Thông báo", tone: "info" });
     const plain = notificationMailMessage({ to: "a@example.edu", name: null, title: "T", body: "B", link: null, linkLabel: null }, "https://edupath.example");
-    expect(plain.html).toContain(">Thông báo mới</span>");
+    expect(plain.html).toContain(">THÔNG BÁO</p>");
   });
 });

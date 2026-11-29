@@ -1,11 +1,9 @@
 // What a student receives by email (2026-11-23): an announcement the faculty sends with email (AD-NOTI-04; defaults the
 // user approved: "[EduPath AI] <tiêu đề>", one message per student, replies go to the sending mailbox), and an automatic
 // notification whose email an admin turned on in Cài đặt thông báo. The message holds the notification's title and text, a
-// greeting by name, when and from whom, and a button to EduPath AI: nothing else about the student. Every message leaves
-// from the connected Gmail (gmail.ts; 2026-11-29) in the frame of email-layout.ts (2026-11-29, user: "Tôi muốn giao diện
-// khi người dùng nhận mail phải đẹp như thế này").
+// greeting by name, from whom and when, and a button to EduPath AI: nothing else about the student. Every message leaves
+// from the connected Gmail (gmail.ts; 2026-11-29) in the frame of email-layout.ts (2026-11-29).
 import { PORTAL_PAGES, isPortalPage } from "../notifications/model.js";
-import { NOTIFICATION_SETTINGS } from "../notifications/settings.js";
 import { emailLayout, preheaderOf, vietnamTime, type MailMessage, type MailTone } from "./email-layout.js";
 
 export { escapeHtml, vietnamTime, type InlineImage, type MailMessage, type MailResult } from "./email-layout.js";
@@ -26,11 +24,13 @@ export type NotificationMail = Omit<AnnouncementMail, "sender" | "sentAt"> & {
 
 /** The subject every email carries. */
 export const announcementSubject = (title: string) => `[EduPath AI] ${title.replace(/\s+/g, " ").trim()}`;
-
-/** The note of an announcement's email, by whose name it was sent under. */
-export const announcementFooter = (sender: AnnouncementMail["sender"]) => (sender === "edupath"
-  ? "Thông báo do EduPath AI gửi. Bạn cũng xem được thông báo này ở chuông thông báo trên EduPath AI."
-  : "Thông báo của Khoa Công nghệ Thông tin, Trường Đại học Văn Lang, gửi qua EduPath AI. Bạn cũng xem được thông báo này ở chuông thông báo trên EduPath AI.");
+/** The grey line under an announcement's button. */
+export const ANNOUNCEMENT_NOTE = "Bạn cũng xem được thông báo này ở chuông thông báo trên EduPath AI.";
+/** Who an announcement is from, by whose name it was sent under: its label, its line and its signature. */
+export const ANNOUNCEMENT_SENDER = {
+  khoa: { label: "Thông báo của Khoa", name: "Khoa Công nghệ Thông tin" },
+  edupath: { label: "Thông báo từ EduPath AI", name: "EduPath AI" },
+} as const;
 
 /** The page a message opens and its address on the student portal; EduPath AI itself for any other link. */
 function target(link: string | null, webOrigin: string) {
@@ -42,68 +42,56 @@ const moment = (value: Date | string | null | undefined) => {
   const at = new Date(value);
   return Number.isNaN(at.getTime()) ? null : vietnamTime(at);
 };
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 export function announcementMailMessage(mail: AnnouncementMail, webOrigin: string): MailMessage {
   const { page, href } = target(mail.link, webOrigin);
-  const own = mail.sender === "edupath";
-  const sentAt = moment(mail.sentAt);
+  const from = ANNOUNCEMENT_SENDER[mail.sender === "edupath" ? "edupath" : "khoa"];
   return emailLayout({
     to: mail.to,
     subject: announcementSubject(mail.title),
     preheader: preheaderOf(mail.body),
-    badge: { text: own ? "Thông báo từ EduPath AI" : "Thông báo của Khoa", tone: "brand" },
-    heading: mail.title.replace(/\s+/g, " ").trim(),
+    label: { text: from.label, tone: "brand" },
+    heading: oneLine(mail.title),
+    meta: [from.name, moment(mail.sentAt) ?? ""],
     name: mail.name,
     body: mail.body,
-    details: [
-      ["Người gửi", own ? "EduPath AI" : "Khoa Công nghệ Thông tin"],
-      ...(sentAt ? [["Thời gian gửi", sentAt] as const] : []),
-      ...(page ? [["Xem trên EduPath AI", PORTAL_PAGES[page]!] as const] : []),
-    ],
-    note: announcementFooter(mail.sender),
     button: { label: page ? `Mở ${PORTAL_PAGES[page]} trên EduPath AI` : "Mở EduPath AI", href },
+    note: ANNOUNCEMENT_NOTE,
+    signature: from.name,
   });
 }
 
-/** The badge of an automatic notification, by its kind: done, not done, needs attention, or for information. */
-const KIND_BADGES: Readonly<Record<string, { text: string; tone: MailTone }>> = {
-  transcript_ready: { text: "Đã đọc xong", tone: "success" },
-  transcript_failed: { text: "Chưa đọc được", tone: "warning" },
-  assessment_comment: { text: "Đã có nhận xét", tone: "success" },
-  roadmap_ready: { text: "Đã tạo xong", tone: "success" },
-  roadmap_failed: { text: "Chưa tạo được", tone: "warning" },
-  graduation_advice: { text: "Đã có lời khuyên", tone: "success" },
-  warning: { text: "Cần chú ý", tone: "warning" },
-  catalog_updated: { text: "Cập nhật", tone: "info" },
-  advisor_action: { text: "Cố vấn học tập", tone: "info" },
+/** What an automatic notification is about, as a student would say it, and the colour of its line: done, not done, or a heads-up. */
+const KINDS: Readonly<Record<string, { label: string; tone: MailTone }>> = {
+  transcript_ready: { label: "Bảng điểm", tone: "success" },
+  transcript_failed: { label: "Bảng điểm", tone: "warning" },
+  assessment_comment: { label: "Đánh giá năng lực", tone: "success" },
+  roadmap_ready: { label: "Lộ trình AI", tone: "success" },
+  roadmap_failed: { label: "Lộ trình AI", tone: "warning" },
+  graduation_advice: { label: "Xét tốt nghiệp", tone: "success" },
+  warning: { label: "Cảnh báo chậm tiến độ", tone: "warning" },
+  catalog_updated: { label: "Cập nhật dữ liệu học tập", tone: "info" },
+  advisor_action: { label: "Cố vấn học tập", tone: "info" },
 };
-/** The kind's name as Cài đặt thông báo names it ("Lộ trình AI"); null for an unknown one. */
-export function kindLabel(kind: string | null | undefined): string | null {
-  if (!kind) return null;
-  const key = kind.startsWith("transcript_") ? "transcript" : kind.startsWith("roadmap_") ? "roadmap" : kind;
-  return NOTIFICATION_SETTINGS.find((setting) => setting.key === key)?.label ?? null;
-}
+/** The line above an automatic notification's title; "Thông báo" for an unknown kind. */
+export const kindLine = (kind: string | null | undefined) => (kind ? KINDS[kind] : undefined) ?? { label: "Thông báo", tone: "info" as const };
 
 /** An automatic notification: the bell's own button, then "trên EduPath AI" ("Mở Lộ trình học tập trên EduPath AI"). */
 export function notificationMailMessage(mail: NotificationMail, webOrigin: string): MailMessage {
   const { page, href } = target(mail.link, webOrigin);
-  const badge = (mail.kind ? KIND_BADGES[mail.kind] : undefined) ?? { text: "Thông báo mới", tone: "info" as const };
-  const label = kindLabel(mail.kind);
-  const at = moment(mail.createdAt);
+  const kind = kindLine(mail.kind);
   return emailLayout({
     to: mail.to,
     subject: announcementSubject(mail.title),
     preheader: preheaderOf(mail.body),
-    badge,
-    heading: mail.title.replace(/\s+/g, " ").trim(),
+    label: { text: kind.label, tone: kind.tone },
+    heading: oneLine(mail.title),
+    meta: ["Thông báo tự động", moment(mail.createdAt) ?? ""],
     name: mail.name,
     body: mail.body,
-    details: [
-      ...(label ? [["Loại thông báo", label] as const] : []),
-      ...(at ? [["Thời gian", at] as const] : []),
-      ...(page ? [["Xem trên EduPath AI", PORTAL_PAGES[page]!] as const] : []),
-    ],
-    note: "Thư này do EduPath AI gửi tự động khi bạn có thông báo mới; Khoa Công nghệ Thông tin chọn những loại thông báo được gửi qua email. Bạn cũng xem được thông báo này ở chuông thông báo trên EduPath AI.",
     button: { label: page ? `${mail.linkLabel?.trim() || `Mở ${PORTAL_PAGES[page]}`} trên EduPath AI` : "Mở EduPath AI", href },
+    note: "Thư này do EduPath AI gửi tự động khi bạn có thông báo mới; Khoa Công nghệ Thông tin chọn những loại thông báo được gửi qua email. Bạn cũng xem được thông báo này ở chuông thông báo trên EduPath AI.",
+    signature: "EduPath AI",
   });
 }

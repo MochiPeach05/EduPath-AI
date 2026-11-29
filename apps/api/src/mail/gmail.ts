@@ -295,12 +295,13 @@ export function gmailTestMessage(to: string, name: string, from: string, sentAt:
     to,
     subject: "[EduPath AI] Thư thử gửi thông báo qua email",
     preheader: `EduPath AI đã gửi được email từ hộp thư Gmail ${from}.`,
-    badge: { text: "Gửi thành công", tone: "success" },
+    label: { text: "Thư thử", tone: "success" },
     heading: "Thư thử gửi thông báo qua email",
+    meta: [`Từ ${from}`, at],
     name: name || null,
     body: `Đây là thư thử của EduPath AI, gửi lúc ${at} từ hộp thư Gmail ${from} đến hộp thư của bạn.\n\nBạn nhận được thư này nghĩa là EduPath AI gửi được email thông báo qua Gmail. Chưa có thư nào được gửi đến sinh viên.`,
-    details: [["Gửi từ", from], ["Gửi đến", to], ["Thời gian gửi", at]],
-    note: "Nếu thư này nằm trong mục Email rác (Junk), hãy đánh dấu “Không phải thư rác” để các thư sau của EduPath AI vào Hộp thư đến.",
     button: { label: "Mở trang Gửi thông báo", href: new URL("/quantri/gui-thong-bao", `${webOrigin}/`).toString() },
+    note: "Nếu thư này nằm trong mục Email rác (Junk), hãy đánh dấu “Không phải thư rác” để các thư sau của EduPath AI vào Hộp thư đến.",
+    signature: "EduPath AI",
   });
 }

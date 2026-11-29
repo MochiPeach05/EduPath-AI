@@ -1,10 +1,14 @@
-// The frame every email of EduPath AI is drawn in (2026-11-29, user: "Tôi muốn giao diện khi người dùng nhận mail phải đẹp
-// như thế này … các bộ khung xung quanh như vậy là mặc định luôn á"): a grey page and a white card with the EduPath AI logo,
-// a red rule, a coloured badge, the title, a greeting, the text, a table of details, a coloured note and a red button, then
-// the school's contacts and a navy band with the Van Lang logo. Tables and inline styles only, so Gmail and Outlook draw it
-// alike. The two logos travel inside the message (Content-ID), so they show while the server sleeps and no client asks to
-// "download pictures"; a plain-text copy goes with the HTML. The frame never names the Khoa: an announcement sent under
-// EduPath AI's name must not read as the Khoa's (2026-11-25), so only what an email says names its sender.
+// The frame every email of EduPath AI is drawn in (2026-11-29). The user first sent a sample email ("Tôi muốn giao diện khi
+// người dùng nhận mail phải đẹp như thế này … các bộ khung xung quanh như vậy là mặc định luôn á"), then asked for a frame
+// that is only alike, never a copy, with two of the school's own emails as models ("Giao diện tương tự thôi chứ không người
+// ta bảo copy … phần trên thì để logo ở góc thôi không có dấu gạch ngang nữa"): a grey page and a white card with the
+// EduPath AI logo alone in its top corner, a small coloured line saying what the message is, the title and a grey line of
+// who and when, the greeting, the text, a red button and a grey note, then a signature as the school's emails sign
+// ("Thân mến," and the sender in red, the support address, the school and its campuses) and a navy band with the Van Lang
+// logo. Tables and inline styles only, so Gmail and Outlook draw it alike. The two logos travel inside the message
+// (Content-ID), so they show while the server sleeps and no client asks to "download pictures"; a plain-text copy goes with
+// the HTML. The frame itself never names the Khoa: an announcement sent under EduPath AI's name must not read as the
+// Khoa's (2026-11-25), so only the message's own label, line and signature name its sender.
 import { readFileSync } from "node:fs";
 
 /** A picture inside the message, shown where the HTML says `cid:<cid>`. */
@@ -27,16 +31,11 @@ export function vietnamTime(at: Date): string {
 
 const FONT = "'Segoe UI',Arial,Helvetica,sans-serif";
 /** The site's own colours: the brand red of the buttons and the navy of the public footer. */
-const COLOR = { red: "#b51639", navy: "#010433", ink: "#1f2330", muted: "#667085", line: "#e6e8ee", page: "#f2f3f7", panel: "#f8f9fb" } as const;
+const COLOR = { red: "#b51639", navy: "#010433", ink: "#1f2330", muted: "#667085", line: "#e6e8ee", page: "#f2f3f7" } as const;
 
-/** What the badge and the note say about the message: done, needs attention, for information, or from the school. */
+/** The colour of the line above the title: done, needs attention, for information, or from the school. */
 export type MailTone = "success" | "warning" | "info" | "brand";
-const TONE: Readonly<Record<MailTone, { badge: string; badgeText: string; note: string; bar: string }>> = {
-  success: { badge: "#e6f4ea", badgeText: "#1e7b3c", note: "#eef8f1", bar: "#2f9e57" },
-  warning: { badge: "#fff1dc", badgeText: "#9a5200", note: "#fff7ea", bar: "#e08a00" },
-  info: { badge: "#e8effc", badgeText: "#1f4fbf", note: "#f0f5fe", bar: "#3d6fd9" },
-  brand: { badge: "#fbe8ed", badgeText: "#b51639", note: "#fdf1f4", bar: "#b51639" },
-};
+const TONE: Readonly<Record<MailTone, string>> = { success: "#1e7b3c", warning: "#a35a00", info: "#1f4fbf", brand: COLOR.red };
 
 /** The school's contacts as the site's footers print them (apps/web/src/App.tsx; supportEmail of public-information.ts). */
 export const SUPPORT_EMAIL = "hotrosinhvien@vlu.edu.vn";
@@ -45,13 +44,12 @@ const CAMPUSES = [
   ["Cơ sở 1", "45 Nguyễn Khắc Nhu, P. Cầu Ông Lãnh, TP. HCM"],
   ["Cơ sở 2", "233A Phan Văn Trị, P. Bình Lợi Trung, TP. HCM"],
 ] as const;
-const SUBTITLE = "Hệ thống đánh giá năng lực và tư vấn lộ trình học tập – Trường Đại học Văn Lang";
 const TAGLINE = "AI ĐỒNG HÀNH · HỌC TẬP BỨT PHÁ";
 
 /** The logos, from the site's public folder (apps/web/public, ASSETS.md); a file that cannot be read leaves its text. */
 const IMAGE_DIR = new URL("../../../web/public/", import.meta.url);
 const LOGOS = {
-  edupath: { file: "email-edupath-logo.png", cid: "edupath-logo@edupath-ai", alt: "EduPath AI", width: 210, height: 70 },
+  edupath: { file: "email-edupath-logo.png", cid: "edupath-logo@edupath-ai", alt: "EduPath AI", width: 168, height: 56 },
   vlu: { file: "email-vlu-logo-white.png", cid: "vlu-logo@edupath-ai", alt: "Trường Đại học Văn Lang", width: 126, height: 32 },
 } as const;
 type LogoKey = keyof typeof LOGOS;
@@ -70,17 +68,20 @@ export type EmailLayout = {
   subject: string;
   /** The line inbox lists show after the subject. */
   preheader: string;
-  badge: { text: string; tone: MailTone };
+  /** The small coloured line above the title: what the message is ("Thông báo của Khoa", "Lộ trình AI"). */
+  label: { text: string; tone: MailTone };
   heading: string;
+  /** The grey line under the title, its parts joined by " · ": who sent it and when. */
+  meta?: readonly string[];
   /** The greeting's name; null: "Xin chào bạn,". */
   name: string | null;
   /** The text: a blank line starts a new paragraph, a single break stays a line break. */
   body: string;
-  /** Label and value rows of the box under the text. */
-  details?: readonly (readonly [string, string])[];
-  /** The coloured note under the details, in the badge's tone. */
-  note?: string;
   button?: { label: string; href: string };
+  /** A grey line under the button. */
+  note?: string;
+  /** Who signs under "Thân mến,", in red as the school's own emails sign ("Khoa Công nghệ Thông tin", "EduPath AI"). */
+  signature: string;
 };
 
 const paragraphsOf = (text: string) => text.replace(/\r\n?/g, "\n").split(/\n{2,}/).map((part) => part.trim()).filter(Boolean);
@@ -89,11 +90,10 @@ export const preheaderOf = (text: string) => {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > 140 ? `${line.slice(0, 139).trimEnd()}…` : line;
 };
+const upper = (text: string) => text.toLocaleUpperCase("vi-VN");
 
 /** The email in EduPath AI's frame: HTML, its plain text and the logos inside it. */
 export function emailLayout(layout: EmailLayout): MailMessage {
-  const tone = TONE[layout.badge.tone];
-  const details = layout.details ?? [];
   const images: InlineImage[] = [];
   const logo = (key: LogoKey, fallback: string) => {
     const meta = LOGOS[key];
@@ -104,28 +104,21 @@ export function emailLayout(layout: EmailLayout): MailMessage {
   };
   const text = (size: number, extra = "") => `font-family:${FONT};font-size:${size}px;line-height:1.6;color:${COLOR.ink};${extra}`;
   const paragraph = (html: string) => `<p style="margin:0 0 14px;${text(15, "line-height:1.65;")}">${html}</p>`;
+  const meta = (layout.meta ?? []).filter(Boolean).join(" · ");
   const greeting = layout.name ? `Xin chào <strong>${escapeHtml(layout.name)}</strong>,` : "Xin chào bạn,";
   const body = paragraphsOf(layout.body).map((part) => paragraph(escapeHtml(part).replace(/\n/g, "<br>"))).join("\n");
-  const rows = details.map(([label, value], index) => {
-    const pad = `padding:${index === 0 ? 14 : 5}px 16px ${index === details.length - 1 ? 14 : 5}px;`;
-    return `<tr><td width="38%" valign="top" style="${pad}${text(14, `line-height:1.5;color:${COLOR.muted};`)}">${escapeHtml(label)}</td>`
-      + `<td valign="top" style="${pad}${text(14, "line-height:1.5;font-weight:700;")}">${escapeHtml(value)}</td></tr>`;
-  }).join("\n");
-  const detailsHtml = rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${COLOR.panel}" style="margin:6px 0 0;background-color:${COLOR.panel};border:1px solid ${COLOR.line};border-radius:10px;border-collapse:separate;">
-${rows}
+  const buttonHtml = layout.button ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 2px;">
+<tr><td bgcolor="${COLOR.red}" style="background-color:${COLOR.red};border-radius:8px;"><a href="${escapeHtml(layout.button.href)}" target="_blank" style="display:inline-block;padding:12px 24px;font-family:${FONT};font-size:15px;font-weight:700;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:8px;">${escapeHtml(layout.button.label)}</a></td></tr>
 </table>` : "";
-  const noteHtml = layout.note ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 0;border-collapse:separate;">
-<tr><td bgcolor="${tone.note}" style="background-color:${tone.note};border-left:4px solid ${tone.bar};border-radius:8px;padding:14px 18px;${text(14)}">${escapeHtml(layout.note)}</td></tr>
-</table>` : "";
-  const buttonHtml = layout.button ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:26px auto 4px;">
-<tr><td align="center" bgcolor="${COLOR.red}" style="background-color:${COLOR.red};border-radius:8px;"><a href="${escapeHtml(layout.button.href)}" target="_blank" style="display:inline-block;padding:13px 28px;font-family:${FONT};font-size:15px;font-weight:700;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:8px;">${escapeHtml(layout.button.label)}</a></td></tr>
-</table>` : "";
-  const contacts = [
-    `<p style="margin:0 0 4px;${text(13, "font-weight:700;letter-spacing:0.02em;")}">TRƯỜNG ĐẠI HỌC VĂN LANG</p>`,
-    `<p style="margin:0;${text(13, "line-height:1.7;")}"><strong>Hỗ trợ:</strong> <a href="mailto:${SUPPORT_EMAIL}" style="color:${COLOR.red};text-decoration:underline;">${SUPPORT_EMAIL}</a> | <a href="https://www.vlu.edu.vn" target="_blank" style="color:${COLOR.ink};text-decoration:none;">vlu.edu.vn</a></p>`,
+  const noteHtml = layout.note ? `<p style="margin:16px 0 0;${text(13, `line-height:1.6;color:${COLOR.muted};`)}">${escapeHtml(layout.note)}</p>` : "";
+  const signature = [
+    `<p style="margin:0 0 4px;${text(14)}">Thân mến,</p>`,
+    `<p style="margin:0;${text(14, `font-weight:700;letter-spacing:0.02em;color:${COLOR.red};`)}">${escapeHtml(upper(layout.signature))}</p>`,
+    `<p style="margin:0 0 14px;${text(13, "line-height:1.7;")}">Email hỗ trợ: <a href="mailto:${SUPPORT_EMAIL}" style="color:${COLOR.red};text-decoration:underline;">${SUPPORT_EMAIL}</a> | <a href="https://www.vlu.edu.vn" target="_blank" style="color:${COLOR.ink};text-decoration:none;">vlu.edu.vn</a></p>`,
+    `<p style="margin:0;${text(13, `font-weight:700;letter-spacing:0.02em;color:${COLOR.navy};`)}">TRƯỜNG ĐẠI HỌC VĂN LANG</p>`,
     ...CAMPUSES.map(([name, address]) => `<p style="margin:0;${text(13, "line-height:1.7;")}"><strong>${name}:</strong> ${address}</p>`),
   ].join("\n");
-  const header = logo("edupath", `<span style="font-family:${FONT};font-size:26px;font-weight:800;color:${COLOR.red};">EduPath AI</span>`);
+  const header = logo("edupath", `<span style="font-family:${FONT};font-size:24px;font-weight:800;color:${COLOR.red};">EduPath AI</span>`);
   const band = logo("vlu", `<span style="font-family:${FONT};font-size:14px;font-weight:700;color:#ffffff;">VĂN LANG</span>`);
   const html = `<!DOCTYPE html>
 <html lang="vi">
@@ -140,24 +133,23 @@ ${rows}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${COLOR.page}" style="background-color:${COLOR.page};">
 <tr><td align="center" style="padding:28px 12px;">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid ${COLOR.line};border-radius:14px;border-collapse:separate;">
-<tr><td style="padding:26px 32px 18px;">
+<tr><td style="padding:26px 36px 0;">
 ${header}
-<p style="margin:10px 0 0;${text(13, `line-height:1.5;color:${COLOR.muted};`)}">${SUBTITLE}</p>
 </td></tr>
-<tr><td height="3" bgcolor="${COLOR.red}" style="height:3px;line-height:3px;font-size:0;background-color:${COLOR.red};">&nbsp;</td></tr>
-<tr><td style="padding:28px 32px 26px;">
-<span style="display:inline-block;padding:4px 12px;border-radius:999px;background-color:${tone.badge};font-family:${FONT};font-size:12px;font-weight:700;line-height:1.5;color:${tone.badgeText};">${escapeHtml(layout.badge.text)}</span>
-<h1 style="margin:14px 0 10px;font-family:${FONT};font-size:24px;line-height:1.3;font-weight:700;color:${COLOR.ink};">${escapeHtml(layout.heading)}</h1>
+<tr><td style="padding:26px 36px 10px;">
+<p style="margin:0 0 8px;font-family:${FONT};font-size:12px;font-weight:700;letter-spacing:0.08em;line-height:1.4;color:${TONE[layout.label.tone]};">${escapeHtml(upper(layout.label.text))}</p>
+<h1 style="margin:0;font-family:${FONT};font-size:24px;line-height:1.3;font-weight:700;color:${COLOR.ink};">${escapeHtml(layout.heading)}</h1>
+${meta ? `<p style="margin:8px 0 0;${text(13, `line-height:1.5;color:${COLOR.muted};`)}">${escapeHtml(meta)}</p>` : ""}
+<div style="height:22px;line-height:22px;font-size:0;">&nbsp;</div>
 ${paragraph(greeting)}
 ${body}
-${detailsHtml}
-${noteHtml}
 ${buttonHtml}
+${noteHtml}
 </td></tr>
-<tr><td style="padding:22px 32px;border-top:1px solid ${COLOR.line};">
-${contacts}
+<tr><td style="padding:22px 36px 26px;">
+${signature}
 </td></tr>
-<tr><td bgcolor="${COLOR.navy}" style="background-color:${COLOR.navy};padding:16px 32px;border-radius:0 0 13px 13px;">
+<tr><td bgcolor="${COLOR.navy}" style="background-color:${COLOR.navy};padding:16px 36px;border-radius:0 0 13px 13px;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
 <td valign="middle" style="padding-right:16px;border-right:1px solid #4a4f7a;">${band}</td>
 <td valign="middle" style="padding-left:16px;font-family:${FONT};font-size:11px;font-weight:600;letter-spacing:0.12em;line-height:1.4;color:#ffffff;">${TAGLINE}</td>
@@ -169,15 +161,16 @@ ${contacts}
 </body>
 </html>`;
   const plain = [
-    layout.heading, "",
+    layout.heading,
+    ...(meta ? [meta] : []), "",
     layout.name ? `Xin chào ${layout.name},` : "Xin chào bạn,", "",
     ...paragraphsOf(layout.body).flatMap((part) => [part, ""]),
-    ...(details.length ? [...details.map(([label, value]) => `${label}: ${value}`), ""] : []),
-    ...(layout.note ? [layout.note, ""] : []),
     ...(layout.button ? [`${layout.button.label}: ${layout.button.href}`, ""] : []),
-    "--",
-    "EduPath AI · Trường Đại học Văn Lang",
-    `Hỗ trợ: ${SUPPORT_EMAIL} | vlu.edu.vn`,
+    ...(layout.note ? [layout.note, ""] : []),
+    "Thân mến,",
+    upper(layout.signature),
+    `Email hỗ trợ: ${SUPPORT_EMAIL} | vlu.edu.vn`,
+    "Trường Đại học Văn Lang",
   ].join("\n");
   return { to: layout.to, subject: layout.subject, html, text: plain, ...(images.length ? { images } : {}) };
 }
