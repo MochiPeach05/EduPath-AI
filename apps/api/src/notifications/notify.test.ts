@@ -9,7 +9,7 @@ function fakeDb(rowCount = 1, fail = false) {
     if (fail && sql.startsWith("INSERT INTO stu_notifications")) throw Object.assign(new Error("boom"), { code: "23514" });
     return { rowCount: sql.startsWith("INSERT INTO stu_notifications") ? rowCount : 0, rows: [] };
   });
-  // The notification rows written; the email queued after each (Cài đặt thông báo, 2026-11-23) is a statement of its own.
+  // The notification rows written; the email queued after each (Thông báo tự động, 2026-11-23) is a statement of its own.
   const inserts = () => query.mock.calls.filter(([text]) => String(text).startsWith("INSERT INTO stu_notifications("));
   return { query, inserts, sql: () => query.mock.calls.map(([text]) => String(text)), params: (index: number) => inserts()[index]?.[1] as unknown[] };
 }
@@ -52,7 +52,7 @@ describe("notify", () => {
     expect((many.query.mock.calls[1]![1] as unknown[][])[0]).toHaveLength(2);
   });
 
-  it("writes nothing of a kind an admin turned off in Cài đặt thông báo (AD-NOTI-06)", async () => {
+  it("writes nothing of a kind an admin turned off in Thông báo tự động (AD-NOTI-06)", async () => {
     const db = fakeDb();
     await notify(db, USER, { type: "ai", kind: "roadmap_failed", title: "T", body: "B" });
     expect(db.sql()[0]).toContain("WHERE NOT EXISTS (SELECT 1 FROM ad_notification_settings s WHERE NOT s.enabled AND s.setting=(CASE WHEN $4::text IN ('transcript_ready','transcript_failed') THEN 'transcript' WHEN $4::text IN ('roadmap_ready','roadmap_failed') THEN 'roadmap' ELSE $4::text END))");

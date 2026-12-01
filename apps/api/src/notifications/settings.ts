@@ -1,4 +1,4 @@
-// Cài đặt thông báo (AD-NOTI-06, 2026-11-23; function list: "bật/tắt từng loại thông báo được phép gửi bên trang sinh
+// Thông báo tự động (AD-NOTI-06, 2026-11-23; function list: "bật/tắt từng loại thông báo được phép gửi bên trang sinh
 // viên"): an admin may stop a kind of automatic notification, and since the same evening (user: "ngoài có thể cập nhật
 // thông báo cho thông báo ở trang sinh viên thì có thể gửi tới email những thông báo này nữa") also send it to the
 // students' school mailbox. A row of ad_notification_settings (migrations 066, 067) holds what differs from the default:

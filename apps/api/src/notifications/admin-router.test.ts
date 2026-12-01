@@ -228,7 +228,7 @@ describe("an announcement for picked students", () => {
   });
 });
 
-// AD-NOTI-04/05/06: the email of the announcements, its outcome and Cài đặt thông báo. Every email leaves from the one
+// AD-NOTI-04/05/06: the email of the announcements, its outcome and Thông báo tự động. Every email leaves from the one
 // connected Gmail (2026-11-29; the admins' own school mailboxes through Microsoft are gone). Made-up addresses only;
 // nothing reaches Google.
 const CONNECTED: GmailStatus = { address: "edupath.mau@gmail.com", connectedAt: "2026-11-29T02:00:00.000Z", connectedBy: "Nguyễn Văn Cán Bộ", lastError: null };
@@ -414,7 +414,7 @@ describe("announcement emails through the connected Gmail", () => {
   });
 });
 
-/** A fake of Cài đặt thông báo's tables that keeps what was saved (made-up names and addresses). */
+/** A fake of Thông báo tự động's tables that keeps what was saved (made-up names and addresses). */
 function settingsDb() {
   const state = {
     settings: new Map<string, { enabled: boolean; email: boolean }>(), saved: [] as unknown[][], cancelled: [] as unknown[],

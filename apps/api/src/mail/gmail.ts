@@ -1,6 +1,6 @@
 // Gửi email qua Gmail (người dùng 29/11/2026: "tôi không muốn dùng mail này nữa tôi muốn chuyển qua dùng gmail tôi đã tạo 1
 // gmail … để phục vụ việc gửi mail đi"). One Gmail account of EduPath AI sends every email: the faculty's announcements and
-// the automatic notifications. An admin connects it once on Google's consent page (Cài đặt thông báo → "Kết nối Gmail")
+// the automatic notifications. An admin connects it once on Google's consent page (Thông báo tự động → "Kết nối Gmail")
 // with the scope gmail.send alone, so EduPath AI can send but never read the mailbox (the user chose this over an app
 // password, which opens the whole account). Google's refresh token is kept encrypted (gmail-store.ts) and renewed into
 // an access token when mail goes out. Render's free plan blocks SMTP, so mail goes over HTTPS to the Gmail API.

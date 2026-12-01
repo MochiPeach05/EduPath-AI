@@ -20,9 +20,9 @@ import "./announcements.css";
 // Quản lý thông báo (AD-NOTI-01…06): the faculty writes an announcement to cohorts and majors (none chosen: every student)
 // and it shows at once in the bell of those students; "Thông báo đã gửi" counts who has read each one and withdraws one from every
 // bell. Since 2026-11-23 an announcement may also go by email (AD-NOTI-04; user: "Làm cả 04, 05, 06", "Chỉ sinh viên đã có
-// tài khoản", "Dùng mặc định"), since 2026-11-29 from the one Gmail an admin connected on Cài đặt thông báo (user: "Xóa phần
+// tài khoản", "Dùng mặc định"), since 2026-11-29 from the one Gmail an admin connected on Thông báo tự động (user: "Xóa phần
 // gửi Microsoft luôn đi xóa hẳn luôn": no admin's own school mailbox any more), one message per student and about 25 a minute; "Thông báo đã gửi" shows how many went out and sends the failed ones again (AD-NOTI-05),
-// and "Cài đặt thông báo" turns the kinds of automatic notifications off and on (AD-NOTI-06). Contract: notification-types.ts.
+// and "Thông báo tự động" turns the kinds of automatic notifications off and on (AD-NOTI-06). Contract: notification-types.ts.
 // 2026-11-25 (user: "Sửa lại giao diện gửi thông báo đẹp hơn và thêm tính năng có thể gửi tới từng bạn sinh viên mình chọn
 // nữa"): the compose page is three steps (Người nhận, Nội dung, Kênh gửi) beside a rail with the summary, the send button and
 // the student's view (bell or email); the recipients are a group (cohorts, majors) or students picked one by one.
@@ -64,7 +64,7 @@ const failures: Record<string, string> = {
   invalid_origin: "Yêu cầu không hợp lệ. Vui lòng tải lại trang.",
   mail_unavailable: "Máy chủ chưa bật chức năng gửi email.",
   send_failed: "Không gửi được thư. Vui lòng thử lại sau.",
-  gmail_required: "Chưa kết nối Gmail gửi email, hoặc Gmail cần kết nối lại. Một quản trị viên vào Cài đặt thông báo và bấm “Kết nối Gmail”.",
+  gmail_required: "Chưa kết nối Gmail gửi email, hoặc Gmail cần kết nối lại. Một quản trị viên vào trang Thông báo tự động và bấm “Kết nối Gmail”.",
   gmail_unavailable: "Máy chủ chưa bật gửi email qua Gmail.",
   no_mailbox: "Tài khoản của bạn chưa có địa chỉ email để nhận thư thử.",
   bell_off: "Hãy bật thông báo này trước khi bật email.",
@@ -278,7 +278,7 @@ function useMailSender(): MailSenderView {
 export function EmailChannel({ mail, checked, onCheck, draft, reach, openSettings }: {
   mail: MailSenderView; checked: boolean; onCheck: (on: boolean) => void; draft: { title: string; body: string; link: string | null; sender?: AnnouncementSender };
   reach: string | null;
-  /** Cài đặt thông báo, where an admin connects the Gmail. */
+  /** Thông báo tự động, where an admin connects the Gmail. */
   openSettings?: (() => void) | undefined;
 }) {
   const [busy, setBusy] = useState(false);
@@ -301,8 +301,8 @@ export function EmailChannel({ mail, checked, onCheck, draft, reach, openSetting
   if (mail.loading) text = "Đang kiểm tra quyền gửi email…";
   else if (mail.failed) text = "Chưa kiểm tra được quyền gửi email.";
   else if (!mail.available) text = "Máy chủ chưa bật chức năng gửi email.";
-  else if (!sender) text = "Email gửi từ hộp thư Gmail của EduPath AI, nhưng chưa có Gmail nào được kết nối. Một quản trị viên kết nối một lần ở trang Cài đặt thông báo.";
-  else if (sender.lastError) text = `Google không còn cho phép gửi thư từ ${sender.address}. Hãy kết nối lại ở trang Cài đặt thông báo; email chưa gửi đã chuyển thành lỗi và gửi lại được ở trang Thông báo đã gửi.`;
+  else if (!sender) text = "Email gửi từ hộp thư Gmail của EduPath AI, nhưng chưa có Gmail nào được kết nối. Một quản trị viên kết nối một lần ở trang Thông báo tự động.";
+  else if (sender.lastError) text = `Google không còn cho phép gửi thư từ ${sender.address}. Hãy kết nối lại ở trang Thông báo tự động; email chưa gửi đã chuyển thành lỗi và gửi lại được ở trang Thông báo đã gửi.`;
   else text = <>Gửi từ hộp thư Gmail <strong>{sender.address}</strong> của EduPath AI. Mỗi sinh viên nhận một email riêng, gửi dần khoảng 25 thư mỗi phút; email đã gửi không thu hồi được.</>;
   const on = checked && usable;
   const state = mail.loading ? "Đang kiểm tra quyền gửi…" : mail.failed ? "Chưa kiểm tra được" : !mail.available ? "Máy chủ chưa bật email"
@@ -318,7 +318,7 @@ export function EmailChannel({ mail, checked, onCheck, draft, reach, openSetting
     <div className="an-email-actions">
       {mail.failed && <button type="button" className="am-outline" onClick={mail.reload}><Icon name="refresh" /> Thử lại</button>}
       {!mail.loading && mail.available && !usable && openSettings && <button type="button" className="am-outline" onClick={openSettings}>
-        <Icon name="settings" /> Mở Cài đặt thông báo</button>}
+        <Icon name="settings" /> Mở Thông báo tự động</button>}
       {usable && <button type="button" className="am-outline" disabled={busy} onClick={() => void test()}>
         <Icon name="mail" /> {busy ? "Đang gửi thư thử…" : "Gửi email thử cho chính tôi"}</button>}
     </div>
@@ -950,7 +950,7 @@ function WithdrawDialog({ announcement, close, done }: { announcement: Announcem
   </Modal>;
 }
 
-/* ------------------------------------------------------------------ Cài đặt thông báo (AD-NOTI-06) */
+/* ------------------------------------------------------------------ Thông báo tự động (AD-NOTI-06) */
 
 /** The faculty's announcements: always in the bell, their email chosen when each is sent (the API has no setting for them). */
 export const ANNOUNCEMENT_ROW = {
@@ -1026,7 +1026,7 @@ export function SettingsList({ items, canManage, saving, emailReady, onBell, onE
 }
 
 /**
- * Cài đặt thông báo with Gmail (2026-11-29, user: "tôi muốn chuyển qua dùng gmail"): the one Gmail every email leaves from,
+ * Thông báo tự động with Gmail (2026-11-29, user: "tôi muốn chuyển qua dùng gmail"): the one Gmail every email leaves from,
  * connected once on Google's page with the right to send only, and how the automatic emails of the last 30 days went.
  */
 export function GmailPanel({ mail, stats, canManage, busy, onConnect, onDisconnect, onRetry }: {

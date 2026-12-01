@@ -286,7 +286,7 @@ describe("announcement emails (AD-NOTI-04/05, 2026-11-23)", () => {
 
   it("puts the mail service's code after the page's own text of a failed request", () => {
     expect(new AnnouncementRequestError("send_failed", 502, "invalidArgument").message).toBe("Không gửi được thư. Vui lòng thử lại sau. Mã lỗi: invalidArgument.");
-    expect(new AnnouncementRequestError("gmail_required", 409).message).toContain("Một quản trị viên vào Cài đặt thông báo và bấm “Kết nối Gmail”.");
+    expect(new AnnouncementRequestError("gmail_required", 409).message).toContain("Một quản trị viên vào trang Thông báo tự động và bấm “Kết nối Gmail”.");
   });
 
   it("offers the email on the preview's own tab", () => {
@@ -295,7 +295,7 @@ describe("announcement emails (AD-NOTI-04/05, 2026-11-23)", () => {
   });
 });
 
-describe("Cài đặt thông báo (AD-NOTI-06, 2026-11-23)", () => {
+describe("Thông báo tự động (AD-NOTI-06, 2026-11-23)", () => {
   const setting = (key: NotificationSetting["key"], enabled = true, extra: Partial<NotificationSetting> = {}): NotificationSetting => ({
     key, label: `Loại ${key}`, detail: `Mô tả ${key}`, bellLocked: false, enabled, email: false, updatedAt: null, updatedBy: null,
     emails: { sent: 0, pending: 0, failed: 0, noAddress: 0 }, ...extra,
@@ -373,16 +373,16 @@ describe("email through Gmail (2026-11-29)", () => {
     onCheck={() => undefined} draft={{ title: "T", body: "B", link: null }} reach="300 sinh viên nhận thêm email." openSettings={openSettings} />);
   const off = (html: string) => html.includes('aria-checked="false" aria-label="Gửi kèm email trường của sinh viên" disabled=""');
 
-  it("sends from the Gmail an admin connected on Cài đặt thông báo; nobody allows their own mailbox on the compose page", () => {
+  it("sends from the Gmail an admin connected on Thông báo tự động; nobody allows their own mailbox on the compose page", () => {
     const none = card(view(), true, () => undefined);
     expect(off(none)).toBe(true);
     expect(none).toContain("<small>Chưa kết nối Gmail</small>");
-    expect(none).toContain("chưa có Gmail nào được kết nối. Một quản trị viên kết nối một lần ở trang Cài đặt thông báo.");
-    expect(none).toMatch(/<svg[^>]*>.*?<\/svg> Mở Cài đặt thông báo<\/button>/);
+    expect(none).toContain("chưa có Gmail nào được kết nối. Một quản trị viên kết nối một lần ở trang Thông báo tự động.");
+    expect(none).toMatch(/<svg[^>]*>.*?<\/svg> Mở Thông báo tự động<\/button>/);
     expect(none).not.toContain("Microsoft");
     expect(none).not.toContain("Cho phép gửi từ hộp thư của tôi");
     // No way to the settings page, no button.
-    expect(card(view())).not.toContain("Mở Cài đặt thông báo");
+    expect(card(view())).not.toContain("Mở Thông báo tự động");
 
     const ready = card(view({ sender: connected }), true);
     expect(ready).toContain('aria-checked="true" aria-label="Gửi kèm email trường của sinh viên">');
@@ -395,7 +395,7 @@ describe("email through Gmail (2026-11-29)", () => {
     expect(off(refused)).toBe(true);
     expect(refused).toContain("<small>Cần kết nối lại Gmail</small>");
     expect(refused).toContain('<p class="an-email-text an-email-warn">Google không còn cho phép gửi thư từ edupath.mau@gmail.com.');
-    expect(refused).toContain("Mở Cài đặt thông báo</button>");
+    expect(refused).toContain("Mở Thông báo tự động</button>");
     expect(refused).not.toContain("an-reach-ok");
   });
 
@@ -405,7 +405,7 @@ describe("email through Gmail (2026-11-29)", () => {
     renderToStaticMarkup(<GmailPanel mail={state} stats={{ sent: 40, pending: 2, failed: options.failed ?? 0, noAddress: 0 }} canManage={options.canManage ?? true}
       busy={options.busy ?? null} onConnect={() => undefined} onDisconnect={() => undefined} onRetry={() => undefined} />);
 
-  it("connects, connects again or disconnects the Gmail on Cài đặt thông báo, with the right to send only", () => {
+  it("connects, connects again or disconnects the Gmail on Thông báo tự động, with the right to send only", () => {
     const none = panel(mail(null));
     expect(none).toContain("<strong>Hộp thư gửi email (Gmail)</strong>");
     expect(none).toContain("Chưa kết nối Gmail.");
@@ -448,7 +448,7 @@ describe("email through Gmail (2026-11-29)", () => {
     expect(gmailOutcome("?emailTest=sent")).toBeNull();
   });
 
-  it("shows that outcome on Cài đặt thông báo when the admin comes back", () => {
+  it("shows that outcome on Thông báo tự động when the admin comes back", () => {
     vi.stubGlobal("window", {
       location: { search: "?gmail=connected", href: "http://localhost:5173/quantri/cai-dat-thong-bao?gmail=connected" },
       history: { state: null, replaceState: vi.fn() },

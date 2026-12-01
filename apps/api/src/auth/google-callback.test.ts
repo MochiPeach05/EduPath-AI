@@ -39,7 +39,7 @@ function setup(options: { role?: string | null; createdAt?: number; connect?: Gm
 }
 
 describe("the Gmail connection callback (2026-11-29)", () => {
-  it("keeps the permission of this session's fresh request, logs it and says so on Cài đặt thông báo", async () => {
+  it("keeps the permission of this session's fresh request, logs it and says so on Thông báo tự động", async () => {
     const { back, gmail, audit, session } = setup();
     expect(await back({ state: "state-1", code: "code-1" })).toBe(`${settings}?gmail=connected`);
     expect(gmail.connect).toHaveBeenCalledWith("code-1", "verifier-1", ADMIN);

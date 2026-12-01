@@ -40,7 +40,7 @@ export function notificationValues(userId: string, input: NotificationInput) {
 
 /**
  * Writes one notification; false when its source_key already has one for this student, or when an admin turned its kind
- * off (Cài đặt thông báo, AD-NOTI-06, settings.ts). A notification written while its kind's email is on also queues its
+ * off (Thông báo tự động, AD-NOTI-06, settings.ts). A notification written while its kind's email is on also queues its
  * email (mail/notification-outbox.ts); an announcement's email is chosen when it is sent, never here.
  */
 export async function notify(db: Db, userId: string, input: NotificationInput): Promise<boolean> {

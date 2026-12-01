@@ -1,11 +1,11 @@
 // Faculty announcements (AD-NOTI-01 "Gửi thông báo cho sinh viên", AD-NOTI-02/03 "Xem thông báo đã gửi", AD-NOTI-04/05
-// email and its outcome, AD-NOTI-06 "Cài đặt thông báo"), mounted at /api/admin/announcements (contract:
+// email and its outcome, AD-NOTI-06 "Thông báo tự động"), mounted at /api/admin/announcements (contract:
 // apps/web/src/notification-types.ts). An announcement reaches the active student accounts of the chosen cohorts and majors
 // (none chosen: every student), or since 2026-11-25 the students picked one by one (user: "thêm tính năng có thể gửi tới
 // từng bạn sinh viên mình chọn"), as a notification in their bell. Since 2026-11-23 the sender may also send it by email
 // (user: "Làm cả 04, 05, 06", "Chỉ sinh viên đã có tài khoản", "Dùng mặc định"), one message per student, sent by the mail
 // worker (mail/worker.ts). Since 2026-11-29 (user: "tôi muốn chuyển qua dùng gmail") every email leaves from the one Gmail
-// an admin connected on Cài đặt thông báo (mail/gmail.ts), whoever sends it; the sending from each admin's own school
+// an admin connected on Thông báo tự động (mail/gmail.ts), whoever sends it; the sending from each admin's own school
 // mailbox through Microsoft is gone (user: "Xóa phần gửi Microsoft luôn đi xóa hẳn luôn").
 import { Router, type ErrorRequestHandler } from "express";
 import type { PoolClient } from "pg";
@@ -69,7 +69,7 @@ const testBody = z.object({
   link: z.string().max(40).nullable().optional(),
   sender: z.enum(ANNOUNCEMENT_SENDERS).optional(),
 }).strict();
-/** A kind's bell notification and/or its email (Cài đặt thông báo); at least one of them. */
+/** A kind's bell notification and/or its email (Thông báo tự động); at least one of them. */
 const settingBody = z.object({ enabled: z.boolean().optional(), email: z.boolean().optional() }).strict()
   .refine((body) => body.enabled !== undefined || body.email !== undefined);
 
@@ -128,7 +128,7 @@ export function createAnnouncementsRouter(pool: DatabasePool | undefined, webOri
 
   /**
    * The connected Gmail, usable now: 503 mail_unavailable when the server has no Google settings, 409 gmail_required while
-   * none is connected or Google refused it (connect again on Cài đặt thông báo).
+   * none is connected or Google refused it (connect again on Thông báo tự động).
    */
   const usableGmail = async (): Promise<GmailStatus> => {
     if (!gmail) throw new AnnouncementError("mail_unavailable", 503);
@@ -166,7 +166,7 @@ export function createAnnouncementsRouter(pool: DatabasePool | undefined, webOri
   });
 
   /**
-   * "Kết nối Gmail" (Cài đặt thông báo): the address of Google's consent page; Google sends the admin back to
+   * "Kết nối Gmail" (Thông báo tự động): the address of Google's consent page; Google sends the admin back to
    * /api/auth/google/callback (auth/router.ts), which keeps the permission. One request at a time per session.
    */
   router.post("/gmail/connect", async (req, res) => {
@@ -313,7 +313,7 @@ export function createAnnouncementsRouter(pool: DatabasePool | undefined, webOri
   /** The email of the settings page: whether the server sends any, and the connected Gmail (null while none is). */
   const autoMailState = async () => ({ available: Boolean(gmail), gmail: gmail ? await gmail.status() : null });
 
-  /** AD-NOTI-06 Cài đặt thông báo: the kinds of automatic notifications, whether each is on and goes by email. */
+  /** AD-NOTI-06 Thông báo tự động: the kinds of automatic notifications, whether each is on and goes by email. */
   router.get("/settings", async (req, res) => {
     z.object({}).strict().parse(req.query);
     res.json({ items: await listNotificationSettings(pool!), mail: await autoMailState() });

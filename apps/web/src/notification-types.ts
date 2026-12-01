@@ -10,7 +10,7 @@
  * "Xóa phần gửi Microsoft luôn đi xóa hẳn luôn") every email leaves from the one Gmail an admin connected on Cài đặt thông
  * báo (Gmail API, the right to send only); the sending from each admin's school mailbox through Microsoft is gone. One
  * message per student, about 25 a minute, tried again on a passing failure; Gmail keeps a copy in its Sent folder; a sent
- * email cannot be withdrawn. The addresses and outcomes are kept 90 days. AD-NOTI-06 Cài đặt thông báo turns each kind of
+ * email cannot be withdrawn. The addresses and outcomes are kept 90 days. AD-NOTI-06 Thông báo tự động turns each kind of
  * automatic notification off and on; the faculty's announcements and the notifications of a cố vấn học tập's actions are
  * always written. Since 2026-11-23 evening (user: "ngoài có thể cập nhật thông báo cho thông báo ở trang sinh viên thì có
  * thể gửi tới email những thông báo này nữa") each kind may also go by email, off by default.
@@ -45,7 +45,7 @@
  *
  * Errors: { error } with 400 invalid_input | title_required | body_required | no_recipients, 401 authentication_required,
  * 403 insufficient_role | invalid_origin | account_unavailable, 404 not_found, 409 already_withdrawn | gmail_required
- * (connect the Gmail on Cài đặt thông báo first, or again) | no_mailbox (the caller's account has no address for the test) |
+ * (connect the Gmail on Thông báo tự động first, or again) | no_mailbox (the caller's account has no address for the test) |
  * bell_off (turn the notification on before its email), 400 bell_locked (Việc làm thay sinh viên is always in the bell),
  * 502 send_failed (with code, Gmail's own), 503 database_required | mail_unavailable (the server has no Google settings:
  * it sends no email) | gmail_unavailable (the same, for "Kết nối Gmail").
@@ -181,5 +181,5 @@ export type NotificationSetting = {
   updatedBy: string | null;
   emails: EmailStats;
 };
-/** The email of Cài đặt thông báo: whether the server sends any (Google settings present), and the connected Gmail (null while none is). */
+/** The email of Thông báo tự động: whether the server sends any (Google settings present), and the connected Gmail (null while none is). */
 export type AutoMailState = { available: boolean; gmail: GmailStatus | null };

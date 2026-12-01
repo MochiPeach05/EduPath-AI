@@ -102,7 +102,7 @@ export function createAuthRouter({
   /**
    * Where Google sends the admin back after "Kết nối Gmail" (2026-11-29, notifications/admin-router.ts POST /gmail/connect):
    * the request must be this session's and fresh, the admin still signed in; then the permission is kept (mail/gmail.ts
-   * connect) and Cài đặt thông báo says how it went (?gmail=connected, denied, expired, signed_out, failed&code=…).
+   * connect) and Thông báo tự động says how it went (?gmail=connected, denied, expired, signed_out, failed&code=…).
    */
   router.get("/google/callback", async (request, response) => {
     const back = (outcome: string, code?: string | null) => {

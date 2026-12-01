@@ -247,7 +247,7 @@ export const frequentlyAskedQuestions: FrequentlyAskedQuestion[] = [
 // 2026-11-23: the Khoa may send its announcements to the students' school address too, from the sender's school mailbox
 // through Microsoft (AD-NOTI-04; user: "Cập nhật, không hỏi lại"; no one is asked again). Amended the same evening, same
 // version (user: "ngoài có thể cập nhật thông báo cho thông báo ở trang sinh viên thì có thể gửi tới email những thông báo
-// này nữa"): the kinds of automatic notifications an admin turns on in Cài đặt thông báo go by email too.
+// này nữa"): the kinds of automatic notifications an admin turns on in Thông báo tự động go by email too.
 // 2026-11-29: the emails leave from the one Gmail of EduPath AI through Google instead of the sender's school mailbox
 // through Microsoft (user: "tôi muốn chuyển qua dùng gmail"; no one is asked again, as on 2026-11-08).
 export const policyVersion = "2026-11-29";

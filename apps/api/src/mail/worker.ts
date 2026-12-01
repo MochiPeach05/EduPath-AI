@@ -1,6 +1,6 @@
 // The mail worker of the API process (AD-NOTI-04, 2026-11-23; Gmail only since 2026-11-29, user: "Xóa phần gửi Microsoft
 // luôn đi xóa hẳn luôn"): every 15 seconds it sends the due emails from the one connected Gmail (gmail.ts): the
-// announcement emails (outbox.ts) and the automatic notifications' emails an admin turned on in Cài đặt thông báo
+// announcement emails (outbox.ts) and the automatic notifications' emails an admin turned on in Thông báo tự động
 // (notification-outbox.ts), together at most 6 a round. Render's free instance sleeps after a while without visits;
 // whatever is still queued then goes out when it wakes, so the queues live in the database, never in memory.
 import type { DatabasePool } from "../db/pool.js";
@@ -56,7 +56,7 @@ export async function runMailTick(deps: MailWorkerDeps, options: { tidy?: boolea
   } catch (error) {
     const code = error instanceof GmailError ? error.code : "token_failed";
     if (code === "not_connected" || code === "grant_required") {
-      // No Gmail connected, or Google refused it: Cài đặt thông báo says so, and "Gửi lại email lỗi" sends these later.
+      // No Gmail connected, or Google refused it: Thông báo tự động says so, and "Gửi lại email lỗi" sends these later.
       for (const sender of senders) outcome.failed += await failSender(db, sender, "grant_required");
     } else {
       log(`[MAIL] Gmail did not answer (${code}); the messages wait for the next round`);

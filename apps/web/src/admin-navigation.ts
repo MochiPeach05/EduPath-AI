@@ -32,11 +32,12 @@ export const adminNavigation = [
   // User 2026-11-25: "đổi tên Cấu hình môn học thành Cấu hình kỹ năng còn ở trong thì đặt tên là Cấu hình kỹ năng môn học".
   { path: "/quantri/cau-hinh-mon-hoc", label: "Cấu hình kỹ năng", title: "Cấu hình kỹ năng môn học", eyebrow: "QUẢN LÝ NĂNG LỰC", icon: "chart" },
   // AD-NOTI-01/02 (2026-10-30): the faculty's announcements to the students' bell, and since 2026-11-23 by email too
-  // (AD-NOTI-04/05); AD-NOTI-06 Cài đặt thông báo turns the kinds of automatic notifications off and on. The group is
-  // "Cấu hình thông báo" since 2026-11-25 (user: "Đổi tên Quản lý thông báo -> Cấu hình thông báo").
-  { path: "/quantri/gui-thong-bao", label: "Gửi thông báo", eyebrow: "CẤU HÌNH THÔNG BÁO", icon: "bell" },
-  { path: "/quantri/thong-bao-da-gui", label: "Thông báo đã gửi", eyebrow: "CẤU HÌNH THÔNG BÁO", icon: "clock" },
-  { path: "/quantri/cai-dat-thong-bao", label: "Cài đặt thông báo", eyebrow: "CẤU HÌNH THÔNG BÁO", icon: "settings" }
+  // (AD-NOTI-04/05); AD-NOTI-06 Thông báo tự động turns the kinds of automatic notifications off and on. The group is
+  // "Cấu hình" since 2026-12-01 (user: "Cấu hình thông báo là Cấu hình thôi"; it was "Cấu hình thông báo" from 2026-11-25,
+  // "Quản lý thông báo" before), and AD-NOTI-06 is "Thông báo tự động" (was "Cài đặt thông báo"; its path stays).
+  { path: "/quantri/gui-thong-bao", label: "Gửi thông báo", eyebrow: "CẤU HÌNH", icon: "bell" },
+  { path: "/quantri/thong-bao-da-gui", label: "Thông báo đã gửi", eyebrow: "CẤU HÌNH", icon: "clock" },
+  { path: "/quantri/cai-dat-thong-bao", label: "Thông báo tự động", eyebrow: "CẤU HÌNH", icon: "settings" }
 ] as const;
 export type AdminPage = (typeof adminNavigation)[number];
 
@@ -50,7 +51,7 @@ const adminNavigationGroups = [
   // In the order they are set up: fields, then the shared skills, then the careers that use both.
   { id: "careers", label: "Quản lý nghề nghiệp", icon: "briefcase", paths: ["/quantri/linh-vuc-nghe-nghiep", "/quantri/ky-nang", "/quantri/vi-tri-nghe-nghiep"] },
   { id: "competencies", label: "Quản lý năng lực", icon: "target", paths: ["/quantri/nhom-nang-luc", "/quantri/cau-hinh-nang-luc", "/quantri/cau-hinh-mon-hoc"] },
-  { id: "announcements", label: "Cấu hình thông báo", icon: "bell", paths: ["/quantri/gui-thong-bao", "/quantri/thong-bao-da-gui", "/quantri/cai-dat-thong-bao"] }
+  { id: "announcements", label: "Cấu hình", icon: "bell", paths: ["/quantri/gui-thong-bao", "/quantri/thong-bao-da-gui", "/quantri/cai-dat-thong-bao"] }
 ] as const;
 
 /** Pages that moved: an old link opens the page that replaced it. */

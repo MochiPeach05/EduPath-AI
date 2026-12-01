@@ -1,6 +1,6 @@
 // What a student receives by email (2026-11-23): an announcement the faculty sends with email (AD-NOTI-04; defaults the
 // user approved: "[EduPath AI] <tiêu đề>", one message per student, replies go to the sending mailbox), and an automatic
-// notification whose email an admin turned on in Cài đặt thông báo. The message holds the notification's title and text, a
+// notification whose email an admin turned on in Thông báo tự động. The message holds the notification's title and text, a
 // greeting by name, from whom and when, and a button to EduPath AI: nothing else about the student. Every message leaves
 // from the connected Gmail (gmail.ts; 2026-11-29) in the frame of email-layout.ts (2026-11-29).
 import { PORTAL_PAGES, isPortalPage } from "../notifications/model.js";
