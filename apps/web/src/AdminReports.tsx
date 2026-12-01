@@ -342,26 +342,37 @@ const studentLine = (...parts: (string | null | undefined)[]) => parts.filter((p
 
 /* ------------------------------------------------------------------ AD-REPORT-01 Thống kê */
 
+/** One line under a KPI: what is counted, its number and share of the students, and a bar of that share. */
+function KpiStat({ label, value, whole, fill }: { label: string; value: number; whole: number; fill?: string }) {
+  const share = percent(value, whole);
+  return <li><span>{label}</span><span className="rp-kpi-stat-value"><b>{countText(value)}</b><small>{share}%</small></span>
+    <span className="rp-meter rp-meter-full" aria-hidden="true"><i className={fill} style={{ width: `${share}%` }} /></span></li>;
+}
+
 function KpiCards({ kpis, sparkline, navigate }: { kpis: DashboardKpis; sparkline: number[]; navigate: (path: string) => void }) {
   return <div className="rp-kpis">
-    <div className="rp-kpi"><div className="rp-kpi-top"><span className="rp-kpi-icon rp-blue"><Icon name="users" /></span><span>Sinh viên</span></div>
-      <div className="rp-kpi-body"><b className="rp-kpi-value">{countText(kpis.students)}</b><Ring share={kpis.students ? kpis.withTranscript / kpis.students : 0} label="Đã tải bảng điểm" /></div>
-      <p className="rp-kpi-foot">{countText(kpis.withTranscript)} đã tải bảng điểm · {countText(kpis.assessed)} đã đánh giá năng lực</p></div>
-    <div className="rp-kpi"><div className="rp-kpi-top"><span className="rp-kpi-icon rp-violet"><Icon name="chart" /></span><span>GPA tích lũy trung bình</span></div>
+    <div className="rp-kpi rp-kpi-blue"><div className="rp-kpi-top"><span className="rp-kpi-icon rp-blue"><Icon name="users" /></span><span>Sinh viên</span></div>
+      <div className="rp-kpi-body"><b className="rp-kpi-value">{countText(kpis.students)}</b><Ring share={kpis.students ? kpis.withTranscript / kpis.students : 0} label="Đã tải bảng điểm" size={62} /></div>
+      <ul className="rp-kpi-stats" aria-label="Sinh viên đã có dữ liệu">
+        <KpiStat label="Đã tải bảng điểm" value={kpis.withTranscript} whole={kpis.students} />
+        <KpiStat label="Đã đánh giá năng lực" value={kpis.assessed} whole={kpis.students} fill="rp-teal-fill" />
+      </ul></div>
+    <div className="rp-kpi rp-kpi-violet"><div className="rp-kpi-top"><span className="rp-kpi-icon rp-violet"><Icon name="chart" /></span><span>GPA tích lũy trung bình</span></div>
       <div className="rp-kpi-body"><b className="rp-kpi-value" data-tip={dataBaseText(kpis.withData, kpis.withTranscript)} tabIndex={0}>{gpaText(kpis.gpa)}<small>/ 4</small></b>
         <Sparkline values={sparkline} label="GPA trung bình tích lũy qua các học kỳ" /></div>
-      <p className="rp-kpi-foot">{kpis.gpaChange === null ? "Chưa đủ học kỳ để so sánh" : <><span className={`rp-delta ${kpis.gpaChange >= 0 ? "rp-up" : "rp-down"}`}>{kpis.gpaChange >= 0 ? "▲" : "▼"} {gpaText(Math.abs(kpis.gpaChange))}</span> so với {termLabel(kpis.gpaChangeFrom)}</>}</p></div>
-    <div className="rp-kpi"><div className="rp-kpi-top"><span className="rp-kpi-icon rp-teal"><Icon name="spark" /></span><span>Năng lực trung bình</span></div>
+      <div className="rp-kpi-foot">{kpis.gpaChange === null ? <span>Chưa đủ học kỳ để so sánh</span> : <><span className={`rp-delta ${kpis.gpaChange >= 0 ? "rp-up" : "rp-down"}`}>{kpis.gpaChange >= 0 ? "▲" : "▼"} {gpaText(Math.abs(kpis.gpaChange))}</span> so với {termLabel(kpis.gpaChangeFrom)}</>}
+        <span className="rp-kpi-base"><b>{countText(kpis.withData)}</b> bảng điểm có dữ liệu</span></div></div>
+    <div className="rp-kpi rp-kpi-teal"><div className="rp-kpi-top"><span className="rp-kpi-icon rp-teal"><Icon name="spark" /></span><span>Năng lực trung bình</span></div>
       <div className="rp-kpi-body"><b className="rp-kpi-value">{scoreOrDash(kpis.competency)}<small>/ 100</small></b><Gauge value={kpis.competency} size="mini" label="Năng lực trung bình" /></div>
-      <p className="rp-kpi-foot"><Word word={kpis.competencyLevel} /><span>{countText(kpis.assessed)} sinh viên đã đánh giá</span></p></div>
-    <div className="rp-kpi"><div className="rp-kpi-top"><span className="rp-kpi-icon rp-amber"><Icon name="target" /></span><span>Phù hợp vị trí mục tiêu</span></div>
+      <div className="rp-kpi-foot"><Word word={kpis.competencyLevel} /><span><b>{countText(kpis.assessed)}</b> sinh viên đã đánh giá</span></div></div>
+    <div className="rp-kpi rp-kpi-amber"><div className="rp-kpi-top"><span className="rp-kpi-icon rp-amber"><Icon name="target" /></span><span>Phù hợp vị trí mục tiêu</span></div>
       <div className="rp-kpi-body"><b className="rp-kpi-value">{scoreOrDash(kpis.fit)}<small>/ 100</small></b><Gauge value={kpis.fit} size="mini" color={SERIES_COLORS.amber} label="Điểm phù hợp với vị trí nghề nghiệp mục tiêu trung bình" /></div>
-      <p className="rp-kpi-foot"><Word word={kpis.fitLabel} /><span>điểm phù hợp trung bình</span></p></div>
-    <div className="rp-kpi"><div className="rp-kpi-top"><span className="rp-kpi-icon rp-red"><Icon name="bell" /></span><span>Có cảnh báo chậm tiến độ</span></div>
+      <div className="rp-kpi-foot"><Word word={kpis.fitLabel} /><span>điểm phù hợp trung bình</span></div></div>
+    <div className="rp-kpi rp-kpi-red"><div className="rp-kpi-top"><span className="rp-kpi-icon rp-red"><Icon name="bell" /></span><span>Có cảnh báo chậm tiến độ</span></div>
       <div className="rp-kpi-body rp-kpi-body-stack"><b className="rp-kpi-value">{countText(kpis.risk + kpis.warn)}</b>
         <StackBar className="rp-split" label="Sinh viên có cảnh báo theo mức" parts={[{ label: "Nguy cơ", value: kpis.risk, color: STATUS_COLORS.bad }, { label: "Cần chú ý", value: kpis.warn, color: STATUS_COLORS.warn }]} /></div>
-      <p className="rp-kpi-foot"><span className={`rp-chip ${meaningClass("bad")}`}>{countText(kpis.risk)} nguy cơ</span><span className={`rp-chip ${meaningClass("warn")}`}>{countText(kpis.warn)} cần chú ý</span>
-        <PageLink to={REPORT_PATHS.risk} navigate={navigate} label="Xem sinh viên có cảnh báo">Xem</PageLink></p></div>
+      <div className="rp-kpi-foot"><span className={`rp-chip ${meaningClass("bad")}`}>{countText(kpis.risk)} nguy cơ</span><span className={`rp-chip ${meaningClass("warn")}`}>{countText(kpis.warn)} cần chú ý</span>
+        <PageLink to={REPORT_PATHS.risk} navigate={navigate} label="Xem sinh viên có cảnh báo">Xem</PageLink></div></div>
   </div>;
 }
 

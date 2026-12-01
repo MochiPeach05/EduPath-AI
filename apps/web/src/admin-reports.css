@@ -136,22 +136,53 @@
 .rp-code { font: 12px "Cascadia Mono", ui-monospace, monospace; color: var(--rp-muted); }
 
 /* KPI cards (Thống kê) */
-.rp-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 16px; }
-.rp-kpi { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 16px; border-radius: 18px; background: var(--rp-surface); box-shadow: var(--rp-shadow); }
-.rp-kpi-top { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; color: var(--rp-muted); line-height: 1.3; }
-.rp-kpi-icon { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 12px; }
-.rp-kpi-icon .ep-icon { width: 20px; height: 20px; }
+/* The KPI row (bolder 2026-12-01, "chưa đủ gây ấn tượng … khá nhỏ"): big numbers, a glow of each card's colour, every
+   line readable at the portal's 80 % zoom (14 px and up), the breakdown of Sinh viên as bars. */
+.rp-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 18px; }
+.rp-kpi { --tone-soft: var(--rp-data-soft); display: grid; grid-template-rows: auto 1fr auto; gap: 16px; min-width: 0; padding: 20px 22px; border: 1px solid var(--rp-line); border-radius: 20px;
+  background: radial-gradient(130% 100% at 100% 0%, var(--tone-soft) 0%, rgba(255, 255, 255, 0) 60%), var(--rp-surface); box-shadow: var(--rp-shadow); transition: transform .18s ease, box-shadow .18s ease; }
+.rp-kpi:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(16, 24, 40, .05), 0 14px 32px rgba(16, 24, 40, .10); }
+.rp-kpi-blue { --tone-soft: var(--rp-data-soft); }
+.rp-kpi-violet { --tone-soft: var(--rp-violet-soft); }
+.rp-kpi-teal { --tone-soft: var(--rp-teal-soft); }
+.rp-kpi-amber { --tone-soft: var(--rp-amber-soft); }
+.rp-kpi-red { --tone-soft: var(--rp-red-soft); }
+.rp-kpi-top { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 700; color: var(--rp-ink); line-height: 1.3; }
+.rp-kpi-icon { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7); }
+.rp-kpi-icon .ep-icon { width: 24px; height: 24px; }
 .rp-blue { background: var(--rp-data-soft); color: var(--rp-data); }
 .rp-violet { background: var(--rp-violet-soft); color: var(--rp-violet); }
 .rp-teal { background: var(--rp-teal-soft); color: var(--rp-teal); }
 .rp-amber { background: var(--rp-amber-soft); color: #8f5a00; }
 .rp-red { background: var(--rp-red-soft); color: var(--rp-red); }
-.rp-kpi-body { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; min-height: 52px; }
-.rp-kpi-body-stack { display: grid; gap: 10px; align-content: end; }
-.rp-kpi-value { font-size: 30px; font-weight: 800; line-height: 1; letter-spacing: -.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.rp-kpi-value small, .rp-strip-value small { margin-left: 4px; font-size: 14px; font-weight: 700; color: var(--rp-muted); letter-spacing: 0; }
-.rp-kpi-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--rp-muted); }
-.rp-kpi-foot .rp-link { margin-left: auto; font-size: 12px; }
+.rp-kpi-body { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 64px; }
+/* justify-content: stretch, or the one grid track keeps space-between from .rp-kpi-body and the bar is as narrow as the number. */
+.rp-kpi-body-stack { display: grid; gap: 12px; align-content: end; justify-content: stretch; }
+.rp-kpi-value { font-size: 42px; font-weight: 800; line-height: 1; letter-spacing: -.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rp-kpi-value small, .rp-strip-value small { margin-left: 4px; font-size: 17px; font-weight: 700; color: var(--rp-muted); letter-spacing: 0; }
+.rp-kpi-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; font-size: 14px; line-height: 1.4; color: var(--rp-muted); }
+.rp-kpi-foot b { color: var(--rp-ink); font-variant-numeric: tabular-nums; }
+.rp-kpi-foot .rp-chip { padding: 3px 11px; font-size: 13px; }
+.rp-kpi-foot .rp-link { margin-left: auto; font-size: 14px; }
+.rp-kpi-base { flex-basis: 100%; }
+.rp-kpi .rp-split { height: 10px; }
+.rp-kpi .rp-gauge-mini { width: 96px; height: 56px; }
+.rp-kpi .rp-spark { width: 124px; height: 46px; }
+.rp-kpi-stats { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.rp-kpi-stats li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 8px; font-size: 14px; color: var(--rp-muted); }
+.rp-kpi-stats .rp-meter { grid-column: 1 / -1; }
+.rp-kpi-stat-value { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.rp-kpi-stat-value b { color: var(--rp-ink); font-size: 16px; font-variant-numeric: tabular-nums; }
+.rp-kpi-stat-value small { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .rp-kpi { transition: none; } .rp-kpi:hover { transform: none; } }
+/* A narrow card (five in a row on a laptop): smaller number and charts, so nothing runs past the card. */
+.rp-kpi { container-type: inline-size; }
+@container (max-width: 250px) {
+  .rp-kpi-value { font-size: 32px; }
+  .rp-kpi-value small { font-size: 14px; }
+  .rp-kpi .rp-spark { width: 72px; height: 32px; }
+  .rp-kpi .rp-gauge-mini { width: 70px; height: 41px; }
+}
 .rp-delta { font-weight: 800; font-variant-numeric: tabular-nums; }
 .rp-up { color: #27765b; }
 .rp-down { color: #8f5a00; }

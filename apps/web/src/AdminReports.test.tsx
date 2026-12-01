@@ -232,7 +232,10 @@ describe("Thống kê", () => {
 
   it("shows the headline numbers in the pages' formats and colours each word by its meaning", () => {
     expect(html).toContain('<b class="rp-kpi-value">486</b>');
-    expect(html).toContain("224 đã tải bảng điểm · 186 đã đánh giá năng lực");
+    // Sinh viên breaks down into bars with the count and share of each (2026-12-01).
+    expect(html).toContain('<li><span>Đã tải bảng điểm</span><span class="rp-kpi-stat-value"><b>224</b><small>46%</small></span>');
+    expect(html).toContain('<li><span>Đã đánh giá năng lực</span><span class="rp-kpi-stat-value"><b>186</b><small>38%</small></span>');
+    expect(html).toContain('<span class="rp-kpi-base"><b>223</b> bảng điểm có dữ liệu</span>');
     // The base of the GPA stays one hover away, the same words as before.
     expect(html).toContain('<b class="rp-kpi-value" data-tip="Dựa trên 223/224 bảng điểm có dữ liệu" tabindex="0">2,87<small>/ 4</small></b>');
     // Scores are cut to one decimal, never rounded up, as on the student's pages (display-format.ts scoreText).
