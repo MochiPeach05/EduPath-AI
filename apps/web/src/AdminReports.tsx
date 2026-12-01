@@ -587,13 +587,15 @@ export function ProgressView({ data, status, setStatus, q, setQ, page, setPage, 
       <div className="rp-card-head rp-card-tools"><h2 id="rp-progress-list">{status === "all" ? "Danh sách sinh viên" : `Sinh viên ${STATUS_TEXT[status].label.toLowerCase()}`} <span className="rp-count">{countText(data.page.total)}</span></h2>
         <div className="rp-card-actions"><SearchBox id="rp-q" value={q} onChange={setQ} /><ExportButton url={exportUrl} fallbackName="bao-cao-tien-do.xlsx" /></div></div>
       <div className="rp-table-wrap" tabIndex={0} role="region" aria-label="Danh sách sinh viên theo tiến độ"><table className="rp-table rp-students">
-        <thead><tr>{sortHeader("Sinh viên", "name")}{sortHeader("Khóa", "cohort")}{sortHeader("Chuyên ngành", "specialty")}{sortHeader("Tín chỉ đã đạt", "credits")}{sortHeader("GPA tích lũy", "gpa", "rp-num")}{sortHeader("Tình trạng", "status")}<th scope="col" className="rp-action">Thao tác</th></tr></thead>
+        <thead><tr>{sortHeader("Sinh viên", "name")}{sortHeader("Khóa", "cohort")}{sortHeader("Mã lớp", "className")}{sortHeader("Tên CVHT", "advisor")}{sortHeader("Chuyên ngành", "specialty")}{sortHeader("Tín chỉ đã đạt", "credits")}{sortHeader("GPA tích lũy", "gpa", "rp-num")}{sortHeader("Tình trạng", "status")}<th scope="col" className="rp-action">Thao tác</th></tr></thead>
         <tbody>{data.page.items.length ? data.page.items.map((student) => <tr key={student.userId}>
           <td><Who name={student.name} sub={student.studentCode ?? "Chưa có MSSV"} seed={student.userId} mono /></td>
-          <td>{student.cohort ?? "—"}</td><td>{student.specialtyName ?? "Chưa xác định"}</td><td><CreditsCell student={student} /></td><td className="rp-num rp-gpa">{gpaText(student.gpa)}</td>
+          <td>{student.cohort ?? "—"}</td><td className="rp-class">{student.className ?? "—"}</td>
+          <td>{student.advisorName ?? (student.className ? <small>Chưa phân công</small> : "—")}</td>
+          <td>{student.specialtyName ?? "Chưa xác định"}</td><td><CreditsCell student={student} /></td><td className="rp-num rp-gpa">{gpaText(student.gpa)}</td>
           <td><span className="rp-chips"><Badge tone={STATUS_TEXT[student.status].tone}>{STATUS_TEXT[student.status].label}</Badge>{student.risk && <Badge tone={LEVEL_TEXT[student.risk].tone}>{LEVEL_TEXT[student.risk].label}</Badge>}</span></td>
           <td className="rp-action"><ProfileLink userId={student.userId} name={student.name} navigate={navigate} /></td>
-        </tr>) : <tr><td colSpan={7} className="rp-empty">Không có sinh viên phù hợp với bộ lọc.</td></tr>}</tbody>
+        </tr>) : <tr><td colSpan={9} className="rp-empty">Không có sinh viên phù hợp với bộ lọc.</td></tr>}</tbody>
       </table></div>
       <Pager total={data.page.total} page={page} pageSize={pageSize} setPage={setPage} unit="sinh viên" />
     </section>

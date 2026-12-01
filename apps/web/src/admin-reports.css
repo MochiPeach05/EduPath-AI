@@ -238,6 +238,7 @@
 .rp-credit { display: grid; gap: 4px; }
 .rp-credit small { color: var(--rp-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rp-students .rp-who { min-width: 200px; }
+.rp-students td.rp-class { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rp-students td.rp-gpa { font-weight: 700; }
 .rp-table td.rp-action, .rp-table th.rp-action { white-space: nowrap; }
 

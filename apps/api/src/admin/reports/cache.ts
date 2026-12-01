@@ -8,6 +8,7 @@
 import type { PoolClient } from "pg";
 import { profileSpecialty, normalizeCohortCode } from "../../graduation/resolve.js";
 import type { DatabasePool } from "../../db/pool.js";
+import { CLASS_OF } from "../../advisors/class-code.js";
 import { fallbackRow, readReportRow, type ReportIdentity, type ReportRow } from "./rows.js";
 
 export type ReportRows = { rows: ReportRow[]; generatedAt: string };
@@ -45,10 +46,15 @@ export function catalogStampSql(columns: ReadonlyMap<string, ReadonlySet<string>
   return parts.length ? `SELECT md5(string_agg(part, '|' ORDER BY t)) AS stamp FROM (${parts.join(" UNION ALL ")}) parts` : null;
 }
 
-/** Every student account with what its row depends on (one query for all; md5 of the inputs' versions). */
+/**
+ * Every student account with what its row depends on (one query for all; md5 of the inputs' versions), and its class
+ * with the class's cố vấn học tập, which no figure depends on: they stay out of the fingerprint and are put on the row
+ * when it is read (createRowCache), so a class moved to another advisor shows at once without computing a row again.
+ */
 export const STUDENTS_SQL = `SELECT u.id AS "userId",
     COALESCE(NULLIF(btrim(p.full_name),''), NULLIF(btrim(u.display_name),''), u.email, u.username, '') AS name,
     p.student_code AS "studentCode", p.cohort_code AS "cohortCode", btrim(p.major_code) AS "majorCode", p.specialty,
+    cls.class_name AS "className", av.full_name AS "advisorName",
     md5(concat_ws('|', u.display_name, p.full_name, p.student_code, p.cohort_code, p.major_code, p.specialty, p.career_position_id, p.updated_at,
       t.version, t.updated_at, s.updated_at,
       (SELECT a.id::text || '@' || a.created_at FROM stu_comp_assessments a WHERE a.user_id=u.id ORDER BY a.created_at DESC, a.id DESC LIMIT 1),
@@ -60,9 +66,15 @@ export const STUDENTS_SQL = `SELECT u.id AS "userId",
   LEFT JOIN student_profiles p ON p.user_id=u.id
   LEFT JOIN student_transcripts t ON t.user_id=u.id
   LEFT JOIN stu_study_plans s ON s.user_id=u.id
+  LEFT JOIN LATERAL (SELECT ${CLASS_OF} AS class_name) cls ON true
+  LEFT JOIN ad_advisor_classes ac ON ac.class_name=cls.class_name
+  LEFT JOIN ad_advisors av ON av.user_id=ac.advisor_user_id
   WHERE (COALESCE(u.role_override,u.role)='student' OR u.is_student)`;
 
-type StudentRecord = { userId: string; name: string; studentCode: string | null; cohortCode: string | null; majorCode: string | null; specialty: string | null; fingerprint: string };
+type StudentRecord = {
+  userId: string; name: string; studentCode: string | null; cohortCode: string | null; majorCode: string | null; specialty: string | null; fingerprint: string;
+  className?: string | null; advisorName?: string | null;
+};
 
 export const identityOf = (record: StudentRecord): ReportIdentity => ({
   userId: record.userId,
@@ -71,6 +83,8 @@ export const identityOf = (record: StudentRecord): ReportIdentity => ({
   cohort: normalizeCohortCode(record.cohortCode),
   majorCode: record.majorCode?.trim() || null,
   specialtyCode: profileSpecialty(record.specialty),
+  className: record.className?.trim() || null,
+  advisorName: record.advisorName?.trim() || null,
 });
 
 /** Runs `work` over `items`, at most `limit` at a time. */
@@ -128,7 +142,10 @@ export function createRowCache(deps: RowCacheDeps): ReportRowSource & { size(): 
       const rows = students.flatMap((student) => {
         const entry = cache.get(student.userId);
         const row = entry && entry.key === keyOf(student) ? entry.row : fresh.get(student.userId);
-        return row ? [row] : [];
+        if (!row) return [];
+        // The class and its advisor as they are now (outside the fingerprint, see STUDENTS_SQL).
+        const { className, advisorName } = identityOf(student);
+        return [row.className === className && row.advisorName === advisorName ? row : { ...row, className, advisorName }];
       });
       const oldest = rows.reduce<string | null>((min, row) => (min === null || row.computedAt < min ? row.computedAt : min), null);
       return { rows, generatedAt: oldest ?? now.toISOString() };

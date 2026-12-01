@@ -297,8 +297,9 @@ describe("Tiến độ", () => {
     ...head, counts: split(progress(2), progress(1), progress(1)),
     credits: split({ students: 160, passed: 96.4, expected: 98, total: 150 }, { students: 80, passed: 110.2, expected: 104, total: 150 }, { students: 0, passed: null, expected: null, total: null }),
     page: { page: 1, pageSize: 10, total: 2, items: [
-      { userId: "u1", studentCode: "2374802019001", name: "Trần Minh An", cohort: "K29", majorName: "Công nghệ thông tin", specialtyName: "Công nghệ phần mềm", status: "late", passedCredits: 86, totalCredits: 150, expectedCredits: 117, gpa: 2.45, risk: "warn" },
-      { userId: "u2", studentCode: null, name: "Lê Thu Hà", cohort: "K30", majorName: null, specialtyName: null, status: "no_transcript", passedCredits: null, totalCredits: null, expectedCredits: null, gpa: null, risk: null },
+      { userId: "u1", studentCode: "2374802019001", name: "Trần Minh An", cohort: "K29", majorName: "Công nghệ thông tin", specialtyName: "Công nghệ phần mềm",
+        className: "71K29CNTT01", advisorName: "Phạm Thu Trang", status: "late", passedCredits: 86, totalCredits: 150, expectedCredits: 117, gpa: 2.45, risk: "warn" },
+      { userId: "u2", studentCode: null, name: "Lê Thu Hà", cohort: "K30", majorName: null, specialtyName: null, className: "71K30CNTT02", advisorName: null, status: "no_transcript", passedCredits: null, totalCredits: null, expectedCredits: null, gpa: null, risk: null },
     ] },
   };
   const view = (status: "all" | "late") => renderToStaticMarkup(<ProgressView data={report} status={status} setStatus={noop} q="" setQ={noop} page={1} setPage={noop} pageSize={10} sortHeader={plainHeader}
@@ -332,6 +333,10 @@ describe("Tiến độ", () => {
     expect(html).toContain('placeholder="MSSV hoặc họ tên"');
     expect(html).toContain("Xuất Excel");
     expect(html).toContain("86/150 TC · kế hoạch 117");
+    // Mã lớp and Tên CVHT (2026-12-01); a class without an assigned advisor says so.
+    for (const column of ["Mã lớp", "Tên CVHT"]) expect(html).toContain(`>${column}<`);
+    expect(html).toContain('<td class="rp-class">71K29CNTT01</td><td>Phạm Thu Trang</td>');
+    expect(html).toContain('<td class="rp-class">71K30CNTT02</td><td><small>Chưa phân công</small></td>');
     expect(html).toContain('<span class="rp-badge rp-badge-warn">Trễ kế hoạch</span><span class="rp-badge rp-badge-warn">Cần chú ý</span>');
     expect(html).toContain('<small class="rp-code">Chưa có MSSV</small>');
     expect(html).toContain('aria-hidden="true" style="background:');

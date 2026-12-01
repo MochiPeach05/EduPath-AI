@@ -70,12 +70,14 @@ export async function progressWorkbook(rows: readonly ReportRow[], scoped: reado
   const workbook = newWorkbook();
   sheet(workbook, "Dữ liệu", [
     { header: "STT", width: 6 }, { header: "MSSV", width: 16 }, { header: "Họ và tên", width: 28 }, { header: "Khóa", width: 8 },
+    { header: "Mã lớp", width: 14 }, { header: "Tên CVHT", width: 26 },
     { header: "Ngành", width: 30 }, { header: "Chuyên ngành", width: 26 }, { header: "Tình trạng", width: 18 },
     { header: "Tín chỉ đã đạt", width: 14, format: "0" }, { header: "Tín chỉ của CTĐT", width: 15, format: "0" },
     { header: "Tín chỉ theo kế hoạch đến nay", width: 18, format: "0" }, { header: "GPA tích lũy (hệ 4)", width: 16, format: "0.00" },
     { header: "Cần chú ý", width: 12 },
   ], rows.map((row, index) => [
-    index + 1, row.studentCode, row.name, row.cohort, row.majorName, row.specialtyName, STATUS_LABELS[row.status],
+    index + 1, row.studentCode, row.name, row.cohort, row.className, row.className ? row.advisorName ?? "Chưa phân công" : null,
+    row.majorName, row.specialtyName, STATUS_LABELS[row.status],
     row.passedCredits, row.totalCredits, row.expectedCredits, row.gpa, row.risk.level ? LEVEL_LABELS[row.risk.level] : null,
   ]));
   const split = cohortSplit(scoped, progressCountsOf);

@@ -4,7 +4,10 @@ import type { ReportIdentity } from "./rows.js";
 import { reportRow } from "./test-rows.js";
 
 // The row cache over fake reads: a row is computed again only when its fingerprint or the catalog changes.
-type Student = { userId: string; name: string; studentCode: string | null; cohortCode: string | null; majorCode: string | null; specialty: string | null; fingerprint: string };
+type Student = {
+  userId: string; name: string; studentCode: string | null; cohortCode: string | null; majorCode: string | null; specialty: string | null; fingerprint: string;
+  className?: string | null; advisorName?: string | null;
+};
 const student = (userId: string, fingerprint = "v1", over: Partial<Student> = {}): Student => ({
   userId, name: `Sinh Viên ${userId}`, studentCode: `99${userId}`, cohortCode: "k29 ", majorCode: "7480201", specialty: "CNPM", fingerprint, ...over,
 });
@@ -72,8 +75,18 @@ describe("the report row cache", () => {
 
   it("reads identities as the profiles hold them", () => {
     expect(identityOf(student("9", "x", { name: "  ", cohortCode: null, specialty: "unknown", studentCode: " " }))).toEqual({
-      userId: "9", name: "(chưa có tên)", studentCode: null, cohort: null, majorCode: "7480201", specialtyCode: null,
+      userId: "9", name: "(chưa có tên)", studentCode: null, cohort: null, majorCode: "7480201", specialtyCode: null, className: null, advisorName: null,
     });
+  });
+
+  it("puts the current class and cố vấn học tập on a cached row without computing it again (2026-12-01)", async () => {
+    const { cache, computeRow, list } = setup([student("1", "v1", { className: "71K29CNTT01", advisorName: " Cố Vấn Một " })]);
+    expect((await cache.rows(new Date())).rows[0]).toMatchObject({ className: "71K29CNTT01", advisorName: "Cố Vấn Một" });
+    list.students = [student("1", "v1", { className: "71K29CNTT01", advisorName: "Cố Vấn Hai" })];
+    expect((await cache.rows(new Date())).rows[0]).toMatchObject({ className: "71K29CNTT01", advisorName: "Cố Vấn Hai" });
+    list.students = [student("1", "v1", { className: null, advisorName: null })];
+    expect((await cache.rows(new Date())).rows[0]).toMatchObject({ className: null, advisorName: null });
+    expect(computeRow).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -108,5 +121,8 @@ describe("helpers", () => {
   it("list every student account with the versions of the row's inputs", () => {
     expect(STUDENTS_SQL).toContain("COALESCE(u.role_override,u.role)='student' OR u.is_student");
     for (const input of ["student_transcripts", "stu_study_plans", "stu_comp_assessments", "stu_roadmaps", "data_consents", "career_position_id"]) expect(STUDENTS_SQL).toContain(input);
+    // The class as the other admin pages match it (class list first) and its cố vấn học tập, outside the fingerprint.
+    for (const part of ["ad_class_students", "ad_advisor_classes", "ad_advisors", 'AS "className"', 'AS "advisorName"']) expect(STUDENTS_SQL).toContain(part);
+    expect(STUDENTS_SQL.slice(STUDENTS_SQL.indexOf("md5("), STUDENTS_SQL.indexOf("AS fingerprint"))).not.toContain("advisor");
   });
 });

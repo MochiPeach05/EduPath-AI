@@ -288,12 +288,12 @@ export function dashboardReport(all: readonly ReportRow[], filters: Filters, gen
 /* ------------------------------------------------------------------------ */
 /* AD-REPORT-02/03 Tiến độ */
 
-export const PROGRESS_SORTS = ["name", "studentCode", "cohort", "specialty", "credits", "gpa", "status"] as const;
+export const PROGRESS_SORTS = ["name", "studentCode", "cohort", "className", "advisor", "specialty", "credits", "gpa", "status"] as const;
 export type ProgressQuery = Filters & { status?: ProgressStatus | undefined; sort?: (typeof PROGRESS_SORTS)[number] | undefined; dir?: Dir | undefined; page?: number | undefined; pageSize?: number | undefined };
 const STATUS_ORDER: Record<ProgressStatus, number> = { late: 0, on_track: 1, unknown: 2, no_transcript: 3 };
 
 export const progressStudent = (row: ReportRow): ProgressStudent => ({
-  ...baseOf(row), status: row.status, passedCredits: row.passedCredits, totalCredits: row.totalCredits, expectedCredits: row.expectedCredits,
+  ...baseOf(row), className: row.className, advisorName: row.advisorName, status: row.status, passedCredits: row.passedCredits, totalCredits: row.totalCredits, expectedCredits: row.expectedCredits,
   gpa: row.gpa, risk: row.risk.level,
 });
 
@@ -304,6 +304,9 @@ export function progressRows(all: readonly ReportRow[], query: ProgressQuery): R
   switch (query.sort ?? "name") {
     case "studentCode": return sortBy(rows, (row) => row.studentCode, dir);
     case "cohort": return sortBy(rows, (row) => (row.cohort ? Number(/\d+/.exec(row.cohort)?.[0] ?? 0) : null), dir);
+    case "className": return sortBy(rows, (row) => row.className, dir);
+    // Advisors by the given name first, as every name in the admin lists (compareNames).
+    case "advisor": return sortBy(rows, (row) => (row.advisorName ? `${row.advisorName.trim().split(/\s+/).at(-1)} ${row.advisorName.trim()}` : null), dir);
     case "specialty": return sortBy(rows, (row) => row.specialtyName, dir);
     case "credits": return sortBy(rows, (row) => row.passedCredits, dir);
     case "gpa": return sortBy(rows, (row) => row.gpa, dir);

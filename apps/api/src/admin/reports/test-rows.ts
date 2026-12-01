@@ -13,6 +13,8 @@ export function reportRow(over: Partial<ReportRow> = {}): ReportRow {
     cohort: "K29",
     majorCode: "7480201",
     specialtyCode: "CNPM",
+    className: null,
+    advisorName: null,
     majorName: "Công nghệ thông tin",
     specialtyName: "Công nghệ phần mềm",
     hasTranscript: true,

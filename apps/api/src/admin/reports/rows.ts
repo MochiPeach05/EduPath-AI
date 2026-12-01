@@ -25,6 +25,13 @@ export type ReportIdentity = {
   majorCode: string | null;
   /** A known specialty code (profileSpecialty), else null. */
   specialtyCode: SpecialtyCode | null;
+  /**
+   * Mã lớp (2026-12-01): the class in its canonical form (71K29CNTT08, advisors/class-code.ts CLASS_OF: the class list's
+   * row first, else the profile), as the other admin pages match it; null without one.
+   */
+  className: string | null;
+  /** Tên CVHT: ad_advisors.full_name of the cố vấn học tập assigned to that class; null when none is. */
+  advisorName: string | null;
 };
 
 export type ReportRow = ReportIdentity & {

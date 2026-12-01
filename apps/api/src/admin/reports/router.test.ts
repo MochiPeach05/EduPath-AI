@@ -154,7 +154,8 @@ describe("reports API", () => {
     const data = workbook.getWorksheet("Dữ liệu")!;
     expect(data.getRow(1).getCell(2).value).toBe("MSSV");
     expect(data.getRow(2).getCell(3).value).toBe("Nguyễn Văn An");
-    expect(data.getRow(2).getCell(11).value).toBe(2.4);
+    expect([5, 6].map((cell) => data.getRow(1).getCell(cell).value)).toEqual(["Mã lớp", "Tên CVHT"]);
+    expect(data.getRow(2).getCell(13).value).toBe(2.4);
     expect(data.rowCount).toBe(2);
     const notes = workbook.getWorksheet("Ghi chú")!;
     expect(notes.getRow(3).getCell(2).value).toBe("khóa K29");

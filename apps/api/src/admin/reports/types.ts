@@ -143,6 +143,10 @@ export type ReportStudentBase = {
 };
 
 export type ProgressStudent = ReportStudentBase & {
+  /** Mã lớp (2026-12-01): the canonical class code (71K29CNTT08); null without a class. */
+  className: string | null;
+  /** Tên CVHT: the cố vấn học tập assigned to that class; null when none is (or without a class). */
+  advisorName: string | null;
   status: ProgressStatus;
   passedCredits: number | null;
   totalCredits: number | null;

@@ -251,6 +251,20 @@ describe("Tiến độ and Nguy cơ (AD-REPORT-02, 04)", () => {
     expect(progressReport(rows, { sort: "gpa", dir: "asc" }, GEN, NOW).page.items.map((item) => item.gpa)).toEqual([1.8, 2.1, 3.5, null]);
   });
 
+  it("list each student's class and cố vấn học tập, and sort by them, advisors by the given name (2026-12-01)", () => {
+    const people = [
+      reportRow({ name: "Lý Văn Một", className: "71K29CNTT02", advisorName: "Trần Thị Bích" }),
+      reportRow({ name: "Lý Văn Hai", className: "71K29CNTT01", advisorName: "Nguyễn Văn Yên" }),
+      reportRow({ name: "Lý Văn Ba", className: "71K29CNTT03", advisorName: null }),
+      reportRow({ name: "Lý Văn Bốn", className: null, advisorName: null }),
+    ];
+    const list = (query: Parameters<typeof progressReport>[1]) => progressReport(people, query, GEN, NOW).page.items;
+    expect(list({ sort: "className" })[0]).toMatchObject({ name: "Lý Văn Hai", className: "71K29CNTT01", advisorName: "Nguyễn Văn Yên" });
+    expect(list({ sort: "className" }).map((item) => item.className)).toEqual(["71K29CNTT01", "71K29CNTT02", "71K29CNTT03", null]);
+    expect(list({ sort: "className", dir: "desc" }).map((item) => item.className)).toEqual(["71K29CNTT03", "71K29CNTT02", "71K29CNTT01", null]);
+    expect(list({ sort: "advisor" }).map((item) => item.advisorName)).toEqual(["Trần Thị Bích", "Nguyễn Văn Yên", null, null]);
+  });
+
   it("put risk before warn and count every reason per cohort", () => {
     const report = riskReport(rows, {}, GEN, NOW);
     expect(report.page.items.map((item) => [item.name, item.level, item.reasons.length])).toEqual([["Võ Minh Châu", "risk", 2], ["Phạm Văn Bảo", "warn", 1]]);
