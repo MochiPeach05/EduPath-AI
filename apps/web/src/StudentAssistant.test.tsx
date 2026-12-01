@@ -42,14 +42,15 @@ const chipsOf = (html: string) => [...html.matchAll(/<button type="button" class
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("Trợ lý AI page", () => {
-  it("opens on a new conversation with the five starter questions, the list loading and the two notes", () => {
+  it("opens on a new conversation with the five starter questions, the list loading and the note under the box", () => {
     const html = renderToStaticMarkup(<StudentAssistant />);
     expect(html).toContain("Chào bạn, hôm nay bạn muốn hỏi gì?");
     for (const starter of STARTER_QUESTIONS) expect(html).toContain(`<span>${starter.text}</span>`);
     expect(html.match(/class="as-starter"/g)).toHaveLength(5);
     expect(html).toContain("Đang tải các cuộc trò chuyện…");
     expect(html).toContain("Trợ lý AI có thể nhầm. Hãy kiểm tra lại với cố vấn học tập trước khi đăng ký học phần.");
-    expect(html).toContain("Câu hỏi và câu trả lời được lưu trong tài khoản của bạn; bạn có thể xóa cuộc trò chuyện bất cứ lúc nào.");
+    // The second note went on 2026-12-01 (user), so the chat keeps more height.
+    expect(html).not.toContain("Câu hỏi và câu trả lời được lưu trong tài khoản của bạn");
     expect(html).not.toContain(OFFLINE_NOTICE);
   });
 

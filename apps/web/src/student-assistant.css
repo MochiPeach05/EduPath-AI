@@ -10,7 +10,9 @@
   --as-ai-soft: #e6eef9;
   --as-ai-line: #cfdaeb;
   --as-ai-wash: #f4f7fc;
-  --as-width: 860px;
+  /* The chat, its welcome and the box under it (wider 2026-12-01, "rộng ra 2 bên … đừng sát lề quá"): the panel's
+     padding (.as-scroll, .as-composer) keeps them off its edges. */
+  --as-width: 1120px;
   display: grid;
   grid-template-columns: minmax(220px, 290px) minmax(0, 1fr);
   grid-template-areas: "threads chat";
@@ -91,18 +93,18 @@
 .as-offline svg { width: 18px; height: 18px; margin-top: 2px; }
 .as-offline p { margin: 0; }
 /* position: the questions' offsetTop is measured from here (StudentAssistant scrolls to the last one). */
-.as-scroll { position: relative; flex: 1; min-height: 0; padding: 24px 28px 20px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.as-scroll { position: relative; flex: 1; min-height: 0; padding: 24px 32px 20px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .as-state { display: grid; justify-items: center; gap: 8px; max-width: 420px; margin: 48px auto 0; color: var(--sw-muted); font-size: 13.5px; text-align: center; }
 .as-state strong { color: var(--sw-ink); font-size: 15px; }
 .as-state p { margin: 0; }
 
 /* Empty state: a greeting and one starter question per function. */
 /* Compact so the welcome and its questions fit the chat without a scrollbar (user 2026-11-08). */
-.as-welcome { display: grid; justify-items: center; gap: 8px; max-width: 720px; margin: 0 auto; padding: 0 0 4px; text-align: center; }
+.as-welcome { display: grid; justify-items: center; gap: 8px; max-width: var(--as-width); margin: 0 auto; padding: 0 0 4px; text-align: center; }
 .as-welcome-icon { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--as-ai-soft); color: var(--as-ai); }
 .as-welcome-icon svg { width: 22px; height: 22px; }
 .sw-shell .as-welcome h2 { font-size: 22px; letter-spacing: -.4px; line-height: 1.35; }
-.as-welcome > p { max-width: 580px; margin: 0; color: var(--sw-muted); font-size: 13.5px; line-height: 1.65; }
+.as-welcome > p { max-width: 640px; margin: 0; color: var(--sw-muted); font-size: 13.5px; line-height: 1.65; }
 .as-starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; margin: 8px 0 0; padding: 0; list-style: none; text-align: left; }
 .as-starters li:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 5px); }
 /* .sw-shell: the portal's button reset (border: 0) would otherwise win. */
@@ -171,7 +173,7 @@ span.as-source:focus { outline: none; }
 /* ---- Question box ---- */
 /* A faint rose band behind a white box with a 2px rose border (3:1 against white), so the box reads as the place to type
    (user 2026-10-31: "tô đậm hơn … để người dùng nhìn rõ hơn và nhận biết để ấn vào đó để hỏi"). */
-.as-composer { flex: none; padding: 12px 20px 14px; border-top: 1px solid var(--sw-border); background: #fbf6f7; }
+.as-composer { flex: none; padding: 12px 32px 14px; border-top: 1px solid var(--sw-border); background: #fbf6f7; }
 .as-composer-inner { display: grid; gap: 8px; max-width: var(--as-width); margin: 0 auto; }
 /* Suggested next questions: small chips like the sources, in the starters' red when pointed at. Up to two lines here
    (StudentAssistant leaves out the ones that do not fit), one line that scrolls sideways below 900px. */

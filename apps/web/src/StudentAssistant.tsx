@@ -833,8 +833,9 @@ export function AnswerItem({ message, workerOnline, retrying, error, onRetry, on
 }
 
 /**
- * The suggested next questions above the box; one click asks one. Wide screens keep them to two lines (the server lists
- * the most useful first, so the last ones that do not fit are left out); below 900px they scroll sideways in one line.
+ * The suggested next questions above the box; one click asks one. Wide screens keep them to one line (user 2026-12-01, so
+ * the chat keeps its height; the server lists the most useful first, so the ones that do not fit are left out); below
+ * 900px they scroll sideways in one line.
  */
 function Suggestions({ questions, disabled, onAsk, idPrefix = "as" }: {
   questions: readonly string[]; disabled: boolean; onAsk: (question: string) => void; idPrefix?: string;
@@ -849,7 +850,7 @@ function Suggestions({ questions, disabled, onAsk, idPrefix = "as" }: {
       for (const item of items) item.hidden = false;
       // In one line every chip has the same top, and all of them stay.
       const lines = [...new Set(items.map((item) => item.offsetTop))].sort((a, b) => a - b);
-      for (const item of items) item.hidden = lines.length > 2 && item.offsetTop > lines[1];
+      for (const item of items) item.hidden = lines.length > 1 && item.offsetTop > lines[0];
     };
     fit();
     // Hiding chips changes only the height, so only a new width (or the web font arriving) fits them again.
@@ -877,11 +878,12 @@ function Suggestions({ questions, disabled, onAsk, idPrefix = "as" }: {
 /**
  * waiting: the open conversation still loads, so whether it waits for an answer is not known yet. The suggested questions
  * step aside while a question is sent or answered, and wait (disabled) while the conversation loads. idPrefix keeps the ids
- * of the corner robot's chat apart; compact (that chat) keeps one note under the box.
+ * of the corner robot's chat apart. One note stays under the box (user 2026-12-01 removed "Câu hỏi và câu trả lời được lưu
+ * trong tài khoản của bạn; …").
  */
-export function Composer({ input, pending, waiting, sending, error, onSend, suggestions, onAsk, idPrefix = "as", compact = false }: {
+export function Composer({ input, pending, waiting, sending, error, onSend, suggestions, onAsk, idPrefix = "as" }: {
   input: RefObject<HTMLTextAreaElement | null>; pending: boolean; waiting: boolean; sending: boolean; error: string; onSend: (text: string) => Promise<boolean>;
-  suggestions: readonly string[]; onAsk: (question: string) => void; idPrefix?: string; compact?: boolean;
+  suggestions: readonly string[]; onAsk: (question: string) => void; idPrefix?: string;
 }) {
   const [draft, setDraft] = useState("");
   // The box grows with the question (up to its max-height, then it scrolls).
@@ -929,7 +931,6 @@ export function Composer({ input, pending, waiting, sending, error, onSend, sugg
       </div>}
       <div id={`${idPrefix}-composer-notes`} className="as-notes">
         <p>Trợ lý AI có thể nhầm. Hãy kiểm tra lại với cố vấn học tập trước khi đăng ký học phần.</p>
-        {!compact && <p>Câu hỏi và câu trả lời được lưu trong tài khoản của bạn; bạn có thể xóa cuộc trò chuyện bất cứ lúc nào.</p>}
       </div>
     </div>
   </form>;

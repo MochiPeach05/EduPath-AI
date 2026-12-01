@@ -106,6 +106,6 @@ export default function StudentAssistantMini({ onClose, onOpenPage, onPendingCha
       atEnd.current = area.scrollHeight - area.scrollTop - area.clientHeight < 48;
     }}>{chat}</div>
     <Composer input={input} pending={pending} waiting={selectedId !== null && !messages} sending={sending} error={assistant.sendError}
-      onSend={assistant.onSend} suggestions={suggestions} onAsk={ask} idPrefix="ar" compact />
+      onSend={assistant.onSend} suggestions={suggestions} onAsk={ask} idPrefix="ar" />
   </>;
 }
