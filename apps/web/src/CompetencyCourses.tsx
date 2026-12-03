@@ -8,6 +8,7 @@ import { COMPETENCY_API, cohortList, competencyDate, competencyRequest, linkGrou
 import CompetencyCourseAi from "./CompetencyCourseAi";
 import { CompetencyBulkAi } from "./CompetencyBulkAi";
 import { sortRows, useTableSort, type SortRule } from "./table-sort";
+import { SyllabusCell, SyllabusImportDialog, SyllabusPanel, SyllabusSection } from "./SyllabusImport";
 
 type Props = { canManage: boolean; revision: number; onSaved: () => void };
 /**
@@ -15,16 +16,16 @@ type Props = { canManage: boolean; revision: number; onSaved: () => void };
  * "Thêm trọng số (Thủ công)" and "(AI)" were merged into "Tạo liên kết kỹ năng", and "Xóa liên kết"
  * and "Xóa trọng số" into one "Xóa liên kết và trọng số" (user, 2026-10-20).
  */
-type Mode = "view" | "edit" | "links" | "removeLinks" | "aiLinks";
+type Mode = "view" | "edit" | "links" | "removeLinks" | "aiLinks" | "syllabus";
 const courseUrl = (id: string) => `${COMPETENCY_API}/courses/${encodeURIComponent(id)}`;
 const putCourse = (detail: CourseDetail, body: { status: "draft" | "active"; links: { skillId: string; weight: number }[]; note: string }) =>
   competencyRequest(courseUrl(detail.courseId), { method: "PUT", headers: { "Content-Type": "application/json", "x-version": detail.version ?? "new" }, body: JSON.stringify(body) });
 
 // The columns the course list sorts by (table-sort.tsx): Môn học by code, Trạng thái in the order of its states,
-// Kỹ năng / tổng trọng số by the number of skills.
+// Kỹ năng / tổng trọng số by the number of skills, Đề cương chi tiết by when it was imported (none last).
 const courseSort: Record<string, SortRule<CompetencyCourse>> = {
   course: { value: course => course.code }, cohorts: { value: cohortList }, status: { value: course => course.status, order: Object.keys(statusLabels) },
-  skills: { value: course => course.skillCount, by: "number" },
+  skills: { value: course => course.skillCount, by: "number" }, syllabus: { value: course => course.syllabus?.importedAt ?? "" },
 };
 
 /** "Cấu hình môn học": the shared courses of every CTĐT, filtered by cohort (2026-10-20). */
@@ -55,6 +56,8 @@ export function CompetencyCoursesTab({ canManage, revision, onSaved }: Props) {
     </>}</section>
     {/* The AI runs and their proposals (AD-CRS-06, 09, 10) are the Quản trị viên's: a cố vấn học tập reads the configurations only. */}
     {canManage && <CompetencyBulkAi cohort={filters.cohort} canManage={canManage} revision={revision} onSaved={onSaved} />}
+    {/* Đề cương chi tiết (AD-SYL-01…04, 2026-12-03): importing is the Quản trị viên's; everyone downloads from the column. */}
+    {canManage && <SyllabusPanel canManage={canManage} revision={revision} onSaved={onSaved} />}
     <section className="cm-panel">
       <div className="cm-filters">
         <label className="cm-search">Tìm môn học<input maxLength={200} value={draft.q} onChange={event => setDraft({ ...draft, q: event.target.value })} placeholder="Mã hoặc tên môn học…" /></label>
@@ -63,7 +66,7 @@ export function CompetencyCoursesTab({ canManage, revision, onSaved }: Props) {
         <button className="am-outline" onClick={reset}><Icon name="refresh" /> Xóa bộ lọc</button>
       </div>
       <Status {...cohorts} /><Status {...courses} />
-      {courses.data && <><div className="cm-table-scroll" tabIndex={0} role="region" aria-label="Bảng cấu hình kỹ năng môn học"><table className="cm-table comp-course-table"><thead><tr>{sortHeader("STT", "stt", "cm-stt")}{sortHeader("Môn học", "course")}{sortHeader("Khóa áp dụng", "cohorts")}{sortHeader("Trạng thái", "status")}{sortHeader("Kỹ năng / tổng trọng số", "skills")}<th>Thao tác</th></tr></thead><tbody>{sortRows(courses.data.items, courseSort, sort).slice((page - 1) * 10, page * 10).map(({ row: course, stt }) => {
+      {courses.data && <><div className="cm-table-scroll" tabIndex={0} role="region" aria-label="Bảng cấu hình kỹ năng môn học"><table className="cm-table comp-course-table"><thead><tr>{sortHeader("STT", "stt", "cm-stt")}{sortHeader("Môn học", "course")}{sortHeader("Khóa áp dụng", "cohorts")}{sortHeader("Trạng thái", "status")}{sortHeader("Kỹ năng / tổng trọng số", "skills")}{sortHeader("Đề cương chi tiết", "syllabus")}<th>Thao tác</th></tr></thead><tbody>{sortRows(courses.data.items, courseSort, sort).slice((page - 1) * 10, page * 10).map(({ row: course, stt }) => {
         const linked = course.skillCount > 0;
         return <tr key={course.id}>
           <td className="cm-stt">{stt}</td>
@@ -71,9 +74,11 @@ export function CompetencyCoursesTab({ canManage, revision, onSaved }: Props) {
           <td>{cohortList(course)}</td>
           <td><span className={`comp-state comp-state-${course.status}`}>{statusLabels[course.status]}</span>{course.mergedFrom.length > 0 && <small className="comp-merged">Đã gộp cấu hình khác của {course.mergedFrom.join(", ")}; xem lịch sử.</small>}</td>
           <td>{course.skillCount} kỹ năng<strong>{percentage(course.totalWeight)}</strong>{course.status === "archived" && <small>Trọng số lưu trong lịch sử; không đóng góp.</small>}</td>
+          <td><SyllabusCell course={course} /></td>
           <td><ActionMenu label={`Thao tác với ${course.code} · ${course.name}`} items={[
             { key: "view", icon: "eye", label: "Xem chi tiết", onSelect: () => open(course, "view") },
             ...(canManage ? [
+              { key: "syllabus", icon: "upload", label: course.syllabus ? "Import lại đề cương chi tiết" : "Import đề cương chi tiết", onSelect: () => open(course, "syllabus") },
               { key: "links", icon: "link", label: "Tạo liên kết kỹ năng (Thủ công)", onSelect: () => open(course, "links") },
               { key: "aiLinks", icon: "spark", label: "Tạo liên kết kỹ năng (AI)", onSelect: () => open(course, "aiLinks") },
               { key: "edit", icon: "edit", label: "Chỉnh sửa liên kết và trọng số", onSelect: () => open(course, "edit") },
@@ -85,7 +90,10 @@ export function CompetencyCoursesTab({ canManage, revision, onSaved }: Props) {
     </section>
     {selected && mode === "aiLinks"
       ? <CompetencyCourseAi course={selected} close={close} saved={saved} />
-      : selected && <CourseDialog course={selected} mode={mode} canManage={canManage} close={close} saved={saved} />}
+      : selected && mode === "syllabus"
+        // The dialog stays open on its result; the list shows the new syllabus at once.
+        ? <SyllabusImportDialog course={selected} close={close} saved={() => onSaved()} />
+        : selected && <CourseDialog course={selected} mode={mode} canManage={canManage} close={close} saved={saved} />}
   </div>;
 }
 
@@ -291,6 +299,7 @@ function CourseConfiguration({ initial, canManage, startEditing, close, saved, b
     {editing && !missingSkills && unavailable && catalogReady && <p className="cm-warning">Có kỹ năng hoặc nhóm ngừng sử dụng. Hãy thay thế hoặc xóa liên kết trước khi áp dụng.</p>}
     {error && <p className="admin-error cm-prewrap" role="alert">{error}</p>}
     <div className="cm-actions cm-dialog-actions"><button type="button" className="am-outline" disabled={busy} onClick={close}><Icon name="close" /> Đóng</button><div className="cm-dialog-actions-main">{canManage && (editing ? <><button className="am-outline" disabled={busy || !validDraft || removeIndex !== null} onClick={() => void save("draft")}><Icon name="save" />{busy ? "Đang lưu…" : "Lưu bản nháp"}</button><button className="am-primary" disabled={busy || !canActivate || removeIndex !== null} onClick={() => void save("active")}><Icon name="save" />{busy ? "Đang lưu…" : "Lưu và áp dụng"}</button></> : <button className="am-primary" onClick={() => setEditing(true)}><Icon name="edit" />{current.status === "missing" ? "Tạo cấu hình kỹ năng môn học" : "Chỉnh sửa cấu hình kỹ năng môn học"}</button>)}</div></div>
+    <SyllabusSection courseId={current.courseId} syllabus={current.syllabus} />
     <CourseHistory entries={current.history} />
   </div>;
 }

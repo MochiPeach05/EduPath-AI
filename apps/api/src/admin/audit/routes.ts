@@ -253,6 +253,15 @@ export const AUDIT_ROUTES: readonly AuditRoute[] = [
     } },
   { method: "DELETE", path: "/competencies/courses/:id", kind: "competency", action: "Ngừng áp dụng cấu hình kỹ năng môn học",
     describe: ({ params, result }) => ({ summary: `Ngừng áp dụng liên kết kỹ năng của môn ${join(obj(result).courseCode, obj(result).courseName) || params.id}`, ...target("course", params.id) }) },
+  // Đề cương chi tiết (AD-SYL-01…04, 2026-12-03): reading a file for the preview and dropping a preview change nothing.
+  { method: "POST", path: "/competencies/syllabi/uploads", kind: "competency", action: "Đọc thử đề cương chi tiết", skip: "đọc file để xem trước, chưa lưu" },
+  { method: "DELETE", path: "/competencies/syllabi/uploads/:uploadId", kind: "competency", action: "Bỏ bản xem trước đề cương chi tiết", skip: "bỏ bản xem trước, chưa lưu gì" },
+  { method: "POST", path: "/competencies/syllabi/uploads/:uploadId/confirm", kind: "competency", action: "Import đề cương chi tiết",
+    describe: ({ result }) => {
+      const row = obj(result), courses = list(row.courses).map(obj).map((course) => str(course.code)).filter(Boolean);
+      const shown = courses.slice(0, 8).join(", ") + (courses.length > 8 ? ` và ${courses.length - 8} môn khác` : "");
+      return { summary: `Import ${num(row.saved) ?? courses.length} đề cương chi tiết${shown ? `: ${shown}` : ""}`, ...target("syllabus_batch", row.batchId) };
+    } },
   { method: "POST", path: "/competencies/ai/batches/:batchId/cancel", kind: "competency", action: "Hủy lượt chạy Năng lực AI",
     describe: ({ params }) => ({ summary: "Hủy lượt chạy Năng lực AI cho nhiều môn", ...target("competency_ai_batch", params.batchId) }) },
   { method: "POST", path: "/competencies/ai/batches/:batchId/apply", kind: "competency", action: "Lưu kết quả Năng lực AI",

@@ -349,6 +349,8 @@ export const ADVISOR_ADMIN_READS: readonly RegExp[] = [
   // the AI runs (/ai) or the catalog of the skill editor.
   /^\/competencies\/(groups|skills|courses)(\/[^/]+)?\/?$/i,
   /^\/competencies\/(cohorts|summary)\/?$/i,
+  // AD-SYL-05: the đề cương chi tiết of a course, from the link in its row (2026-12-03); not the import (/syllabi).
+  /^\/competencies\/courses\/[^/]+\/syllabus\/?$/i,
   // AD-REPORT-01…10: Thống kê and its Excel files, over the students of the advisor's classes (admin/reports/router.ts).
   /^\/reports\/(options|dashboard|progress|risk|skills|careers|courses)(\.xlsx|\/students)?\/?$/i,
   // AD-REPORT-11: Nhật ký thao tác, the advisor's own actions (admin/audit/router.ts).

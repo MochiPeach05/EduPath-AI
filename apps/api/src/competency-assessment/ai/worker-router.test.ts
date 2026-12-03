@@ -779,7 +779,7 @@ describe("study roadmap jobs", () => {
     const extended = setup((s) => (s.startsWith("UPDATE stu_roadmaps SET lease_until") ? { rows: [{ leaseUntil: until }] } : undefined));
     await request(extended.app).post(`/w/${JOB}/extend`).set("Authorization", AUTH).send({ leaseToken: LEASE }).expect(200, { leaseUntil: until.toISOString() });
     expect(extended.run.mock.calls.map(([s]) => s.split(" ").slice(0, 2).join(" "))).toEqual(
-      ["UPDATE stu_comp_ai_jobs", "UPDATE career_ai_suggestions", "UPDATE stu_grad_advice", "UPDATE ad_comp_ai_suggestions", "UPDATE stu_roadmaps"]);
+      ["UPDATE stu_comp_ai_jobs", "UPDATE career_ai_suggestions", "UPDATE stu_grad_advice", "UPDATE ad_comp_ai_suggestions", "UPDATE ad_comp_syllabus_jobs", "UPDATE stu_roadmaps"]);
 
     const { app, run, sql } = setup(withRoadmap(roadmapRow()));
     await request(app).post(`/w/${JOB}/complete`).set("Authorization", AUTH).send(success(output)).expect(200, { ok: true });

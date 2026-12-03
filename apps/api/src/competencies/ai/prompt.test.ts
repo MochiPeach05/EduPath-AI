@@ -66,7 +66,7 @@ describe("course AI prompt", () => {
   });
 
   it("asks for an empty list when no catalog skill is the course's main content (v3, 2026-10-19)", () => {
-    expect(COURSE_AI_PROMPT_VERSIONS).toEqual({ links: "comp-link-v7", weights: "comp-weight-v2", full: "comp-course-v6" });
+    expect(COURSE_AI_PROMPT_VERSIONS).toEqual({ links: "comp-link-v7", weights: "comp-weight-v2", full: "comp-course-v6", syllabus: "comp-syllabus-v1" });
     for (const mode of ["links", "full"] as const) {
       const input = buildCourseAiInput(courseSource(), mode);
       expect(input.system).toContain('trả về "links": [] (danh sách rỗng)');

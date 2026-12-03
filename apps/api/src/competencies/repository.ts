@@ -21,7 +21,9 @@ type CourseStatus = "draft" | "active" | "archived" | "missing";
 /** One shared course ("môn học") with its configuration; `cohorts` have it in their newest CTĐT revision. */
 type CourseRow = { id: string; code: string; name: string; credits: number; type: string; block: string; specialty: string;
   cohorts: string[]; configId: string | null; status: CourseStatus; version: string | null; note: string;
-  mergedFrom: string[]; skillCount: number; totalWeight: number };
+  mergedFrom: string[]; skillCount: number; totalWeight: number;
+  /** Đề cương chi tiết (AD-SYL-05, 2026-12-03): the imported file and where its AI is; null without one. */
+  syllabus: { filename: string; contentType: string; fileSize: number; importedAt: string; state: string; errorCode: string | null } | null };
 type Warning = { code: string; message: string; courseCode?: string };
 
 /** The CTĐT rows read under a real code with the shared course they count for (curricula/real-codes.ts), for realCourseJoin. */
@@ -348,8 +350,11 @@ export class CompetencyRepository {
  cfg.id AS "configId",COALESCE(cfg.status,'missing') AS status,cfg.version,COALESCE(cfg.note,'') AS note,
  COALESCE(cfg.merged_from,'{}') AS "mergedFrom",
  (SELECT count(*)::int FROM ad_comp_course_links l WHERE l.config_id=cfg.id) AS "skillCount",
- COALESCE((SELECT sum(l.weight)::float8 FROM ad_comp_course_links l WHERE l.config_id=cfg.id),0) AS "totalWeight"
+ COALESCE((SELECT sum(l.weight)::float8 FROM ad_comp_course_links l WHERE l.config_id=cfg.id),0) AS "totalWeight",
+ CASE WHEN sy.course_id IS NULL THEN NULL ELSE json_build_object('filename',sy.filename,'contentType',sy.content_type,'fileSize',sy.file_size,
+   'importedAt',sy.imported_at,'state',sy.state,'errorCode',sy.error_code) END AS syllabus
  FROM ad_comp_courses c JOIN shown s ON s.course_id=c.id LEFT JOIN ad_comp_course_configs cfg ON cfg.course_id=c.id
+ LEFT JOIN ad_comp_course_syllabi sy ON sy.course_id=c.id
  ORDER BY ${cohort ? "s.position," : ""}c.code,c.name,c.id`, [cohort, id, await realRowsJson(db)]);
     return result.rows;
   }

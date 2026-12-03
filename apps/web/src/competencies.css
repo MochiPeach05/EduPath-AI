@@ -107,3 +107,46 @@
 /* "Nhóm năng lực" of a cấu hình năng lực: one or more groups ticked (2026-10-22). */
 .comp-group-picks { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .comp-group-picks legend { margin: 0 0 4px; padding: 0; font-size: 13px; color: var(--cm-muted); }
+
+/* Đề cương chi tiết (AD-SYL-01…07, 2026-12-03): the import panel, the column of the course list, the preview of an import
+   and the section of "Xem chi tiết học phần". */
+.comp-syllabus-panel { display: grid; gap: 12px; padding: 24px; }
+.comp-syllabus-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 20px; }
+.comp-syllabus-head > div { display: grid; gap: 4px; flex: 1 1 320px; min-width: 0; }
+.comp-syllabus-head h3 { margin: 0; color: var(--cm-ink); font-size: 16px; }
+.comp-syllabus-batch { margin: 0; padding: 10px 14px; border-radius: 10px; background: #eef8f1; color: var(--cm-ink); font-size: 13.5px; line-height: 1.6; }
+.comp-syllabus-batch.is-running { background: #fff7e6; }
+.comp-syllabus-cell { display: grid; gap: 2px; min-width: 150px; }
+.comp-syllabus-cell small, .comp-syllabus-preview td small, .comp-syllabus-meta small { display: block; color: var(--cm-muted); font-size: 12px; line-height: 1.5; }
+.comp-syllabus-link { display: inline-flex; align-items: center; gap: 6px; color: var(--cm-accent); font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+.comp-syllabus-link:hover { text-decoration: underline; }
+.comp-syllabus-link svg { flex: none; width: 16px; height: 16px; }
+.comp-syllabus-none { color: var(--cm-muted); }
+.comp-syllabus-cell .comp-syllabus-state, .comp-syllabus-meta .comp-syllabus-state { font-weight: 700; }
+.comp-syllabus-cell .comp-syllabus-done, .comp-syllabus-meta .comp-syllabus-done { color: #1e7b3c; }
+.comp-syllabus-cell .comp-syllabus-failed, .comp-syllabus-meta .comp-syllabus-failed { color: #b42318; }
+.comp-syllabus-cell .comp-syllabus-unreadable, .comp-syllabus-meta .comp-syllabus-unreadable { color: var(--cm-warn); }
+.comp-syllabus-cell :is(.comp-syllabus-reading, .comp-syllabus-waiting, .comp-syllabus-linking),
+.comp-syllabus-meta :is(.comp-syllabus-reading, .comp-syllabus-waiting, .comp-syllabus-linking) { color: #1f4fbf; }
+.comp-syllabus-dialog { display: grid; gap: 14px; }
+.comp-syllabus-drop { display: grid; justify-items: center; gap: 6px; padding: 24px 16px; border: 2px dashed var(--cm-line); border-radius: 14px; background: var(--cm-soft); color: var(--cm-ink); text-align: center; cursor: pointer; }
+.comp-syllabus-drop svg { width: 28px; height: 28px; color: var(--cm-accent); }
+.comp-syllabus-drop small { color: var(--cm-muted); }
+.comp-syllabus-drop input { max-width: 100%; }
+.comp-syllabus-progress { margin: 0; color: var(--cm-ink); }
+.comp-syllabus-preview td { vertical-align: top; }
+.comp-syllabus-file { overflow-wrap: anywhere; }
+.comp-syllabus-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.comp-syllabus-ok { background: #e7f6ec; color: #1e7b3c; }
+.comp-syllabus-warn { background: #fff3d9; color: #8f5a00; }
+.comp-syllabus-bad { background: #fdecea; color: #b42318; }
+.comp-syllabus-saved p { margin: 0 0 6px; }
+.comp-syllabus-section { display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--cm-line); }
+.comp-syllabus-section h3 { margin: 0; }
+.comp-syllabus-section h4 { margin: 4px 0 0; color: var(--cm-ink); font-size: 14px; }
+.comp-syllabus-meta { display: grid; gap: 4px; margin: 0; }
+.comp-syllabus-outcomes { display: grid; gap: 6px; }
+.comp-syllabus-outcomes ul { display: grid; gap: 4px; margin: 4px 0 0; padding-left: 20px; }
+.comp-syllabus-outcomes details { margin: 0; padding: 0; border: 0; }
+.comp-syllabus-outcomes summary { padding: 4px 0; cursor: pointer; font-size: 14px; font-weight: 600; }
+.comp-syllabus-added { margin: 0; padding: 10px 14px; border-radius: 10px; background: #eef8f1; }

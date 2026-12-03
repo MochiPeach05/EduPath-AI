@@ -123,6 +123,7 @@ describe("audit route map coverage", () => {
     ["../../careers/router.ts", "/careers"], ["../../careers/ai-suggestions/router.ts", "/careers/requirements/ai-suggestions"],
     ["../../careers/requirements.ts", "/careers/requirements"], ["../../careers/skills.ts", "/careers/skills"],
     ["../../competencies/router.ts", "/competencies"], ["../../competencies/ai/router.ts", "/competencies/ai"],
+    ["../../competencies/syllabus/router.ts", "/competencies/syllabi"],
     ["../../notifications/admin-router.ts", "/announcements"],
     ["../../advisors/router.ts", "/advisors"], ["../../advisors/portal-router.ts", "/advisor-portal"],
     ["../../advisors/roster-router.ts", "/advisor-portal/roster"],

@@ -445,6 +445,15 @@ export function parseGraduationAdviceOutput(content: string): Record<string, unk
 export function parseCourseSuggestionOutput(content: string): Record<string, unknown> {
   const output = parseJsonObject(content);
   const objects = (value: unknown) => Array.isArray(value) && value.every(isPlainObject);
+  // Đề cương chi tiết (2026-12-03): the outcomes of a syllabus and the skills the catalog lacks.
+  if ("additions" in output) {
+    if (!objects(output.additions)) throw new AiWorkerError("invalid_ai_output", "additions");
+    return output;
+  }
+  if ("knowledge" in output || "attitudes" in output) {
+    for (const key of ["knowledge", "skills", "attitudes"] as const) if (!objects(output[key])) throw new AiWorkerError("invalid_ai_output", key);
+    return output;
+  }
   if ("weights" in output) {
     if (!objects(output.weights)) throw new AiWorkerError("invalid_ai_output", "weights");
     return output;

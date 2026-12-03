@@ -15,6 +15,7 @@ import {
 } from "../../competency-assessment/ai/worker-protocol.js";
 import { CompetencyError } from "../model.js";
 import { buildCourseAiInput, type CourseAiInput, type CourseAiMode, type CourseAiSource } from "./prompt.js";
+import type { SyllabusOutcomes } from "../syllabus/prompt.js";
 import { courseAiContextFromInput, validateCourseAiOutput, type StoredCourseAiResult } from "./validate.js";
 
 /** At most this many queued/processing course proposals system-wide (every shared course fits). */
@@ -295,4 +296,39 @@ export async function completeCourseSuggestion(client: PoolClient, id: string, i
     [id, errorCode ? "failed" : "completed", errorCode, result ? JSON.stringify(result) : null,
       metrics ? JSON.stringify(metrics) : null, model?.model ?? null, model?.digest || null, model?.ollamaVersion || null, promptVersion]);
   return "ok";
+}
+
+/**
+ * Đề cương chi tiết (AD-SYL-07, 2026-12-03): the AI input of one course in mode syllabus, read when its job is queued, so
+ * the skills the batch's catalog step has just added are offered. null when the course is in no newest CTĐT revision;
+ * CompetencyError (no_active_groups, no_candidate_skills) when nothing can be offered.
+ */
+export async function buildSyllabusCourseInput(client: Db, courseId: string, outcomes: SyllabusOutcomes, shared?: CourseAiShared): Promise<{ input: CourseAiInput; revisionId: string; sourceCode: string } | null> {
+  const [source] = await loadSourceRows(client, [courseId]);
+  if (!source) return null;
+  const links = (await loadCourseLinks(client, [courseId])).get(courseId) ?? [];
+  const faculty = (await loadFacultyLinks(client, [courseId])).get(courseId) ?? [];
+  const input = buildCourseAiInput({ ...courseSource(shared ?? await loadSharedSource(client), source, links, faculty), syllabus: { outcomes } }, "syllabus");
+  assertRunnable(input);
+  return { input, revisionId: source.revisionId, sourceCode: source.sourceCode };
+}
+
+/** The catalog shared by the courses of one batch (read once for all of them). */
+export type CourseAiShared = SharedSource;
+export const loadCourseAiShared = (client: Db): Promise<CourseAiShared> => loadSharedSource(client);
+
+/**
+ * The skills the catalog step compares a batch's syllabi with: every live, active skill profile (with its first group) and
+ * the career skills that no profile measures yet, plus the live, active groups.
+ */
+export async function loadSyllabusCatalog(client: Db): Promise<{ groups: { id: string; name: string }[]; skills: { name: string; groupName: string | null; description: string }[] }> {
+  const shared = await loadSharedSource(client);
+  const groupNames = new Map(shared.groups.map((group) => [group.id, group.name]));
+  return {
+    groups: shared.groups,
+    skills: [
+      ...shared.profiles.map((skill) => ({ name: skill.name, groupName: groupNames.get(skill.groupId) ?? null, description: skill.description })),
+      ...shared.careerSkills.map((skill) => ({ name: skill.name, groupName: null, description: skill.description })),
+    ],
+  };
 }

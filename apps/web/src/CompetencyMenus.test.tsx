@@ -40,7 +40,7 @@ describe("course row menu (2026-10-20)", () => {
 
   it("creates links with their weights and deletes them with one item", () => {
     expect(items(render()))
-      .toEqual(["Xem chi tiết", "Tạo liên kết kỹ năng (Thủ công)", "Tạo liên kết kỹ năng (AI)", "Chỉnh sửa liên kết và trọng số", "Xóa liên kết và trọng số"]);
+      .toEqual(["Xem chi tiết", "Import đề cương chi tiết", "Tạo liên kết kỹ năng (Thủ công)", "Tạo liên kết kỹ năng (AI)", "Chỉnh sửa liên kết và trọng số", "Xóa liên kết và trọng số"]);
   });
 
   it("lists the shared courses with their cohorts and filters by cohort (Cấu hình môn học)", () => {

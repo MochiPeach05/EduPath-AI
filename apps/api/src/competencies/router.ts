@@ -6,6 +6,8 @@ import { CareerError } from "../careers/shared.js";
 import { CompetencyError, cohortFilter, configurationInput, groupInput, skillInput } from "./model.js";
 import { CompetencyRepository } from "./repository.js";
 import { createCompetencyAiRouter } from "./ai/router.js";
+import { createSyllabusRouter } from "./syllabus/router.js";
+import { syllabusDetail, syllabusFile } from "./syllabus/repository.js";
 
 const uuid = z.uuid();
 const emptyQuery = z.object({}).strict();
@@ -29,6 +31,8 @@ export function createCompetenciesRouter(pool: DatabasePool | undefined, webOrig
     next();
   });
   if (pool && repository) router.use("/ai", createCompetencyAiRouter(pool, repository, { enabled: Boolean(options.aiSuggestions) }));
+  // Đề cương chi tiết (AD-SYL-01…04, 2026-12-03): import, preview and the AI that reads it.
+  if (pool && repository) router.use("/syllabi", createSyllabusRouter(pool, repository, { aiEnabled: Boolean(options.aiSuggestions) }));
 
   router.get("/groups", async (req, res) => {
     emptyQuery.parse(req.query);
@@ -88,7 +92,18 @@ export function createCompetenciesRouter(pool: DatabasePool | undefined, webOrig
   });
   router.get("/courses/:id", async (req, res) => {
     emptyQuery.parse(req.query);
-    res.json(await repository!.course(uuid.parse(req.params.id)));
+    const course = await repository!.course(uuid.parse(req.params.id));
+    res.json({ ...course, syllabus: await syllabusDetail(pool!, course.courseId, course.courseCode) });
+  });
+  // AD-SYL-05: the course's đề cương chi tiết as it was imported (Word or PDF), downloaded from the link in its row.
+  router.get("/courses/:id/syllabus", async (req, res) => {
+    emptyQuery.parse(req.query);
+    const file = await syllabusFile(pool!, uuid.parse(req.params.id));
+    const ascii = file.filename.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+    res.setHeader("Content-Type", file.contentType);
+    res.setHeader("Content-Disposition", `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(file.filename)}`);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.send(file.data);
   });
   router.put("/courses/:id", async (req, res) => {
     const version = z.union([z.literal("new"), uuid]).parse(req.get("x-version"));
@@ -121,7 +136,7 @@ export function createCompetenciesRouter(pool: DatabasePool | undefined, webOrig
       return;
     }
     const databaseError = error as { type?: string; code?: string; constraint?: string; message?: string };
-    if (databaseError.type === "entity.too.large") { res.status(413).json({ error: "competency_input_too_large" }); return; }
+    if (databaseError.type === "entity.too.large") { res.status(413).json({ error: req.path.startsWith("/syllabi") ? "syllabus_too_large" : "competency_input_too_large" }); return; }
     if (databaseError.code === "23505") {
       res.status(409).json({ error: req.path.startsWith("/groups") ? "group_exists" :
         req.path.startsWith("/skills") ? (["competency_skills_pkey", "ad_comp_skills_pkey"].includes(databaseError.constraint ?? "") ? "skill_profile_exists" : "skill_exists")

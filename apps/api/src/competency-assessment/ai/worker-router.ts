@@ -32,6 +32,7 @@ import {
   extendCourseSuggestion
 } from "../../competencies/ai/jobs.js";
 import { claimRoadmap, completeRoadmap, createRoadmapExpiry, extendRoadmap } from "../../roadmap/jobs.js";
+import { claimSyllabusJob, completeSyllabusJob, createSyllabusHousekeeping, extendSyllabusJob } from "../../competencies/syllabus/jobs.js";
 import { assessmentComment, notifyInTransaction } from "../../notifications/notify.js";
 import {
   assistantWorkerJob,
@@ -131,6 +132,7 @@ export function createCompetencyWorkerRouter(pool: DatabasePool | undefined, aiW
   const careerHousekeeping = createCareerSuggestionExpiry();
   const graduationHousekeeping = createGraduationAdviceExpiry();
   const courseHousekeeping = createCourseSuggestionExpiry();
+  const syllabusHousekeeping = createSyllabusHousekeeping();
   const roadmapHousekeeping = createRoadmapExpiry();
   const assistantHousekeeping = createAssistantExpiry();
   const knowledgeHousekeeping = createKnowledgeExpiry();
@@ -197,6 +199,7 @@ export function createCompetencyWorkerRouter(pool: DatabasePool | undefined, aiW
     await careerHousekeeping(db);
     await graduationHousekeeping(db);
     await courseHousekeeping(db);
+    await syllabusHousekeeping(db);
     await roadmapHousekeeping(db);
     // Never fails a claim: an error is logged by its code and the next run tries again.
     await promote(db, kinds);
@@ -248,6 +251,9 @@ export function createCompetencyWorkerRouter(pool: DatabasePool | undefined, aiW
     if (kinds.includes(COMPETENCY_COURSE_SUGGESTION_KIND)) {
       const course = await claimCourseSuggestion(db, randomUUID());
       if (course) { res.json({ job: workerJob(COMPETENCY_COURSE_SUGGESTION_KIND, course) }); return; }
+      // Đề cương chi tiết (2026-12-03): its outcomes, catalog and skills jobs, on the same kind.
+      const syllabus = await claimSyllabusJob(db, randomUUID());
+      if (syllabus) { res.json({ job: workerJob(COMPETENCY_COURSE_SUGGESTION_KIND, syllabus) }); return; }
     }
     // Embeddings of the knowledge index last: background work no one waits for.
     if (kinds.includes(KNOWLEDGE_EMBEDDING_KIND)) {
@@ -298,6 +304,7 @@ export function createCompetencyWorkerRouter(pool: DatabasePool | undefined, aiW
       [id, body.data.leaseToken, AI_JOB_LEASE_MINUTES]);
     const leaseUntil = result.rows[0]?.leaseUntil ?? await extendCareerSuggestion(db, id, body.data.leaseToken)
       ?? await extendGraduationAdvice(db, id, body.data.leaseToken) ?? await extendCourseSuggestion(db, id, body.data.leaseToken)
+      ?? await extendSyllabusJob(db, id, body.data.leaseToken)
       ?? await extendRoadmap(db, id, body.data.leaseToken) ?? await extendAssistantAnswer(db, id, body.data.leaseToken)
       ?? await extendKnowledgeEmbedding(db, id, body.data.leaseToken);
     if (!leaseUntil) throw new WorkerError("job_expired", 409);
@@ -326,7 +333,8 @@ export function createCompetencyWorkerRouter(pool: DatabasePool | undefined, aiW
         const career = await completeCareerSuggestion(client, id, input);
         const graduation = career === "missing" ? await completeGraduationAdvice(client, id, input) : career;
         const course = graduation === "missing" ? await completeCourseSuggestion(client, id, input) : graduation;
-        const roadmap = course === "missing" ? await completeRoadmap(client, id, input) : course;
+        const syllabus = course === "missing" ? await completeSyllabusJob(client, id, input, db) : course;
+        const roadmap = syllabus === "missing" ? await completeRoadmap(client, id, input) : syllabus;
         const answer = roadmap === "missing" ? await completeAssistantAnswer(client, id, input) : roadmap;
         const outcome = answer === "missing" ? await completeKnowledgeEmbedding(client, id, input) : answer;
         if (outcome !== "ok") throw new WorkerError("job_expired", 409);

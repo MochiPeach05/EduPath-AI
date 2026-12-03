@@ -31,12 +31,64 @@ export type Cohort = { cohortCode: string; courseCount: number };
  * it. `mergedFrom` names the cohorts whose own configuration was replaced when the courses were shared.
  */
 export type CompetencyCourse = { id: string; code: string; name: string; credits: number; type: string; block: string; specialty: string; cohorts: string[];
-  status: CourseStatus; configId: string | null; version: string | null; skillCount: number; totalWeight: number; mergedFrom: string[] };
+  status: CourseStatus; configId: string | null; version: string | null; skillCount: number; totalWeight: number; mergedFrom: string[];
+  /** Đề cương chi tiết (AD-SYL-05, 2026-12-03); absent from an older API, null without one. */
+  syllabus?: SyllabusSummary | null };
+
+/**
+ * Where a course's đề cương chi tiết is (AD-SYL-06, 07): stored (kept, AI off), unreadable (no text: a scan), reading (the
+ * AI reads its learning outcomes), waiting (the import's catalog step adds missing skills), linking (the AI sets the
+ * course's skills), done, failed.
+ */
+export type SyllabusState = "stored" | "unreadable" | "reading" | "waiting" | "linking" | "done" | "failed";
+export type SyllabusSummary = { filename: string; contentType: string; fileSize: number; importedAt: string; state: SyllabusState; errorCode: string | null };
+export type SyllabusOutcome = { code: string; text: string };
+export type SyllabusDetail = SyllabusSummary & {
+  updatedAt: string; detectedCode: string | null; codeSource: "content" | "file_name" | null; detectedName: string | null; importedBy: string | null;
+  outcomes: { knowledge: SyllabusOutcome[]; skills: SyllabusOutcome[]; attitudes: SyllabusOutcome[] } | null;
+  /** What the AI gave the course: applied (these skills and weights) or empty (no catalog skill fitted; nothing changed). */
+  applied: { status: "applied" | "empty"; items: { skillName: string; percent: number; reason: string }[] } | null;
+  /** Skills the import added to Cấu hình năng lực for this course. */
+  addedSkills: { name: string; groupName: string | null }[];
+};
+export type SyllabusUploadStatus = "ready" | "unreadable" | "not_found" | "ambiguous" | "mismatch" | "duplicate" | "unsupported" | "too_large" | "broken";
+/** One file of an import preview (AD-SYL-03). */
+export type SyllabusUploadItem = { id: string; seq: number; filename: string; size: number; kind: "docx" | "pdf" | null; code: string | null;
+  codeSource: "content" | "file_name" | null; detectedName: string | null; status: SyllabusUploadStatus; message: string; saveable: boolean; replaces: boolean;
+  course: { id: string; code: string; name: string; cohorts: string[] } | null };
+/** The newest import and how far its AI work is. */
+export type SyllabusBatch = { id: string; phase: "reading" | "catalog" | "linking" | "done"; createdAt: string; finishedAt: string | null; createdBy: string | null;
+  catalogError: string | null; total: number; reading: number; waiting: number; linking: number; done: number; failed: number; unreadable: number; stored: number;
+  addedSkills: string[] };
+export const SYLLABUS_API = `/api/admin/competencies/syllabi`;
+/** AD-SYL-05: the course's file, downloaded from its row. */
+export const syllabusFileUrl = (courseId: string) => `/api/admin/competencies/courses/${encodeURIComponent(courseId)}/syllabus`;
+/** The largest file the server takes. */
+export const SYLLABUS_MAX_BYTES = 10 * 1024 * 1024;
+export const syllabusStateLabels: Record<SyllabusState, string> = {
+  stored: "Đã lưu, chưa phân tích", unreadable: "Không đọc được nội dung", reading: "AI đang đọc chuẩn đầu ra…",
+  waiting: "AI đang thống nhất kỹ năng…", linking: "AI đang cập nhật kỹ năng…", done: "Đã cập nhật kỹ năng", failed: "AI chưa xử lý được",
+};
+/** Why the AI could not finish a syllabus. */
+export const syllabusErrorTexts: Record<string, string> = {
+  no_outcomes: "đề cương không có chuẩn đầu ra đọc được",
+  invalid_ai_output: "AI trả lời sai định dạng",
+  worker_timeout: "AI quá thời gian xử lý",
+  no_candidate_skills: "chưa có kỹ năng nào trong Cấu hình năng lực",
+  no_active_groups: "chưa có nhóm năng lực đang sử dụng",
+  skill_unavailable: "kỹ năng AI chọn đang ngừng sử dụng",
+  group_unavailable: "nhóm năng lực AI chọn đang ngừng sử dụng",
+  course_not_found: "môn học không còn trong chương trình đào tạo",
+};
+/** "Word" or "PDF" for a syllabus file. */
+export const syllabusKind = (contentType: string) => (contentType === "application/pdf" ? "PDF" : "Word");
 /** groupNames: every group of the skill, the first one first (2026-10-22); an older API sends groupName only. */
 export type CourseLink = { skillId: string; skillName: string; groupId: string; groupName: string; groupNames?: string[]; isActive: boolean; weight: number };
 export const linkGroupNames = (link: Pick<CourseLink, "groupName" | "groupNames">) => link.groupNames?.length ? link.groupNames.join(", ") : link.groupName;
 export type CourseDetail = { courseId: string; courseCode: string; courseName: string; credits: number; cohorts: string[]; configId: string | null;
-  status: CourseStatus; version: string | null; note: string; mergedFrom: string[]; links: CourseLink[]; history: EventEntry[] };
+  status: CourseStatus; version: string | null; note: string; mergedFrom: string[]; links: CourseLink[]; history: EventEntry[];
+  /** Đề cương chi tiết (2026-12-03); absent from an older API. */
+  syllabus?: SyllabusDetail | null };
 export type CompetencySummary = { cohort: string; courseCount: number; activeCount: number; draftCount: number; archivedCount: number; missingCount: number; skillCount: number;
   unlinkedSkillCount: number; warnings: { code: string; message: string; courseCode?: string }[] };
 
@@ -118,6 +170,9 @@ const failures: Record<string, string> = {
   skill_already_linked: "Có kỹ năng đã được liên kết với môn học. Hãy kiểm tra lại danh sách.",
   group_required: "Hãy chọn nhóm năng lực cho kỹ năng chưa có cấu hình năng lực.",
   confirmation_mismatch: "Nội dung nhập để xác nhận chưa đúng.",
+  syllabus_upload_empty: "Không có file nào lưu được. Hãy chọn lại file đề cương chi tiết.",
+  syllabus_not_found: "Môn học chưa có đề cương chi tiết.",
+  syllabus_too_large: "File lớn hơn 10 MB. Hãy chọn file nhỏ hơn.",
 };
 
 /** The JSON of a competency response; a failure is worded by admin-errors.ts, these pages' texts and the server's detail lines first. */

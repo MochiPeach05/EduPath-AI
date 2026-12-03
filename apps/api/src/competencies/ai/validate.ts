@@ -49,6 +49,8 @@ const linksOutput = z.object({
 }).strict();
 const weightsOutput = z.object({ weights: z.array(z.object({ skillKey: key, percent, reason: raw }).strict()).max(300) }).strict();
 const fullOutput = z.object({ links: z.array(z.object({ skillKey: key, groupKey: key, percent, reason: raw }).strict()).max(L.links) }).strict();
+// Mode syllabus: the linked skills come back too, every item with a percent.
+const syllabusOutput = z.object({ links: z.array(z.object({ skillKey: key, groupKey: key, percent, reason: raw }).strict()).max(300) }).strict();
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -190,6 +192,36 @@ export function validateCourseAiOutput(output: unknown, context: CourseAiContext
       isNewSkill: false, percent: percents[index]!, reason: item.reason
     }));
     return { ok: true, result: { mode: "full", items, returned, dropped: returned - items.length, modelTotal: kept.length ? modelTotal : null } };
+  }
+
+  if (context.mode === "syllabus") {
+    // AD-SYL-07 (2026-12-03): catalog skills only; a linked skill the model left out stays with 0%. When every percent is
+    // 0 (no catalog skill fits the syllabus) nothing is spread evenly: the course keeps its configuration.
+    const parsed = syllabusOutput.safeParse(output);
+    if (!parsed.success) return fail(parsed.error);
+    const given: number[] = [];
+    for (const item of parsed.data.links) {
+      const entry = byKey.get(item.skillKey);
+      if (!entry || used.has(entry.id)) continue;
+      used.add(entry.id);
+      items.push({ skillId: entry.id, skillName: entry.name, groupId: groupOf(entry, item.groupKey), hasProfile: entry.groupId !== null || linkedIds.has(entry.id),
+        isNewSkill: false, percent: null, reason: reasonOf(item.reason) });
+      given.push(Number.isFinite(item.percent) ? Math.min(100, Math.max(0, item.percent)) : 0);
+    }
+    const returned = parsed.data.links.length;
+    const kept = items.length;
+    if (returned > 0 && !kept) return { ok: false, reason: "no_valid_items", path: "" };
+    for (const link of context.linked) {
+      if (used.has(link.id)) continue;
+      used.add(link.id);
+      items.push({ skillId: link.id, skillName: link.name, groupId: context.skills.find((entry) => entry.id === link.id)?.groupId ?? null,
+        hasProfile: true, isNewSkill: false, percent: null, reason: "" });
+      given.push(0);
+    }
+    const modelTotal = given.reduce((sum, value) => sum + value, 0);
+    const percents = modelTotal > 0 ? normalizePercents(given) : given.map(() => 0);
+    percents.forEach((value, index) => { items[index]!.percent = value; });
+    return { ok: true, result: { mode: "syllabus", items, returned, dropped: returned - kept, modelTotal } };
   }
 
   const parsed = linksOutput.safeParse(output);
