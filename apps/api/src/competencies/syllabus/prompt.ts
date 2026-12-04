@@ -13,12 +13,16 @@ import type { JsonSchema } from "../../competency-assessment/ai/schema.js";
 import type { AiOptions } from "../ai/prompt.js";
 
 export const OUTCOMES_PROMPT_VERSION = "syllabus-clo-v1";
-export const CATALOG_PROMPT_VERSION = "syllabus-catalog-v1";
+export const CATALOG_PROMPT_VERSION = "syllabus-catalog-v2";
 /** Thinking off; the answer is short. num_ctx as the other kinds, so a local model would not be reloaded. */
 export const SYLLABUS_AI_OPTIONS: AiOptions = { num_ctx: 16384, num_predict: 4096, temperature: 0.2, top_p: 0.95, top_k: 64 };
 
 export const OUTCOME_LIMITS = { perKind: 8, code: 20, text: 220, promptText: 200 } as const;
-export const CATALOG_LIMITS = { additions: 15, name: 80, description: 220, catalogDescription: 100, courseOutcomes: 8 } as const;
+/**
+ * name: the whole skill name with the Vietnamese meaning of an abbreviation in brackets (the catalog's own limit is 100);
+ * shortName: what the AI writes as the name; meaning: its Vietnamese meaning, put in brackets after the name.
+ */
+export const CATALOG_LIMITS = { additions: 15, name: 100, shortName: 60, meaning: 60, description: 220, catalogDescription: 100, courseOutcomes: 8 } as const;
 
 export type OutcomeItem = { code: string; text: string };
 export type SyllabusOutcomes = { knowledge: OutcomeItem[]; skills: OutcomeItem[]; attitudes: OutcomeItem[] };
@@ -72,7 +76,7 @@ const CATALOG_SYSTEM = `Bạn là chuyên gia xây dựng khung năng lực cho 
 Quy tắc:
 1. Trước hết đối chiếu với danh mục ở mục [2]: kỹ năng đã có kỹ năng cùng nghĩa hoặc gần nghĩa (khác cách viết, thêm bớt tên công cụ, viết tắt, tiếng Anh hay tiếng Việt) thì không thêm.
 2. Chỉ thêm kỹ năng là nội dung chính mà ít nhất một học phần trực tiếp rèn luyện theo đề cương. Không thêm kỹ năng chung chung (tư duy, tự học, học tập suốt đời, đạo đức nghề nghiệp, trách nhiệm, thái độ) và không thêm kiến thức lý thuyết thuần túy.
-3. Tên kỹ năng theo cách gọi thực tế trong nghề và trên thị trường lao động: ngắn gọn (2 đến 6 từ), là cụm danh từ, không mở đầu bằng "Kỹ năng". Giữ tên tiếng Anh thông dụng của công nghệ (ví dụ "Lập trình PHP", "Thiết kế cơ sở dữ liệu", "Kiểm thử tự động", "Git"). Viết tắt thì ghi nghĩa tiếng Việt trong ngoặc, ví dụ "UML (ngôn ngữ mô hình hóa thống nhất)".
+3. Tên kỹ năng theo cách gọi thực tế trong nghề và trên thị trường lao động: ngắn gọn (2 đến 6 từ), là cụm danh từ, không mở đầu bằng "Kỹ năng", không có ngoặc. Giữ tên tiếng Anh thông dụng của công nghệ (ví dụ "Lập trình PHP", "Thiết kế cơ sở dữ liệu", "Kiểm thử tự động", "Git"). Trường "meaning" là nghĩa tiếng Việt ngắn của tên (tối đa ${CATALOG_LIMITS.meaning} ký tự): bắt buộc điền khi tên có chữ viết tắt hoặc ghép chữ cái đầu mà người đọc khó hiểu (ví dụ CI/CD, OOP, SIEM), để chuỗi rỗng khi tên đã dễ hiểu. Phần nghĩa viết bằng tiếng Việt và giải thích kỹ năng đó là gì, không chỉ liệt kê lại các tên tiếng Anh; ví dụ name "CI/CD" với meaning "tích hợp và triển khai liên tục", name "UML/BPMN" với meaning "vẽ sơ đồ hệ thống và quy trình". Hệ thống ghép thành "CI/CD (tích hợp và triển khai liên tục)"; tên có chữ viết tắt mà thiếu "meaning" sẽ bị loại.
 4. Đồng bộ giữa các học phần: mỗi kỹ năng chỉ có một tên, dùng chung cho mọi học phần rèn kỹ năng đó; nhiều học phần cùng rèn một kỹ năng thì gộp thành một mục và ghi đủ các học phần ở "courses". Không tạo kỹ năng riêng cho từng học phần khi có thể dùng chung một kỹ năng.
 5. Mức khái quát vừa phải, đủ để nhiều học phần cùng dùng: không quá rộng (ví dụ "Công nghệ thông tin") và không quá hẹp (một chương, một bài, một lệnh).
 6. groupKey là khóa nhóm năng lực ở mục [1] phù hợp nhất với kỹ năng.
@@ -81,7 +85,7 @@ Quy tắc:
 9. Tối đa ${CATALOG_LIMITS.additions} kỹ năng. Danh mục đã đủ thì trả về danh sách rỗng: đó là câu trả lời đúng.
 10. Viết tiếng Việt có dấu đầy đủ; chỉ viết văn bản thuần, không dùng markdown hay emoji.
 
-Chỉ trả về một đối tượng JSON gồm "additions" (các mục { name, groupKey, description, courses }, có thể rỗng), không thêm bất kỳ văn bản nào bên ngoài JSON.`;
+Chỉ trả về một đối tượng JSON gồm "additions" (các mục { name, meaning, groupKey, description, courses }, có thể rỗng), không thêm bất kỳ văn bản nào bên ngoài JSON.`;
 
 export type CatalogCourse = { key: string; courseId: string; code: string; name: string; outcomes: SyllabusOutcomes };
 export type CatalogGroup = { key: string; id: string; name: string };
@@ -111,7 +115,8 @@ export function buildCatalogInput(source: { groups: readonly { id: string; name:
   lines.push("", "=== KẾT THÚC DỮ LIỆU ===", "", "Hãy xác định các kỹ năng cần bổ sung vào danh mục theo đúng cấu trúc JSON đã mô tả. Danh mục đã đủ thì trả về \"additions\": [].");
   const courseKeys = courses.map((course) => course.key);
   const addition = object({
-    name: text(CATALOG_LIMITS.name),
+    name: text(CATALOG_LIMITS.shortName),
+    meaning: { type: "string", maxLength: CATALOG_LIMITS.meaning },
     groupKey: { type: "string", enum: groups.map((group) => group.key) },
     description: text(CATALOG_LIMITS.description),
     courses: { type: "array", minItems: 1, maxItems: courseKeys.length, items: { type: "string", enum: courseKeys } },

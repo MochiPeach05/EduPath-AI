@@ -12,7 +12,7 @@ import { CATALOG_LIMITS, OUTCOME_LIMITS, type CatalogGroup, type OutcomeItem, ty
 const raw = z.string().max(4000);
 const outcomeItem = z.object({ code: z.string().max(200).optional(), text: raw }).strip();
 const outcomesOutput = z.object({ knowledge: z.array(outcomeItem).max(100), skills: z.array(outcomeItem).max(100), attitudes: z.array(outcomeItem).max(100) }).strip();
-const catalogOutput = z.object({ additions: z.array(z.object({ name: raw, groupKey: z.string().max(16), description: raw.optional(), courses: z.array(z.string().max(16)).max(500) }).strip()).max(100) }).strip();
+const catalogOutput = z.object({ additions: z.array(z.object({ name: raw, meaning: raw.optional(), groupKey: z.string().max(16), description: raw.optional(), courses: z.array(z.string().max(16)).max(500) }).strip()).max(100) }).strip();
 
 const words = (value: string) => fold(value.replace(/\s+/g, " ").trim());
 
@@ -48,11 +48,68 @@ export function storedOutcomes(value: unknown): SyllabusOutcomes | null {
   return { knowledge: list(record.knowledge), skills: list(record.skills), attitudes: list(record.attitudes) };
 }
 
+/** Brackets of a name open and close in order (a name cut at the length limit inside its meaning is dropped). */
+function balanced(value: string): boolean {
+  let depth = 0;
+  for (const char of value) {
+    if (char === "(") depth += 1;
+    else if (char === ")" && (depth -= 1) < 0) return false;
+  }
+  return depth === 0;
+}
+
+const tokensOf = (value: string) => value.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+/** An abbreviation: two or more capital letters, digits allowed after them (MERN, CI, SIEM, ES6). */
+const ABBREVIATION = /^[A-Z]{2,}[0-9]*$/;
+/** A Vietnamese letter (a mark, or đ): a meaning written only in English has none. */
+const VIETNAMESE_LETTER = /[ăâđêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/iu;
+
+/**
+ * The user's naming rule (16/11, said again 4/12 about "MERN stack"): a skill keeps its English name, and an abbreviation
+ * that is hard to understand carries its meaning in Vietnamese in brackets after the name, "UML/BPMN (vẽ sơ đồ hệ thống
+ * và quy trình)". True when a NEW name has an abbreviation that no skill of the catalog uses (so readers know it from
+ * there) and no bracketed Vietnamese meaning at its end; such a name is not added.
+ */
+export function needsMeaning(name: string, catalogNames: readonly string[]): boolean {
+  const meaning = name.match(/\(([^()]+)\)\s*$/u)?.[1] ?? "";
+  if (VIETNAMESE_LETTER.test(meaning)) return false;
+  const known = new Set(catalogNames.flatMap(tokensOf));
+  return tokensOf(name.replace(/\([^()]*\)/gu, " ")).some((token) => ABBREVIATION.test(token) && !known.has(token));
+}
+
+const TRAILING_MEANING = /\s*\(([^()]*)\)\s*$/u;
+/** The name without the meaning in brackets at its end ("CI/CD (tích hợp và triển khai liên tục)" → "CI/CD"). */
+export const plainName = (name: string) => name.replace(TRAILING_MEANING, "").trim();
+
+/** At most max characters, cut at a word end and without a trailing separator. */
+function shorten(value: string, max: number): string {
+  const text = value.replace(/\s+/g, " ").trim();
+  if (text.length <= max) return text;
+  const space = text.slice(0, max + 1).lastIndexOf(" ");
+  return (space > 0 ? text.slice(0, space) : text.slice(0, max)).replace(/[\s,;:.\-–]+$/u, "");
+}
+
+/**
+ * The skill's name as the catalog keeps it: the AI's plain name with the Vietnamese meaning it gave in brackets after it,
+ * "CI/CD (tích hợp và triển khai liên tục)", but only for a name that has an abbreviation. A bracket the AI wrote in the
+ * name itself stays when it is in Vietnamese; one in English (a list of the technologies) gives way to the meaning. The
+ * meaning is shortened to fit the 100 characters of a skill name, or left out when no room is left.
+ */
+export function skillNameWithMeaning(name: string, meaning: string): string {
+  const own = name.match(TRAILING_MEANING);
+  if (own && VIETNAMESE_LETTER.test(own[1]!)) return name;
+  const base = plainName(name);
+  if (!tokensOf(base).some((token) => ABBREVIATION.test(token))) return name;
+  const short = shorten(meaning.replace(/[()]/g, " "), Math.min(CATALOG_LIMITS.meaning, CATALOG_LIMITS.name - base.length - 3));
+  return short.length >= 6 && VIETNAMESE_LETTER.test(short) ? `${base} (${short})` : name;
+}
+
 export type CatalogAddition = { name: string; groupId: string; description: string; courseIds: string[] };
 
 /**
- * The catalog step's additions: a clean name (no "Kỹ năng" prefix), a known group (else the first), a description and at
- * least one known course. Two additions that only vary one name ("Lập trình PHP" and "PHP") become one, with both courses.
+ * The catalog step's additions: a clean name (no "Kỹ năng" prefix) with the Vietnamese meaning of an abbreviation in
+ * brackets, a known group (else the first), a description and at least one known course. Two additions that only vary one
+ * name ("Lập trình PHP" and "PHP") become one, with both courses; names are compared without their meanings.
  */
 export function validateCatalog(output: unknown, input: { groups: readonly CatalogGroup[]; courses: readonly { key: string; courseId: string }[] }): CatalogAddition[] | null {
   const parsed = catalogOutput.safeParse(output);
@@ -62,13 +119,17 @@ export function validateCatalog(output: unknown, input: { groups: readonly Catal
   const fallback = input.groups[0]?.id;
   const additions: CatalogAddition[] = [];
   for (const item of parsed.data.additions) {
-    const name = cleanNewSkillName(sanitizeText(item.name, CATALOG_LIMITS.name));
-    if (!name || words(name).length < 2 || hasForbiddenContent(name)) continue;
+    const cleaned = cleanNewSkillName(sanitizeText(item.name, CATALOG_LIMITS.name));
+    if (!cleaned || words(cleaned).length < 2 || hasForbiddenContent(cleaned) || !balanced(cleaned)) continue;
+    const meaning = sanitizeText(item.meaning ?? "", CATALOG_LIMITS.meaning * 2);
+    const name = meaning && !hasForbiddenContent(meaning) ? skillNameWithMeaning(cleaned, meaning) : cleaned;
     const courseIds = [...new Set(item.courses.map((key) => courses.get(key.trim())).filter((id): id is string => Boolean(id)))];
     const groupId = groups.get(item.groupKey.trim()) ?? fallback;
     if (!courseIds.length || !groupId) continue;
     const description = sanitizeText(item.description ?? "", CATALOG_LIMITS.description);
-    const same = additions.find((other) => words(other.name) === words(name)) ?? similarSkill(name, additions);
+    const plain = plainName(name);
+    const same = additions.find((other) => words(plainName(other.name)) === words(plain))
+      ?? similarSkill(plain, additions.map((other) => ({ name: plainName(other.name), other })))?.other;
     if (same) {
       for (const id of courseIds) if (!same.courseIds.includes(id)) same.courseIds.push(id);
       continue;

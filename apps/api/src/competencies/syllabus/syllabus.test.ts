@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { buildCourseAiInput, type CourseAiSource } from "../ai/prompt.js";
 import { courseAiContextFromInput, validateCourseAiOutput } from "../ai/validate.js";
 import { cleanText, detectCode, detectName, docxText, foldSameLength, pdfPageText, readSyllabus, syllabusExcerpt } from "./extract.js";
-import { buildCatalogInput, buildOutcomesInput } from "./prompt.js";
+import { buildCatalogInput, buildOutcomesInput, CATALOG_LIMITS } from "./prompt.js";
 import { matchCourse } from "./repository.js";
-import { validateCatalog, validateOutcomes } from "./validate.js";
+import { needsMeaning, plainName, skillNameWithMeaning, validateCatalog, validateOutcomes } from "./validate.js";
 
 // Đề cương chi tiết (AD-SYL-01…07, 2026-12-03). Synthetic syllabi in the VLU template's shape; no real document.
 const SYLLABUS = `TRƯỜNG ĐẠI HỌC VĂN LANG
@@ -110,6 +110,39 @@ describe("the syllabus AI", () => {
       { name: "Tư duy", groupKey: "G9", description: "", courses: ["C99"] },
     ] }, input);
     expect(additions).toEqual([{ name: "Lập trình PHP", groupId: "g-cm", description: "Viết ứng dụng web bằng PHP.", courseIds: ["a", "b"] }]);
+    // A name cut inside its bracketed meaning (longer than the limit) is dropped, not stored half-written.
+    expect(validateCatalog({ additions: [{ name: `CI/CD (${"tích hợp và triển khai liên tục ".repeat(5)}`, groupKey: "G1", description: "", courses: ["C01"] }] }, input)).toEqual([]);
+    expect(CATALOG_LIMITS.name).toBe(100);
+    // The meaning the AI gives goes in brackets after the name of an abbreviation; one in English is not a meaning, and a name
+    // without an abbreviation needs none.
+    const named = validateCatalog({ additions: [
+      { name: "CI/CD", meaning: "tích hợp và triển khai liên tục", groupKey: "G1", description: "", courses: ["C01"] },
+      { name: "MERN stack (MongoDB, ExpressJS, ReactJS, NodeJS)", meaning: "bộ công nghệ web gồm MongoDB, Express, React, Node.js", groupKey: "G1", description: "", courses: ["C01"] },
+      { name: "Thiết kế đồ họa", meaning: "không cần", groupKey: "G1", description: "", courses: ["C02"] },
+      { name: "OOP", meaning: "object oriented programming", groupKey: "G1", description: "", courses: ["C02"] },
+    ] }, input)!;
+    expect(named.map((item) => item.name)).toEqual(["CI/CD (tích hợp và triển khai liên tục)", "MERN stack (bộ công nghệ web gồm MongoDB, Express, React, Node.js)", "Thiết kế đồ họa", "OOP"]);
+    expect(plainName("CI/CD (tích hợp và triển khai liên tục)")).toBe("CI/CD");
+    const long = skillNameWithMeaning("SIEM", "giám sát sự kiện bảo mật của hệ thống thông tin trong toàn doanh nghiệp lớn nhỏ");
+    expect(long.length).toBeLessThanOrEqual(100);
+    expect(long).toMatch(/^SIEM \(giám sát sự kiện bảo mật[^)]*[^\s,;:.)]\)$/);
+  });
+
+  it("holds a new name to the naming rule: an abbreviation the catalog does not use needs its Vietnamese meaning in brackets", () => {
+    const catalog = ["SQL", "HTML/CSS", "API (giao tiếp giữa các phần mềm)", "Mobile UI", "Node.js/Java/.NET"];
+    // MERN and CI/CD are not in the catalog: bare, or with only an English note, the name is not added ("MERN stack" bare was).
+    expect(needsMeaning("MERN stack", catalog)).toBe(true);
+    expect(needsMeaning("MERN stack (MongoDB, Express, React, Node)", catalog)).toBe(true);
+    expect(needsMeaning("CI/CD", catalog)).toBe(true);
+    // With the meaning in Vietnamese after the name, or when the catalog already uses the abbreviation, the name stands.
+    expect(needsMeaning("MERN stack (phát triển web với MongoDB, Express, React, Node.js)", catalog)).toBe(false);
+    expect(needsMeaning("CI/CD (tích hợp và triển khai liên tục)", catalog)).toBe(false);
+    expect(needsMeaning("Tối ưu SQL", catalog)).toBe(false);
+    expect(needsMeaning("Thiết kế Mobile UI", catalog)).toBe(false);
+    // English and mixed-case names are kept as they are.
+    expect(needsMeaning("Machine learning", catalog)).toBe(false);
+    expect(needsMeaning("Phát triển iOS với Swift", catalog)).toBe(false);
+    expect(needsMeaning("Thiết kế đồ họa", catalog)).toBe(false);
   });
 
   it("gives the syllabus the say in mode syllabus: a linked skill it leaves out leaves the course", () => {

@@ -20,7 +20,7 @@ import { CompetencyRepository } from "../repository.js";
 import { buildSyllabusCourseInput, loadCourseAiShared, loadSyllabusCatalog } from "../ai/jobs.js";
 import { courseAiContextFromInput, normalizePercents, similarSkill, validateCourseAiOutput, type StoredCourseAiResult } from "../ai/validate.js";
 import { buildCatalogInput, buildOutcomesInput, type CatalogInput, type SyllabusOutcomes } from "./prompt.js";
-import { storedOutcomes, validateCatalog, validateOutcomes } from "./validate.js";
+import { needsMeaning, plainName, storedOutcomes, validateCatalog, validateOutcomes } from "./validate.js";
 
 type Db = Pick<DatabasePool, "query">;
 type Kind = "outcomes" | "catalog" | "links";
@@ -194,7 +194,8 @@ async function currentSyllabus(client: PoolClient, job: JobRow, state: string) {
 /**
  * The catalog step's additions become skills of Cấu hình năng lực: a name the catalog already has (whitespace, case and
  * accents ignored, or only a variant of it) is that skill, given a profile in the chosen group if it had none; a new name
- * is added to the shared catalog (Kỹ năng) with its description, and gets its profile.
+ * is added to the shared catalog (Kỹ năng) with its description, and gets its profile. A new name with an abbreviation the
+ * catalog does not use and no Vietnamese meaning in brackets is left out (the user's naming rule); counted as unexplained.
  */
 async function addCatalogSkills(client: PoolClient, repository: CompetencyRepository, actor: AuthenticatedUser, batchId: string, input: CatalogInput, output: unknown) {
   const additions = validateCatalog(output, input);
@@ -205,8 +206,11 @@ async function addCatalogSkills(client: PoolClient, repository: CompetencyReposi
   const groups = new Map(input.groups.map((group) => [group.id, group.name]));
   const added: { skillId: string; name: string; groupName: string | null; courseCodes: string[]; created: boolean }[] = [];
   const fold = (value: string) => foldText(value).replace(/\s+/g, " ").trim();
+  let unexplained = 0;
   for (const addition of additions) {
-    const existing = catalog.find((skill) => fold(skill.name) === fold(addition.name)) ?? similarSkill(addition.name, catalog);
+    // Compared without the meaning in brackets, so "CI/CD (tích hợp và triển khai liên tục)" is the skill "CI/CD".
+    const existing = catalog.find((skill) => fold(plainName(skill.name)) === fold(plainName(addition.name))) ?? similarSkill(plainName(addition.name), catalog);
+    if (!existing && needsMeaning(addition.name, catalog.map((skill) => skill.name))) { unexplained += 1; continue; }
     let skillId = existing?.id ?? null;
     let created = false;
     if (!skillId) {
@@ -222,7 +226,7 @@ async function addCatalogSkills(client: PoolClient, repository: CompetencyReposi
     }
   }
   await client.query(`UPDATE ad_comp_syllabus_batches SET added_skills=added_skills||$2::jsonb,updated_at=now() WHERE id=$1`, [batchId, JSON.stringify(added)]);
-  return { proposed: additions.length, added: added.length };
+  return { proposed: additions.length, added: added.length, unexplained };
 }
 
 /**
