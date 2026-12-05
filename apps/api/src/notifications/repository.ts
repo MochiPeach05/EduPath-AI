@@ -223,7 +223,7 @@ export async function findAnnouncement(db: Db, id: string): Promise<Announcement
 
 export type AnnouncementInput = {
   title: string; body: string; link: string | null; target: AnnouncementTarget;
-  /** The Khoa (default) or EduPath AI: the bell's "Từ Khoa" or "Hệ thống", and the email's last line. */
+  /** EduPath AI (default since 2026-12-06) or the Khoa (announcements sent before): the bell's "Hệ thống" or "Từ Khoa", and the email's last line. */
   sender?: AnnouncementSender;
 };
 /** Email with the announcement (AD-NOTI-04): from the actor's school mailbox, whose permission the caller checked. */
@@ -243,7 +243,7 @@ export async function sendAnnouncement(client: Pick<PoolClient, "query">, actorI
   // Picked students: the announcement keeps those it really reached (an account locked meanwhile is left out).
   const target: AnnouncementTarget = input.target.students?.length
     ? { cohorts: [], majors: [], students: recipients } : { cohorts: input.target.cohorts, majors: input.target.majors };
-  const sender: AnnouncementSender = input.sender ?? "khoa";
+  const sender: AnnouncementSender = input.sender ?? "edupath";
   await client.query(
     `INSERT INTO ad_announcements(id,title,body,link,target,recipients,created_by,sender) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8)`,
     [id, input.title, input.body, input.link, JSON.stringify(target), recipients.length, actorId, sender]);

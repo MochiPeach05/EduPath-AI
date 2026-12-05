@@ -13,10 +13,10 @@ describe("the email a student receives for an announcement (AD-NOTI-04, 2026-11-
     expect(message.html).toContain("Xin chào <strong>Trần Minh An</strong>,");
     expect(message.html).toContain(">Lịch đăng ký học phần HK2</h1>");
     // The line above the title, who and when under it, the school's way of signing.
-    expect(message.html).toContain(">THÔNG BÁO CỦA KHOA</p>");
-    expect(message.html).toContain(">Khoa Công nghệ Thông tin · 08:30 29/11/2026</p>");
+    expect(message.html).toContain(">THÔNG BÁO TỪ EDUPATH AI</p>");
+    expect(message.html).toContain(">EduPath AI · 08:30 29/11/2026</p>");
     expect(message.html).toContain(">Thân mến,</p>");
-    expect(message.html).toContain(">KHOA CÔNG NGHỆ THÔNG TIN</p>");
+    expect(message.html).toContain(">EDUPATH AI</p>");
     expect(message.html).toContain("Đăng ký mở từ 01/12.<br>Hạn chót 05/12.</p>");
     expect(message.html).toContain("Xem kế hoạch &#60;trước&#62; khi đăng ký.");
     expect(message.html).toContain('href="https://edupath.example/dashboard#plans"');
@@ -28,20 +28,23 @@ describe("the email a student receives for an announcement (AD-NOTI-04, 2026-11-
     const message = announcementMailMessage({ to: "a@example.edu", name: null, title: "T", body: "B", link: "javascript:alert(1)" }, "https://edupath.example");
     expect(message.html).toContain("Xin chào bạn,");
     // Without a moment the line names the sender alone.
-    expect(message.html).toContain(">Khoa Công nghệ Thông tin</p>");
+    expect(message.html).toContain(">EduPath AI</p>");
     expect(message.html).toContain('href="https://edupath.example/dashboard"');
     expect(message.html).toContain(">Mở EduPath AI</a>");
     expect(announcementSubject("Tiêu đề\nhai dòng")).toBe("[EduPath AI] Tiêu đề hai dòng");
   });
 
-  it("signs an announcement sent under EduPath AI's name as EduPath AI, never the Khoa (2026-11-25)", () => {
+  it("signs as EduPath AI, never the Khoa (2026-11-25; every new announcement since 2026-12-06)", () => {
     const own = announcementMailMessage({ to: "a@example.edu", name: "An", title: "T", body: "B", link: null, sender: "edupath" }, "https://edupath.example");
     expect(own.html).toContain(">THÔNG BÁO TỪ EDUPATH AI</p>");
     expect(own.html).toContain(">EDUPATH AI</p>");
     expect(own.html).toContain("Bạn cũng xem được thông báo này ở chuông thông báo trên EduPath AI.");
     expect(own.html).not.toContain("Khoa");
     expect(own.text).not.toContain("Khoa");
-    const khoa = announcementMailMessage({ to: "a@example.edu", name: "An", title: "T", body: "B", link: null }, "https://edupath.example");
+    const unnamed = announcementMailMessage({ to: "a@example.edu", name: "An", title: "T", body: "B", link: null }, "https://edupath.example");
+    expect(unnamed.html).not.toContain("Khoa");
+    // An announcement sent under the Khoa's name before 2026-12-06 keeps it, e.g. when its failed emails go again.
+    const khoa = announcementMailMessage({ to: "a@example.edu", name: "An", title: "T", body: "B", link: null, sender: "khoa" }, "https://edupath.example");
     expect(khoa.html).toContain(">KHOA CÔNG NGHỆ THÔNG TIN</p>");
   });
 });

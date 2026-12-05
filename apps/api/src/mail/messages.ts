@@ -10,7 +10,7 @@ export { escapeHtml, vietnamTime, type InlineImage, type MailMessage, type MailR
 
 export type AnnouncementMail = {
   to: string; name: string | null; title: string; body: string; link: string | null;
-  /** Sent under EduPath AI's name (migration 068): the email names EduPath AI, never the Khoa. */
+  /** Whose name it went out under (migration 068): EduPath AI, or the Khoa for announcements sent before 2026-12-06. */
   sender?: "khoa" | "edupath" | undefined;
   /** When the announcement was sent. */
   sentAt?: Date | string | null | undefined;
@@ -46,7 +46,7 @@ const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 export function announcementMailMessage(mail: AnnouncementMail, webOrigin: string): MailMessage {
   const { page, href } = target(mail.link, webOrigin);
-  const from = ANNOUNCEMENT_SENDER[mail.sender === "edupath" ? "edupath" : "khoa"];
+  const from = ANNOUNCEMENT_SENDER[mail.sender === "khoa" ? "khoa" : "edupath"];
   return emailLayout({
     to: mail.to,
     subject: announcementSubject(mail.title),

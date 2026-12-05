@@ -57,8 +57,8 @@ const sendBody = z.object({
   students: z.array(id).max(ANNOUNCEMENT_STUDENTS_MAX).default([]),
   /** Also by email, from the connected Gmail (AD-NOTI-04). */
   email: z.boolean().default(false),
-  /** Under the Khoa's name (default) or EduPath AI's (migration 068). */
-  sender: z.enum(ANNOUNCEMENT_SENDERS).default("khoa"),
+  /** Under EduPath AI's name (default since 2026-12-06); "khoa" is kept for announcements sent before (migration 068). */
+  sender: z.enum(ANNOUNCEMENT_SENDERS).default("edupath"),
 }).strict();
 /** "Chọn sinh viên": the words typed (name, MSSV, class) and how many students to list. */
 const studentsQuery = z.object({ q: z.string().max(80).optional(), limit: z.coerce.number().int().min(1).max(50).optional() }).strict();
@@ -210,7 +210,7 @@ export function createAnnouncementsRouter(pool: DatabasePool | undefined, webOri
     const preview = Boolean(title && body);
     const name = personName(user.name);
     const message = preview
-      ? announcementMailMessage({ to, name, title, body, link, sender: input.sender ?? "khoa", sentAt: new Date() }, webOrigin)
+      ? announcementMailMessage({ to, name, title, body, link, sender: input.sender ?? "edupath", sentAt: new Date() }, webOrigin)
       : gmailTestMessage(to, name, box.address, new Date(), webOrigin);
     const result = await box.send(message);
     if (!result.ok) throw new AnnouncementError("send_failed", 502, { code: result.code });

@@ -82,7 +82,8 @@ export const ANNOUNCEMENT_STUDENTS_MAX = 200;
 export type AnnouncementEmailCounts = { total: number; sent: number; pending: number; failed: number; cancelled: number; noAddress: number };
 /**
  * Whose name an announcement goes out under (migration 068, 2026-11-25): the Khoa (bell "Từ Khoa") or EduPath AI (user: "không
- * có xưng là khoa nha là EduPath AI được rồi"; bell "Hệ thống").
+ * có xưng là khoa nha là EduPath AI được rồi"; bell "Hệ thống"). Since 2026-12-06 every new announcement goes out as EduPath AI
+ * (user: "Người gửi là kiểu hệ thống EduPath gửi á không phải khoa cntt nha"); "khoa" stays for the ones sent before.
  */
 export const ANNOUNCEMENT_SENDERS = ["khoa", "edupath"] as const;
 export type AnnouncementSender = (typeof ANNOUNCEMENT_SENDERS)[number];

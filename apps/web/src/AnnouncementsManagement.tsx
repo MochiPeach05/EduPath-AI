@@ -276,7 +276,7 @@ function useMailSender(): MailSenderView {
  * báo (2026-11-29); the test message goes to the member's own address only (the draft, when it has a title and a text).
  */
 export function EmailChannel({ mail, checked, onCheck, draft, reach, openSettings }: {
-  mail: MailSenderView; checked: boolean; onCheck: (on: boolean) => void; draft: { title: string; body: string; link: string | null; sender?: AnnouncementSender };
+  mail: MailSenderView; checked: boolean; onCheck: (on: boolean) => void; draft: { title: string; body: string; link: string | null };
   reach: string | null;
   /** Thông báo tự động, where an admin connects the Gmail. */
   openSettings?: (() => void) | undefined;
@@ -289,7 +289,7 @@ export function EmailChannel({ mail, checked, onCheck, draft, reach, openSetting
     setBusy(true); setNotice(null);
     try {
       const sent = await announcementRequest<{ to: string; preview: boolean }>("/mail-sender/test", {
-        method: "POST", body: JSON.stringify({ title: draft.title.trim(), body: draft.body.trim(), link: draft.link, sender: draft.sender ?? "khoa" }),
+        method: "POST", body: JSON.stringify({ title: draft.title.trim(), body: draft.body.trim(), link: draft.link }),
       });
       setNotice({ ok: true, text: `Đã gửi ${sent.preview ? "bản thông báo đang soạn" : "thư thử"} đến ${sent.to}. Thư có thể đến sau 1–2 phút; nếu chưa thấy, hãy xem cả mục Email rác.` });
     } catch (failure) {
@@ -459,7 +459,11 @@ function StepHead({ step, id, title, text, meta }: { step: number; id: string; t
   </header>;
 }
 
-/** How each sender appears: the bell's icon and label, the page's name for it, and the email's last line (mail/messages.ts). */
+/**
+ * How each sender appears: the bell's icon and label, the page's name for it, and the email's last line (mail/messages.ts).
+ * Every new announcement goes out as EduPath AI since 2026-12-06 (user: "Người gửi là kiểu hệ thống EduPath gửi á không phải
+ * khoa cntt nha"); the Khoa's name stays for the ones sent before.
+ */
 export const SENDERS: Readonly<Record<AnnouncementSender, { glyph: string; bell: string; name: string; mailLabel: string }>> = {
   khoa: { glyph: "K", bell: "Từ Khoa", name: "Khoa Công nghệ Thông tin", mailLabel: "THÔNG BÁO CỦA KHOA" },
   edupath: { glyph: "i", bell: "Hệ thống", name: "EduPath AI", mailLabel: "THÔNG BÁO TỪ EDUPATH AI" },
@@ -475,7 +479,7 @@ const mailParagraphs = (text: string) => text.replace(/\r\n?/g, "\n").split(/\n{
  * the greeting, the text, the button and the grey note, then the signature as the school's emails sign and the navy band
  * with the Van Lang logo.
  */
-export function EmailPreview({ title, body, link, from, on, sender = "khoa" }: {
+export function EmailPreview({ title, body, link, from, on, sender = "edupath" }: {
   title: string; body: string; link: string | null; from: string | null; on: boolean; sender?: AnnouncementSender;
 }) {
   const heading = title.trim() || "Tiêu đề thông báo";
@@ -520,7 +524,7 @@ export function EmailPreview({ title, body, link, from, on, sender = "khoa" }: {
 }
 
 /** The student's view while the announcement is written: the bell (an unread row, then the opened notification) or the email. */
-export function AnnouncementPreview({ title, body, link, email = false, from = null, sender = "khoa" }: {
+export function AnnouncementPreview({ title, body, link, email = false, from = null, sender = "edupath" }: {
   title: string; body: string; link: string | null; email?: boolean; from?: string | null; sender?: AnnouncementSender;
 }) {
   const [view, setView] = useState<"bell" | "email">("bell");
@@ -570,7 +574,6 @@ function ComposeAnnouncement({ canManage, navigate }: { canManage: boolean; navi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState<Announcement | null>(null);
-  const [sender, setSender] = useState<AnnouncementSender>("khoa");
   // Picks made on the fallback list keep only what GET /options offers once it answers.
   useEffect(() => {
     setTarget((current) => {
@@ -609,7 +612,7 @@ function ComposeAnnouncement({ canManage, navigate }: { canManage: boolean; navi
       const audience = byStudent ? { students: picked.map((student) => student.id) } : { cohorts: target.cohorts, majors: target.majors };
       const { announcement } = await announcementRequest<{ announcement: Announcement }>("", {
         method: "POST",
-        body: JSON.stringify({ title: title.trim(), body: body.trim(), link: link || null, ...audience, email: emailOn, sender }),
+        body: JSON.stringify({ title: title.trim(), body: body.trim(), link: link || null, ...audience, email: emailOn }),
       });
       // Email is chosen again for each announcement: a sent email cannot be withdrawn.
       setSent(announcement); setConfirming(false); setWantEmail(false); reset();
@@ -667,15 +670,6 @@ function ComposeAnnouncement({ canManage, navigate }: { canManage: boolean; navi
           </section>
           <section className="cm-panel an-step" aria-labelledby="an-step-content">
             <StepHead step={2} id="an-step-content" title="Nội dung" text="Tiêu đề hiện trong chuông và là tiêu đề email; nội dung sinh viên đọc khi mở thông báo." />
-            <div className="an-sender">
-              <span className="an-search-label" id="an-sender-label">Người gửi</span>
-              <div className="an-seg" role="group" aria-labelledby="an-sender-label">
-                {(["khoa", "edupath"] as const).map((key) => <button key={key} type="button" aria-pressed={sender === key} onClick={() => setSender(key)}>{SENDERS[key].name}</button>)}
-              </div>
-              <small className="an-field-hint">{sender === "edupath"
-                ? "Sinh viên thấy thông báo là của EduPath AI: chuông ghi “Hệ thống”, email kết thúc bằng dòng của EduPath AI. Nội dung không nên xưng là Khoa."
-                : "Sinh viên thấy thông báo là của Khoa: chuông ghi “Từ Khoa”."}</small>
-            </div>
             <label><RequiredLabel>Tiêu đề</RequiredLabel>
               <input id="an-title" required maxLength={ANNOUNCEMENT_TITLE_MAX} value={title} placeholder="Ví dụ: Lịch đăng ký học phần học kỳ 2 năm học 2026–2027" onChange={(event) => setTitle(event.target.value)} />
               <small className="an-counter">{number(title.length)}/{number(ANNOUNCEMENT_TITLE_MAX)} ký tự</small>
@@ -702,9 +696,9 @@ function ComposeAnnouncement({ canManage, navigate }: { canManage: boolean; navi
                   <span className="an-channel-title"><strong>Trong EduPath AI</strong><small>Chuông của sinh viên</small></span>
                   <span className="an-always">Luôn bật</span>
                 </div>
-                <p className="an-email-text">Hiện ngay ở chuông của các sinh viên nhận, lọc được theo "{SENDERS[sender].bell}"; tự xóa sau 90 ngày.</p>
+                <p className="an-email-text">Hiện ngay ở chuông của các sinh viên nhận, lọc được theo "{SENDERS.edupath.bell}"; tự xóa sau 90 ngày.</p>
               </div>
-              <EmailChannel mail={mail} checked={emailOn} onCheck={setWantEmail} draft={{ title, body, link: link || null, sender }}
+              <EmailChannel mail={mail} checked={emailOn} onCheck={setWantEmail} draft={{ title, body, link: link || null }}
                 openSettings={navigate ? () => navigate(SETTINGS_PATH) : undefined}
                 reach={recipients === null ? null : emailReachText(recipients, reachable)} />
             </div>
@@ -715,7 +709,7 @@ function ComposeAnnouncement({ canManage, navigate }: { canManage: boolean; navi
         <section className="cm-panel an-summary" aria-labelledby="an-summary-title">
           <h2 id="an-summary-title">Tóm tắt</h2>
           <dl>
-            <div><dt>Người gửi</dt><dd>{SENDERS[sender].name}</dd></div>
+            <div><dt>Người gửi</dt><dd>{SENDERS.edupath.name}</dd></div>
             <div><dt>Người nhận</dt><dd>{recipientsText}</dd></div>
             <div><dt>Số sinh viên</dt><dd>{countText}</dd></div>
             <div><dt>Kênh gửi</dt><dd>{emailOn ? "Chuông thông báo và email trường" : "Chuông thông báo"}</dd></div>
@@ -728,7 +722,7 @@ function ComposeAnnouncement({ canManage, navigate }: { canManage: boolean; navi
             <button type="button" className="am-outline" disabled={!canManage || busy || (!title && !body && !link)} onClick={reset}><Icon name="close" /> Xóa nội dung</button>
           </div>
         </section>
-        <AnnouncementPreview title={title} body={body} link={link || null} email={emailOn} from={mail.sender?.address ?? null} sender={sender} />
+        <AnnouncementPreview title={title} body={body} link={link || null} email={emailOn} from={mail.sender?.address ?? null} />
       </aside>
     </div>
     {confirming && <Modal title="Gửi thông báo" size="sm" busy={busy} onClose={() => setConfirming(false)}>
@@ -777,7 +771,7 @@ export function SentTable({ items, canManage, sortHeader, sort, page, onDetail, 
     <thead><tr>{sortHeader("STT", "stt", "cm-stt")}{sortHeader("Tiêu đề", "title")}{sortHeader("Gửi đến", "target")}{sortHeader("Thời gian", "createdAt")}{sortHeader("Đã đọc", "read")}{sortHeader("Email", "email")}<th scope="col">Thao tác</th></tr></thead>
     <tbody>{sortRows(items, sentSort, sort).slice((page - 1) * 10, page * 10).map(({ row, stt }) => <tr key={row.id} className={row.withdrawnAt ? "an-withdrawn" : undefined}>
       <td className="cm-stt">{stt}</td>
-      <td><strong>{row.title}</strong>{row.sender === "edupath" && <span className="an-tag an-tag-edupath">EduPath AI</span>}{row.withdrawnAt && <span className="an-tag">Đã thu hồi</span>}</td>
+      <td><strong>{row.title}</strong>{row.withdrawnAt && <span className="an-tag">Đã thu hồi</span>}</td>
       <td>{row.targetLabel}</td>
       <td className="an-num">{sentTime(row.createdAt)}</td>
       <td className="an-num"><span className="an-read"><span>{readText(row)}</span><span className="an-meter" aria-hidden="true"><i style={{ width: `${readShare(row)}%` }} /></span></span></td>

@@ -96,7 +96,7 @@ describe("compose page (redesigned 2026-11-25)", () => {
   it("shows the student's view of what is written: the bell first, the email on its tab", () => {
     const html = renderToStaticMarkup(<AnnouncementPreview title="Lịch đăng ký học phần" body={"Dòng 1\nDòng 2"} link="#plans" />);
     expect(html).toContain("Lịch đăng ký học phần");
-    expect(html).toContain("Từ Khoa · Vừa xong · chưa đọc");
+    expect(html).toContain("Hệ thống · Vừa xong · chưa đọc");
     expect(html).toContain('<span class="an-preview-button">Mở Kế hoạch đào tạo</span>');
     expect(html).toMatch(/aria-pressed="true"><svg[^>]*>.*?<\/svg> Chuông<\/button>/);
     const blank = renderToStaticMarkup(<AnnouncementPreview title=" " body="" link={null} />);
@@ -109,16 +109,13 @@ describe("compose page (redesigned 2026-11-25)", () => {
     expect(html).toContain("<dd><strong>[EduPath AI] Lịch đăng ký</strong></dd>");
     expect(html).toContain("<dd>can.bo@example.edu</dd>");
     expect(html).toContain('<div class="an-mail-card"><img class="an-mail-logo" src="/email-edupath-logo.png" alt="EduPath AI"');
-    expect(html).toContain('<span class="an-mail-label">THÔNG BÁO CỦA KHOA</span><strong class="an-mail-title">Lịch đăng ký</strong><span class="an-mail-meta">Khoa Công nghệ Thông tin · lúc bấm Gửi thông báo</span>');
+    expect(html).toContain('<span class="an-mail-label">THÔNG BÁO TỪ EDUPATH AI</span><strong class="an-mail-title">Lịch đăng ký</strong><span class="an-mail-meta">EduPath AI · lúc bấm Gửi thông báo</span>');
     expect(html).toContain("<p>Xin chào <b>[họ tên sinh viên]</b>,</p><p>Mở từ 01/12.\nHạn 05/12.</p><p>Xem kế hoạch.</p>");
     expect(html).toContain('<span class="an-mail-button">Mở Kế hoạch đào tạo trên EduPath AI</span>');
-    expect(html).toContain('<span>Thân mến,</span><strong class="an-mail-from">KHOA CÔNG NGHỆ THÔNG TIN</strong><span>Email hỗ trợ: hotrosinhvien@vlu.edu.vn | vlu.edu.vn</span>');
+    expect(html).toContain('<span>Thân mến,</span><strong class="an-mail-from">EDUPATH AI</strong><span>Email hỗ trợ: hotrosinhvien@vlu.edu.vn | vlu.edu.vn</span>');
     expect(html).toContain('<img src="/email-vlu-logo-white.png" alt="Trường Đại học Văn Lang"');
     // Under EduPath AI's name the email never names the Khoa.
-    const own = renderToStaticMarkup(<EmailPreview title="T" body="B" link={null} from={null} on sender="edupath" />);
-    expect(own).toContain('<span class="an-mail-label">THÔNG BÁO TỪ EDUPATH AI</span>');
-    expect(own).toContain('<strong class="an-mail-from">EDUPATH AI</strong>');
-    expect(own).not.toContain("Khoa");
+    expect(html).not.toContain("Khoa");
     expect(html).not.toContain("Chưa bật kênh email");
     const off = renderToStaticMarkup(<EmailPreview title="" body="" link={null} from={null} on={false} />);
     expect(off).toContain("Chưa bật kênh email: sinh viên chỉ nhận thông báo ở chuông.");
@@ -127,33 +124,34 @@ describe("compose page (redesigned 2026-11-25)", () => {
   });
 });
 
-describe("Người gửi: Khoa or EduPath AI (2026-11-25)", () => {
-  it("offers the Khoa first and EduPath AI beside it, and names the sender in the summary", () => {
+describe("Người gửi: EduPath AI (2026-12-06)", () => {
+  it("sends every announcement as EduPath AI: no choice of sender, the summary names EduPath AI and never the Khoa", () => {
     const html = renderToStaticMarkup(<AnnouncementsManagement canManage section="compose" />);
-    expect(html).toContain('<span class="an-search-label" id="an-sender-label">Người gửi</span>');
-    expect(html).toContain('<button type="button" aria-pressed="true">Khoa Công nghệ Thông tin</button><button type="button" aria-pressed="false">EduPath AI</button>');
-    expect(html).toContain("<dt>Người gửi</dt><dd>Khoa Công nghệ Thông tin</dd>");
+    expect(html).not.toContain("an-sender");
+    expect(html).toContain("<dt>Người gửi</dt><dd>EduPath AI</dd>");
+    expect(html).toContain("lọc được theo &quot;Hệ thống&quot;");
+    expect(html).not.toContain("Khoa Công nghệ Thông tin");
+    expect(html).not.toContain("Từ Khoa");
   });
 
   it("shows the student the bell and the email of EduPath AI, never the Khoa's", () => {
-    const bell = renderToStaticMarkup(<AnnouncementPreview title="Nhắc đăng ký" body="B" link={null} sender="edupath" />);
+    const bell = renderToStaticMarkup(<AnnouncementPreview title="Nhắc đăng ký" body="B" link={null} />);
     expect(bell).toContain('<span class="an-note-icon an-note-icon-edupath" aria-hidden="true">i</span>');
     expect(bell).toContain("<small>Hệ thống · Vừa xong · chưa đọc</small>");
     expect(bell).toContain("lọc được theo &quot;Hệ thống&quot;");
     expect(bell).not.toContain("Từ Khoa");
-    const mail = renderToStaticMarkup(<EmailPreview title="Nhắc đăng ký" body="B" link={null} from={null} on sender="edupath" />);
+    const mail = renderToStaticMarkup(<EmailPreview title="Nhắc đăng ký" body="B" link={null} from={null} on />);
     expect(mail).toContain(`<p class="an-mail-note">${MAIL_NOTE}</p>`);
     expect(mail).not.toContain("Khoa");
-    expect(renderToStaticMarkup(<AnnouncementPreview title="T" body="B" link={null} />)).toContain("<small>Từ Khoa · Vừa xong · chưa đọc</small>");
   });
 
-  it("tags an announcement sent under EduPath AI's name in the sent list", () => {
+  it("no longer tags EduPath AI's announcements in the sent list, since every new one is", () => {
     function Table({ items }: { items: Announcement[] }) {
       const { sort, sortHeader } = useTableSort();
       return <SentTable items={items} canManage sort={sort} sortHeader={sortHeader} page={1} onDetail={() => undefined} onWithdraw={() => undefined} />;
     }
     const html = renderToStaticMarkup(<Table items={[sent({ sender: "edupath" }), sent({ id: "a2" })]} />);
-    expect(html.match(/<span class="an-tag an-tag-edupath">EduPath AI<\/span>/g)).toHaveLength(1);
+    expect(html).not.toContain("an-tag-edupath");
   });
 });
 
