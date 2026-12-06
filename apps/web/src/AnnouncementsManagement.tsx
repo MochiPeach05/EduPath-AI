@@ -476,8 +476,8 @@ const mailParagraphs = (text: string) => text.replace(/\r\n?/g, "\n").split(/\n{
 /**
  * The email a student receives (mail/messages.ts announcementMailMessage, in the frame of mail/email-layout.ts since
  * 2026-11-29), for the preview: the EduPath AI logo alone in the top corner, the coloured line, the title and who sends it,
- * the greeting, the text, the button and the grey note, then the signature as the school's emails sign and the navy band
- * with the Van Lang logo.
+ * the greeting, the text, the button and the grey note, then the signature as the school's emails sign and the school's own
+ * footer banner, unchanged (2026-12-06).
  */
 export function EmailPreview({ title, body, link, from, on, sender = "edupath" }: {
   title: string; body: string; link: string | null; from: string | null; on: boolean; sender?: AnnouncementSender;
@@ -513,10 +513,7 @@ export function EmailPreview({ title, body, link, from, on, sender = "edupath" }
             <strong className="an-mail-school">TRƯỜNG ĐẠI HỌC VĂN LANG</strong>
             <span><b>Cơ sở chính:</b> 69/68 Đặng Thùy Trâm, P. Bình Lợi Trung, TP. HCM</span>
           </div>
-          <div className="an-mail-band">
-            <img src="/email-vlu-logo-white.png" alt="Trường Đại học Văn Lang" width={95} height={24} />
-            <span>AI ĐỒNG HÀNH · HỌC TẬP BỨT PHÁ</span>
-          </div>
+          <img className="an-mail-footer" src="/email-vlu-footer.png" alt="Trường Đại học Văn Lang" width={598} height={100} />
         </div>
       </div>
     </div>

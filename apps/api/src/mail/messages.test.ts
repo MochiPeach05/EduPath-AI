@@ -60,12 +60,15 @@ describe("the helpers of every message", () => {
 describe("the frame of every email (2026-11-29)", () => {
   const message = announcementMailMessage({ to: "a@example.edu", name: "Trần Minh An", title: "Lịch học", body: "Mở từ 01/12.", link: "#plans" }, "https://edupath.example");
 
-  it("draws the logos from inside the message, with a plain-text copy", () => {
+  it("draws the logo and the school's footer banner from inside the message, with a plain-text copy", () => {
     expect(message.html).toContain('src="cid:edupath-logo@edupath-ai"');
-    expect(message.html).toContain('src="cid:vlu-logo@edupath-ai"');
+    expect(message.html).toContain('src="cid:vlu-footer@edupath-ai"');
     expect(message.images?.map((image) => [image.cid, image.contentType, image.data.subarray(1, 4).toString("ascii")])).toEqual([
-      ["edupath-logo@edupath-ai", "image/png", "PNG"], ["vlu-logo@edupath-ai", "image/png", "PNG"],
+      ["edupath-logo@edupath-ai", "image/png", "PNG"], ["vlu-footer@edupath-ai", "image/png", "PNG"],
     ]);
+    // The banner is the user's file byte for byte (2026-12-06): 1920 x 320.
+    const banner = message.images!.find((image) => image.cid === "vlu-footer@edupath-ai")!.data;
+    expect([banner.readUInt32BE(16), banner.readUInt32BE(20), banner.length]).toEqual([1920, 320, 152095]);
     expect(message.text).toContain("Xin chào Trần Minh An,");
     expect(message.text).toContain("Mở Kế hoạch đào tạo trên EduPath AI: https://edupath.example/dashboard#plans");
     expect(message.text).not.toContain("<");
@@ -78,7 +81,9 @@ describe("the frame of every email (2026-11-29)", () => {
     expect(message.html).not.toContain("Hệ thống đánh giá năng lực");
     expect(message.html).toContain("TRƯỜNG ĐẠI HỌC VĂN LANG");
     expect(message.html).toContain('href="mailto:hotrosinhvien@vlu.edu.vn"');
-    expect(message.html).toContain("AI ĐỒNG HÀNH · HỌC TẬP BỨT PHÁ");
+    // The foot is the school's own banner, never a band redrawn by us (user, 2026-12-06).
+    expect(message.html).toMatch(/<tr><td style="padding:0;[^"]*">\s*<img src="cid:vlu-footer@edupath-ai" width="598" height="100"[^>]*>\s*<\/td><\/tr>\s*<\/table>/);
+    expect(message.html).not.toContain("AI ĐỒNG HÀNH");
   });
 
   it("gives an automatic notification the line of its kind, coloured by how it went, signed by EduPath AI", () => {

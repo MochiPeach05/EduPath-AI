@@ -113,7 +113,8 @@ describe("compose page (redesigned 2026-11-25)", () => {
     expect(html).toContain("<p>Xin chào <b>[họ tên sinh viên]</b>,</p><p>Mở từ 01/12.\nHạn 05/12.</p><p>Xem kế hoạch.</p>");
     expect(html).toContain('<span class="an-mail-button">Mở Kế hoạch đào tạo trên EduPath AI</span>');
     expect(html).toContain('<span>Thân mến,</span><strong class="an-mail-from">EDUPATH AI</strong><span>Email hỗ trợ: hotrosinhvien@vlu.edu.vn | vlu.edu.vn</span>');
-    expect(html).toContain('<img src="/email-vlu-logo-white.png" alt="Trường Đại học Văn Lang"');
+    expect(html).toContain('<img class="an-mail-footer" src="/email-vlu-footer.png" alt="Trường Đại học Văn Lang" width="598" height="100"/>');
+    expect(html).not.toContain("AI ĐỒNG HÀNH");
     // Under EduPath AI's name the email never names the Khoa.
     expect(html).not.toContain("Khoa");
     expect(html).not.toContain("Chưa bật kênh email");

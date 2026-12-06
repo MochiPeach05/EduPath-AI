@@ -203,8 +203,7 @@
 .an-mail-sign span { overflow-wrap: anywhere; }
 .an-mail-from { color: #b51639; font-size: 12px; letter-spacing: 0.02em; }
 .an-mail-school { margin-top: 8px; color: #010433; letter-spacing: 0.02em; }
-.an-mail-band { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: #010433; color: #fff; font-size: 9.5px; font-weight: 600; letter-spacing: 0.1em; }
-.an-mail-band img { display: block; flex: none; width: 95px; height: auto; padding-right: 10px; border-right: 1px solid #4a4f7a; }
+.an-mail-footer { display: block; width: 100%; height: auto; }
 
 .an-success { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px; border: 1px solid #b8dccb; border-radius: 12px; background: #e6f2ec; color: #1f5f49; }
 .an-success p { flex: 1; margin: 0; min-width: 220px; }

@@ -4,10 +4,11 @@
 // ta bảo copy … phần trên thì để logo ở góc thôi không có dấu gạch ngang nữa"): a grey page and a white card with the
 // EduPath AI logo alone in its top corner, a small coloured line saying what the message is, the title and a grey line of
 // who and when, the greeting, the text, a red button and a grey note, then a signature as the school's emails sign
-// ("Thân mến," and the sender in red, the support address, the school and its campuses) and a navy band with the Van Lang
-// logo. Tables and inline styles only, so Gmail and Outlook draw it alike. The two logos travel inside the message
-// (Content-ID), so they show while the server sleeps and no client asks to "download pictures"; a plain-text copy goes with
-// the HTML. The frame itself never names the Khoa: an announcement sent under EduPath AI's name must not read as the
+// ("Thân mến," and the sender in red, the support address, the school and its campuses) and, at the foot, the school's own
+// email footer banner exactly as the user supplied it (2026-12-06: "Cái phần footer của gửi email phải giữ nguyên chứ không
+// có biến tấu gì lại hết đó"; it replaced a navy band of our own). Tables and inline styles only, so Gmail and Outlook draw
+// it alike. The logo and the banner travel inside the message (Content-ID), so they show while the server sleeps and no
+// client asks to "download pictures"; a plain-text copy goes with the HTML. The frame itself never names the Khoa: an announcement sent under EduPath AI's name must not read as the
 // Khoa's (2026-11-25), so only the message's own label, line and signature name its sender.
 import { readFileSync } from "node:fs";
 
@@ -44,13 +45,15 @@ const CAMPUSES = [
   ["Cơ sở 1", "45 Nguyễn Khắc Nhu, P. Cầu Ông Lãnh, TP. HCM"],
   ["Cơ sở 2", "233A Phan Văn Trị, P. Bình Lợi Trung, TP. HCM"],
 ] as const;
-const TAGLINE = "AI ĐỒNG HÀNH · HỌC TẬP BỨT PHÁ";
 
-/** The logos, from the site's public folder (apps/web/public, ASSETS.md); a file that cannot be read leaves its text. */
+/**
+ * The logo and the school's footer banner, from the site's public folder (apps/web/public, ASSETS.md); a logo that cannot
+ * be read leaves its text, a banner that cannot be read leaves nothing. The banner file is the user's own, never redrawn.
+ */
 const IMAGE_DIR = new URL("../../../web/public/", import.meta.url);
 const LOGOS = {
   edupath: { file: "email-edupath-logo.png", cid: "edupath-logo@edupath-ai", alt: "EduPath AI", width: 168, height: 56 },
-  vlu: { file: "email-vlu-logo-white.png", cid: "vlu-logo@edupath-ai", alt: "Trường Đại học Văn Lang", width: 126, height: 32 },
+  footer: { file: "email-vlu-footer.png", cid: "vlu-footer@edupath-ai", alt: "Trường Đại học Văn Lang", width: 598, height: 100 },
 } as const;
 type LogoKey = keyof typeof LOGOS;
 const logoFiles = new Map<LogoKey, Buffer | null>();
@@ -119,7 +122,12 @@ export function emailLayout(layout: EmailLayout): MailMessage {
     ...CAMPUSES.map(([name, address]) => `<p style="margin:0;${text(13, "line-height:1.7;")}"><strong>${name}:</strong> ${address}</p>`),
   ].join("\n");
   const header = logo("edupath", `<span style="font-family:${FONT};font-size:24px;font-weight:800;color:${COLOR.red};">EduPath AI</span>`);
-  const band = logo("vlu", `<span style="font-family:${FONT};font-size:14px;font-weight:700;color:#ffffff;">VĂN LANG</span>`);
+  // The banner fills the card's inner width (600 less its two 1-px borders) and shrinks with it on a phone.
+  const footerData = logoFile("footer");
+  if (footerData) images.push({ cid: LOGOS.footer.cid, filename: LOGOS.footer.file, contentType: "image/png", data: footerData });
+  const footer = footerData ? `<tr><td style="padding:0;font-size:0;line-height:0;border-radius:0 0 13px 13px;">
+<img src="cid:${LOGOS.footer.cid}" width="${LOGOS.footer.width}" height="${LOGOS.footer.height}" alt="${escapeHtml(LOGOS.footer.alt)}" style="display:block;border:0;outline:none;text-decoration:none;width:100%;max-width:${LOGOS.footer.width}px;height:auto;border-radius:0 0 13px 13px;">
+</td></tr>` : "";
   const html = `<!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -149,12 +157,7 @@ ${noteHtml}
 <tr><td style="padding:22px 36px 26px;">
 ${signature}
 </td></tr>
-<tr><td bgcolor="${COLOR.navy}" style="background-color:${COLOR.navy};padding:16px 36px;border-radius:0 0 13px 13px;">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td valign="middle" style="padding-right:16px;border-right:1px solid #4a4f7a;">${band}</td>
-<td valign="middle" style="padding-left:16px;font-family:${FONT};font-size:11px;font-weight:600;letter-spacing:0.12em;line-height:1.4;color:#ffffff;">${TAGLINE}</td>
-</tr></table>
-</td></tr>
+${footer}
 </table>
 </td></tr>
 </table>
