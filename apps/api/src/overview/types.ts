@@ -1,5 +1,5 @@
 // Tổng quan (STU-PROG-01…03, 2026-10-30): the response of GET /api/student/overview. Mirror of the page's contract,
-// apps/web/src/overview-types.ts, which documents every field; keep both in step.
+// apps/web/src/student/overview/overview-types.ts, which documents every field; keep both in step.
 
 /** A term: code "HK261" and label "HK1 2026–2027" (the one way student pages write a term, term-name.ts). */
 export type OverviewTerm = { code: string; label: string };

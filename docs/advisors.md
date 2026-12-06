@@ -55,7 +55,7 @@ Góp ý của GVHD (người dùng 14/11/2026): "Quản lý sinh viên theo lớ
 ## Trang Quản lý sinh viên (AD-AST-01…09)
 - **Đường dẫn:** `/quantri/quan-ly-sinh-vien`, trong nhóm "Cố vấn học tập" của thanh bên, sau trang Danh sách (tiêu đề "Danh sách cố vấn học tập", 14/11/2026; trước đó tên rút gọn "Cố vấn", người dùng: "Không dùng tên rút gọn “Cố vấn” gây mơ hồ"). Hai đường dẫn cũ `/quantri/lop-phu-trach` và `/quantri/quyen-co-van` mở trang này (`adminPathAliases`).
 - **Ai thấy trang:** quản trị viên và Ban chủ nhiệm khoa (`canManageAdvisors`) luôn thấy, với mọi lớp và mọi sinh viên (`GET /me` trả `scope: "all"`). Vai trò `advisor` luôn thấy, với lớp mình phụ trách, và trang này là trang mở đầu của CVHT. Vai trò khác chỉ thấy khi `GET /me` báo có lớp phụ trách (`scope: "own"`).
-- **Nội dung, theo thứ tự** (`apps/web/src/AdvisorPortal.tsx`):
+- **Nội dung, theo thứ tự** (`apps/web/src/admin/advisors/AdvisorPortal.tsx`):
   1. Một câu nói trang liệt kê sinh viên nào: mọi sinh viên của Khoa, hoặc sinh viên các lớp mình phụ trách.
   2. Bảng lớp (AD-AST-01). Khi xem mọi lớp, bảng có thêm cột "Cố vấn học tập" (tên CVHT, "Chưa phân công" khi lớp chưa có CVHT). Cột Thao tác là menu ba chấm (góp ý của GVHD 14/11/2026, người dùng: "Cô đề xuất dùng menu ba chấm để nhóm các thao tác “Xem danh sách sinh viên” và “Import danh sách sinh viên”, giúp giao diện gọn hơn"); "Xem danh sách sinh viên" lọc bảng sinh viên theo lớp, dòng của lớp đang chọn được tô màu.
   3. Bảng sinh viên (AD-AST-02…04): tìm theo MSSV hoặc họ tên, lọc theo lớp và tình trạng, sắp xếp, phân trang. Nút "Xem chi tiết" (AD-AST-05, 06) mở trang của sinh viên ở thẻ mới.
@@ -74,7 +74,7 @@ Góp ý của GVHD (người dùng 14/11/2026): "Quản lý sinh viên theo lớ
 - Loại thông báo mới `advisor_action` (nhóm "Từ Khoa") và loại nhật ký mới `advisor`.
 
 ## API
-Hợp đồng dữ liệu: `apps/web/src/advisor-types.ts`.
+Hợp đồng dữ liệu: `apps/web/src/shared/advisor-types.ts`.
 - **`/api/admin/advisors`** (`router.ts`, `repository.ts`, `import.ts`):
   - `GET /`, `GET /:id`;
   - `POST /` (AD-ADV-02), `PUT /:id`, `DELETE /:id` (xóa CVHT và lớp, giữ tài khoản);
@@ -99,7 +99,7 @@ Hợp đồng dữ liệu: `apps/web/src/advisor-types.ts`.
 
 ## Mở trang sinh viên (AD-AST-05…08)
 - **Mở trang:** "Xem chi tiết" mở `/dashboard?sv=<id>#overview` ở một thẻ mới.
-  - Thẻ đó giữ mã sinh viên trong `sessionStorage`, nên mỗi thẻ chỉ một sinh viên (`apps/web/src/advisor-view.ts`).
+  - Thẻ đó giữ mã sinh viên trong `sessionStorage`, nên mỗi thẻ chỉ một sinh viên (`apps/web/src/student/common/advisor-view.ts`).
   - Mọi request `/api/student…` của thẻ mang header `X-Advisor-Student`.
 - **Kiểm tra ở API:** `advisorActing` kiểm tra ở từng request rằng tài khoản vẫn phụ trách lớp của sinh viên, hoặc là quản trị viên, Ban chủ nhiệm khoa (khi đó mọi sinh viên đều được). Các router sinh viên đọc sinh viên qua `studentUser(req)`.
 - **Việc được làm thay** (`ACTING_ACTIONS`):

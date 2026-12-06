@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { beginMicrosoftLogin, getCurrentUser, logout } from "./auth-api";
-import LandingPage from "./LandingPage";
-import PublicInformationPage from "./PublicInformationPage";
-import NotFoundPage from "./NotFoundPage";
-import EduPathBrand from "./EduPathBrand";
-import AdminPortal from "./AdminPortal";
-import { isAdminArea, resolveAppRoute, safeReturnTo } from "./routing";
-import { usePageScale } from "./page-scale";
-import { canAccessAdmin, type AuthResponse } from "./types";
-import StudentWorkspace from "./StudentWorkspace";
-import { installAdvisorFetch, stopActing, takeAdvisorStudentFromUrl } from "./advisor-view";
-import { personName } from "./person-name";
+import { beginMicrosoftLogin, getCurrentUser, logout } from "./core/auth-api";
+import LandingPage from "./public-pages/LandingPage";
+import PublicInformationPage from "./public-pages/PublicInformationPage";
+import NotFoundPage from "./public-pages/NotFoundPage";
+import EduPathBrand from "./shared/EduPathBrand";
+import AdminPortal from "./admin/AdminPortal";
+import { isAdminArea, resolveAppRoute, safeReturnTo } from "./core/routing";
+import { usePageScale } from "./core/page-scale";
+import { canAccessAdmin, type AuthResponse } from "./core/types";
+import StudentWorkspace from "./student/StudentWorkspace";
+import { installAdvisorFetch, stopActing, takeAdvisorStudentFromUrl } from "./student/common/advisor-view";
+import { personName } from "./shared/person-name";
 
 const errorMessages: Record<string, string> = {
   microsoft_denied: "Bạn đã hủy hoặc Microsoft từ chối yêu cầu đăng nhập.",

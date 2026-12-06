@@ -127,7 +127,7 @@ const COMBINED_GROUP = /\b(TC\d{3})\s+và\s+(?:nhóm\s+)?(?:tự\s+chọn\s+)?(T
  * thể chất", "TC533(27TC)-Tự chọn chuyên ngành" or "TC124 và nhóm tự chọn TC206", and these names reach the verdict
  * sentence and the advice input. The credit note "(4TC)" goes (the requirement is shown on its own), a "_" or a "-"
  * after the code becomes " – ", and a group named after two codes reads "TC124 + TC206". Codes stay as written.
- * Mirrored in apps/web/src/student-graduation-data.ts (readableGroupName).
+ * Mirrored in apps/web/src/student/graduation/student-graduation-data.ts (readableGroupName).
  */
 export function readableGroupName(name: string): string {
   let text = name.normalize("NFC")

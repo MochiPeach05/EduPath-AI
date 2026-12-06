@@ -12,7 +12,7 @@ Trang `#career` của cổng sinh viên. Người dùng (24/10/2026): "Giờ là
 
 Theo nguyên tắc chung của đề tài, **hệ thống tính**: mức phù hợp với từng nghề dùng đúng phép tính của trang Khoảng trống kỹ năng; không có phần AI (không gửi gì cho mô hình). Từ comp-calc-v14 trang và Khoảng trống kỹ năng hiện giống hệt nhau (mục "Đồng bộ với Khoảng trống kỹ năng").
 
-## Trang (`apps/web/src/StudentCareerGuidance.tsx`, `career-guidance-data.ts`, `career-guidance.css`)
+## Trang (`apps/web/src/student/career/StudentCareerGuidance.tsx`, `career-guidance-data.ts`, `career-guidance.css`)
 
 Từ 31/10/2026 trang đọc từ trên xuống (người dùng: "Ưu tiên kết quả phù hợp nhất; phân cấp nội dung và giảm các phần phụ không cần thiết"; rồi "Ghi rõ danh sách vị trí nghề nghiệp được sắp xếp theo điểm phù hợp giảm dần; sửa tiêu đề thành 'Vị trí nghề nghiệp phù hợp với năng lực hiện tại'"):
 
@@ -68,4 +68,4 @@ Người dùng: "Điểm không đồng bộ sai cách tính rất nhiều chỗ
 
 - `apps/api/src/career-guidance/career-guidance.test.ts`: khớp khảo sát trên tên nghề thật của danh mục, `guidanceCareers` cho kết quả như trang Khoảng trống kỹ năng với nghề mục tiêu, API khi chưa có bảng điểm.
 - `apps/api/src/competency-assessment/career-fit.test.ts`: `careerFitsFor` cho đúng phần nghề nghiệp của `calculateAssessment`, đủ nhanh.
-- `apps/web/src/career-guidance-data.test.ts`: gợi ý, lọc, trạng thái từng yêu cầu, bảng so sánh, giới hạn 3 nghề.
+- `apps/web/src/student/career/career-guidance-data.test.ts`: gợi ý, lọc, trạng thái từng yêu cầu, bảng so sánh, giới hạn 3 nghề.

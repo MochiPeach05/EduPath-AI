@@ -1,6 +1,6 @@
 // Removes internal skill/group keys (S01…, G1…) that the model wrote into prose despite the
 // prompt rule. Applied to the validated output before it is stored; the web page runs the
-// same cleanup (apps/web/src/student-competency-data.ts cleanKeyText) as a safety net.
+// same cleanup (apps/web/src/student/competency/student-competency-data.ts cleanKeyText) as a safety net.
 import type { AiOutput } from "./schema.js";
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

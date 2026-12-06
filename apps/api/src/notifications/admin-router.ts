@@ -1,6 +1,6 @@
 // Faculty announcements (AD-NOTI-01 "Gửi thông báo cho sinh viên", AD-NOTI-02/03 "Xem thông báo đã gửi", AD-NOTI-04/05
 // email and its outcome, AD-NOTI-06 "Thông báo tự động"), mounted at /api/admin/announcements (contract:
-// apps/web/src/notification-types.ts). An announcement reaches the active student accounts of the chosen cohorts and majors
+// apps/web/src/shared/notification-types.ts). An announcement reaches the active student accounts of the chosen cohorts and majors
 // (none chosen: every student), or since 2026-11-25 the students picked one by one (user: "thêm tính năng có thể gửi tới
 // từng bạn sinh viên mình chọn"), as a notification in their bell. Since 2026-11-23 the sender may also send it by email
 // (user: "Làm cả 04, 05, 06", "Chỉ sinh viên đã có tài khoản", "Dùng mặc định"), one message per student, sent by the mail

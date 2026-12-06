@@ -1,5 +1,5 @@
 // GET /api/student/overview (Tổng quan, STU-PROG-01…03, 2026-10-30): the student dashboard in one read-only snapshot.
-// Contract: apps/web/src/overview-types.ts. Errors: 401, 403 account_unavailable, 400 invalid_input, 503 database_required.
+// Contract: apps/web/src/student/overview/overview-types.ts. Errors: 401, 403 account_unavailable, 400 invalid_input, 503 database_required.
 import { Router, type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import type { PoolClient } from "pg";

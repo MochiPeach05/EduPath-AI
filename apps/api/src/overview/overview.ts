@@ -1,5 +1,5 @@
 // Tổng quan (STU-PROG-01…03, 2026-10-30; user: "Ok triển khai đi" on the preview): the whole student dashboard in one
-// read, apps/web/src/overview-types.ts. Each part reuses what its own page computes:
+// read, apps/web/src/student/overview/overview-types.ts. Each part reuses what its own page computes:
 // - the transcript's printed figures (never recomputed), as Trợ lý AI reads them (withoutSettledReviews);
 // - the progress against the cohort's training plan from the competency engine's course states, run live on the current
 //   transcript without the course–skill weights (no competency score is shown from it);
@@ -161,7 +161,7 @@ const conditionPlanRow = (row: { code: string; name: string; type: string }) =>
   CONDITION_PLAN_CODE.test(row.code.trim()) || row.type.trim().toUpperCase() === "BBKTL" || /\(\s*\*\s*\)/.test(row.name);
 
 /**
- * "Tín chỉ học kỳ theo kế hoạch" exactly as Kế hoạch đào tạo prints it (apps/web/src/StudentPlans.tsx termCreditsText and
+ * "Tín chỉ học kỳ theo kế hoạch" exactly as Kế hoạch đào tạo prints it (apps/web/src/student/curriculum/StudentPlans.tsx termCreditsText and
  * student-plan-results.ts planTermCredits): the plan's own figure of the term, else the credits of the rows every student
  * takes (outside the term's choice, specialty and note sections, condition-only rows left out). null when the plan has no
  * figure and the term also offers rows to choose (the plan page then says the sum leaves them out) or a row has no credits.
@@ -492,7 +492,7 @@ export function graduationOverview({ standard, evaluation }: Pick<StudentGraduat
 
 const STATUS_ORDER: Record<CareerRequirementResult["status"], number> = { below: 0, not_studied: 1, upcoming: 2, no_data: 3, met: 4 };
 const pointsText = (value: number) => (Math.round(value * 10) / 10).toLocaleString("vi-VN", { maximumFractionDigits: 1 });
-/** A 0–100 score as every page shows it (apps/web/src/display-format.ts scoreText): rounded down to the tenth. */
+/** A 0–100 score as every page shows it (apps/web/src/shared/display-format.ts scoreText): rounded down to the tenth. */
 const shownScore = (value: number) => Math.floor(value * 10 + 1e-9) / 10;
 
 /** The shortfall as the pages show it: the threshold minus the score as shown, so the two add up (62,5 − 59,8 = 2,7). */
@@ -579,7 +579,7 @@ const tcCode = (label: string | null) => /\bTC\d{3}\b/.exec(label ?? "")?.[0] ??
 export type PlannerFacts = Pick<StudyPlanContext, "courses" | "limits">;
 
 /**
- * A term of the saved Kế hoạch học kỳ checked exactly as the planner checks it (apps/web/src/study-plan-data.ts
+ * A term of the saved Kế hoạch học kỳ checked exactly as the planner checks it (apps/web/src/student/roadmap/study-plan-data.ts
  * termLoad): its planned courses plus the courses being studied that term and planned nowhere, GDTC/GDQP included,
  * against the limits per term; below the minimum only in HK1/HK2 and not in the last term with courses. Tổng quan said
  * "20/16 TC" in green while the planner said "vượt mức tối đa 18 TC" (user 2026-10-30).

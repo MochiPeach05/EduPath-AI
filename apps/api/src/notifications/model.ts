@@ -1,5 +1,5 @@
 // Notifications of the student portal's bell (STU-PROG-04…09) and the faculty's announcements (AD-NOTI-01/02), 2026-10-30
-// (user: "Ok triển khai đi"; contract: apps/web/src/notification-types.ts, migration 056). A notification is written by
+// (user: "Ok triển khai đi"; contract: apps/web/src/shared/notification-types.ts, migration 056). A notification is written by
 // the system (an AI job finished, a progress warning, a catalog update) or by the faculty (an announcement), and lives
 // in EduPath AI; since 2026-11-23 an announcement may also go by email (AD-NOTI-04, mail/).
 

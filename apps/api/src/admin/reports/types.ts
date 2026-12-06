@@ -1,5 +1,5 @@
 // Báo cáo của cổng quản trị (AD-REPORT-01…11, 2026-10-31): the responses of /api/admin/reports/* and
-// /api/admin/audit-log. Mirror of the pages' contract, apps/web/src/admin-report-types.ts, which documents every field; keep both in step.
+// /api/admin/audit-log. Mirror of the pages' contract, apps/web/src/admin/reports/admin-report-types.ts, which documents every field; keep both in step.
 //
 // User decisions (2026-10-31): every admin sees and exports everything, students by name included ("hiện đầy đủ",
 // "mọi quản trị viên"); every section can be read for all cohorts together and for each cohort ("mọi phần đều có xem

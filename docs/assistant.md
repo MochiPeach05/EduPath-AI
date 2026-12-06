@@ -297,10 +297,10 @@ Người dùng (9/11) gửi ảnh: sinh viên đã đạt cả 4/4 kỹ năng c�
 ## Robot Trợ lý AI ở góc phải (30/11/2026)
 Người dùng: "Tôi muốn dùng model này để tạo 1 nhân vật bên góc bên phải với tác dụng là chatbot khi người dùng ấn vào thì một cửa sổ nhỏ hiện ra nó giống với trợ lý AI á chỉ có ở trang sinh viên thôi".
 - Model: `robot_tot_nghiep.glb` của nhóm, chép thành `apps/web/public/assistant-robot.glb` (2,9 MB, 124 nghìn tam giác, 9 chuyển động: Idle, Wave, Pointer, Clipboard, Thinking, Magnifier, Celebrate, Walk in Place, Stand Still). Chưa nén: công cụ nén glTF (`npx @gltf-transform/cli`) bị chặn khi chạy, chờ người dùng cho phép.
-- Vẽ bằng three.js 0.187.0 (`apps/web/src/assistant-robot-scene.ts`): nền trong suốt, ánh sáng RoomEnvironment, robot xoay nhẹ về phía trang, khoảng 30 khung hình mỗi giây. Đứng chờ (Idle), vẫy tay chào (Wave) lần đầu trong phiên, khi rê chuột hay bấm mở (tối đa một lần mỗi 4 giây), suy nghĩ (Thinking) khi câu trả lời đang được viết, ăn mừng (Celebrate) khi trả lời xong; máy đặt giảm chuyển động chỉ hiện tư thế Stand Still.
+- Vẽ bằng three.js 0.187.0 (`apps/web/src/student/assistant/assistant-robot-scene.ts`): nền trong suốt, ánh sáng RoomEnvironment, robot xoay nhẹ về phía trang, khoảng 30 khung hình mỗi giây. Đứng chờ (Idle), vẫy tay chào (Wave) lần đầu trong phiên, khi rê chuột hay bấm mở (tối đa một lần mỗi 4 giây), suy nghĩ (Thinking) khi câu trả lời đang được viết, ăn mừng (Celebrate) khi trả lời xong; máy đặt giảm chuyển động chỉ hiện tư thế Stand Still.
 - Tải chậm: three.js (tệp riêng, khoảng 159 KB nén) và model chỉ tải khi trang đã rảnh (`requestIdleCallback`, tối đa 2,5 giây); trước đó, khi máy không có WebGL hay model không tải được thì là một nút tròn đỏ làm cùng việc.
 - Chỉ ở trang của chính sinh viên (`StudentWorkspace.tsx`): không có ở trang Trợ lý AI, không có khi cố vấn học tập hay quản trị viên mở trang sinh viên.
-- Bấm robot mở cửa sổ nhỏ bên cạnh (`apps/web/src/StudentAssistantMini.tsx`, `assistant-robot.css`): cùng Trợ lý AI của trang (`useAssistant`), cùng các cuộc trò chuyện và cuộc trò chuyện đang mở (sessionStorage), câu hỏi gợi ý, câu trả lời có nguồn, đánh giá, thử lại. Đầu cửa sổ có "Cuộc trò chuyện mới", "Mở trang Trợ lý AI" (mở đúng cuộc trò chuyện đó), "Đóng"; Esc cũng đóng. Trên điện thoại cửa sổ chiếm phần dưới màn hình và robot tạm ẩn.
+- Bấm robot mở cửa sổ nhỏ bên cạnh (`apps/web/src/student/assistant/StudentAssistantMini.tsx`, `assistant-robot.css`): cùng Trợ lý AI của trang (`useAssistant`), cùng các cuộc trò chuyện và cuộc trò chuyện đang mở (sessionStorage), câu hỏi gợi ý, câu trả lời có nguồn, đánh giá, thử lại. Đầu cửa sổ có "Cuộc trò chuyện mới", "Mở trang Trợ lý AI" (mở đúng cuộc trò chuyện đó), "Đóng"; Esc cũng đóng. Trên điện thoại cửa sổ chiếm phần dưới màn hình và robot tạm ẩn.
 - Hộp thoại `<dialog>` của các trang luôn nằm trên robot (top layer).
 
 ## Mã nguồn
@@ -310,6 +310,6 @@ Người dùng: "Tôi muốn dùng model này để tạo 1 nhân vật bên gó
   - `chat.ts` (hội thoại và job), `router.ts` (API cho sinh viên), `thread-search.ts` (Tìm cuộc trò chuyện), `wakeup.ts`;
   - `knowledge.ts`, `knowledge-jobs.ts`, `guides.ts`, `search.ts`, `learning-resources.json`.
 - **Worker:** `apps/api/src/ai-worker/`.
-- **Web:** `apps/web/src/StudentAssistant.tsx`, `assistant-format.ts`, `assistant-types.ts`, `assistant-search.ts`.
+- **Web:** `apps/web/src/student/assistant/StudentAssistant.tsx`, `assistant-format.ts`, `assistant-types.ts`, `assistant-search.ts`.
 - **Kiểm tra link tài nguyên:** `node scripts/check-learning-resources.mjs`.
 - **Đánh giá chất lượng:** `docs/assistant-evaluation.md`.

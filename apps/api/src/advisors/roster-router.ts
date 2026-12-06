@@ -1,4 +1,4 @@
-// Import danh sách sinh viên (reviewer note 2026-11-14, migration 065; contract: apps/web/src/advisor-roster-types.ts),
+// Import danh sách sinh viên (reviewer note 2026-11-14, migration 065; contract: apps/web/src/admin/advisors/advisor-roster-types.ts),
 // mounted on /api/admin/advisor-portal/roster after the portal router's own checks (an active admin-portal account, the
 // web app's exact Origin for a change). GET /template is the sample tệp ("Tải tệp mẫu"); POST /import/preview reads a tệp
 // and says what importing it would do, POST /import imports it. Both take the raw .xlsx with its name in x-filename and

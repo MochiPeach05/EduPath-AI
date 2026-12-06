@@ -1,11 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import { PageErrorBoundary } from "./page-errors";
-import { syncPageScale } from "./page-scale";
-import "./styles.css";
-import "./ui-controls.css";
-import "./display-format.css";
+import { PageErrorBoundary } from "./core/page-errors";
+import { syncPageScale } from "./core/page-scale";
+import "./core/styles.css";
+import "./core/ui-controls.css";
+import "./shared/display-format.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element was not found");

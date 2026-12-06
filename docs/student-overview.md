@@ -6,7 +6,7 @@ Khối đỏ "Bắt buộc trước khi sử dụng" (4 mục) đã bỏ. Chưa 
 
 Người dùng (30/10/2026) xem bản xem trước, góp ý "hơi ít thông tin", "Cái cần lưu ý đẩy xuống dưới cùng còn thông báo xóa đi vì mình có cái icon chuông", rồi duyệt: "Ok triển khai đi". Bản xem trước: https://claude.ai/code/artifact/e8499fd2-b393-45c5-a261-1fead4e09652
 
-## Trang (`apps/web/src/StudentOverview.tsx`)
+## Trang (`apps/web/src/student/overview/StudentOverview.tsx`)
 Thứ tự từ việc cần làm ngay tới chi tiết:
 1. Lời chào, chuyên ngành, học kỳ đang học (không còn đếm ngược, "soạn … trước" hay "đánh giá dd/mm": người dùng bỏ 30/10).
 2. Khối đỏ hồ sơ còn thiếu (giữ nguyên như trước).
@@ -21,7 +21,7 @@ Thứ tự từ việc cần làm ngay tới chi tiết:
 Không có khối thông báo trên trang: thông báo chỉ ở chuông (`docs/notifications.md`).
 
 ## API `GET /api/student/overview` (`apps/api/src/overview/`)
-Hợp đồng: `apps/web/src/overview-types.ts`. Một lần đọc, một giao dịch REPEATABLE READ READ ONLY, không dùng AI.
+Hợp đồng: `apps/web/src/student/overview/overview-types.ts`. Một lần đọc, một giao dịch REPEATABLE READ READ ONLY, không dùng AI.
 - Bảng điểm: chép đúng các dòng tổng kết in trên bảng điểm (không tính lại GPA). Mỗi học kỳ VLU in 3 điểm trung bình hệ 4 (người dùng 31/10: "hãy xem cách tính của bảng điểm thật và học theo"):
   - "Điểm TB học kỳ" (`termGpa4`): riêng học kỳ đó, kể cả môn chưa đạt;
   - "Điểm TB học tập" (`studyGpa4`): mọi tín chỉ đã đăng ký đến học kỳ đó, kể cả môn chưa đạt (đi cùng "Tổng số tín chỉ đăng ký");
@@ -34,7 +34,7 @@ Hợp đồng: `apps/web/src/overview-types.ts`. Một lần đọc, một giao 
 - Lộ trình AI: lần mới nhất. `roadmap.plan` {credits, status} là tín chỉ của học kỳ tới trong Kế hoạch học kỳ đã lưu (nếu chưa xếp thì tổng của lộ trình), kiểm tra theo đúng mức của Kế hoạch học kỳ (`roadmap.limits` {min, max}, cùng cách tính `termLoad`), nên Tổng quan và Kế hoạch học kỳ luôn cùng kết luận, ví dụ "vượt tối đa 18 TC".
 - Kỹ năng mạnh: `courses[]` là các môn tạo nên điểm (phần đóng góp lớn trước, kèm điểm chữ được tính).
 
-## Quy tắc hiển thị chung (30/10/2026, `apps/web/src/display-format.ts`, `apps/api/src/term-name.ts`)
+## Quy tắc hiển thị chung (30/10/2026, `apps/web/src/shared/display-format.ts`, `apps/api/src/term-name.ts`)
 - Học kỳ một kiểu: "HK1 2026–2027" (`termName`).
 - Điểm 0–100: tối đa một chữ số thập phân, làm tròn xuống tới 0,1 để không bao giờ hiện đã chạm ngưỡng 62,5/80/90 khi chưa chạm (`scoreText`); dấu phẩy thập phân ở mọi nơi.
 - Màu theo chữ (`meaningOf`): xanh lá Xuất sắc/Giỏi/Rất phù hợp/Phù hợp, xanh dương Khá, vàng Trung bình/Ít phù hợp và các mục trễ, đỏ chỉ cho chưa đạt (môn F/VT/CT, GPA dưới ngưỡng), xám chưa có điểm.

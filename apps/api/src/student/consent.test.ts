@@ -111,14 +111,14 @@ describe("transcript processing consent", () => {
   });
 
   it("matches the policy version shown on the web policy page", async () => {
-    const source = await readFile(new URL("../../../web/src/public-information.ts", import.meta.url), "utf8");
+    const source = await readFile(new URL("../../../web/src/public-pages/public-information.ts", import.meta.url), "utf8");
     expect(source).toContain(`export const policyVersion = "${TRANSCRIPT_POLICY_VERSION}";`);
   });
 
   it("keeps consents from 2026-10-25 on (policy 2026-10-26 asks no one again), the same date on the web", async () => {
     expect([null, undefined, "2026-10-11", "2026-10-24"].map((version) => isValidConsent(version))).toEqual([false, false, false, false]);
     expect(["2026-10-25", TRANSCRIPT_POLICY_VERSION].map((version) => isValidConsent(version))).toEqual([true, true]);
-    const source = await readFile(new URL("../../../web/src/public-information.ts", import.meta.url), "utf8");
+    const source = await readFile(new URL("../../../web/src/public-pages/public-information.ts", import.meta.url), "utf8");
     expect(source).toContain(`export const consentValidSince = "${CONSENT_VALID_SINCE}";`);
   });
 });

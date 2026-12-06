@@ -1,6 +1,6 @@
 // Cố vấn học tập in the student portal (AD-AST-05…08; user 2026-11-03, policy 2026-11-03, migration 058). An advisor opens
 // the page of a student of a class they advise in a tab of its own: that tab's web code sends X-Advisor-Student with every
-// /api/student request (apps/web/src/advisor-view.ts), and advisorActing checks on each request that the signed-in
+// /api/student request (apps/web/src/student/common/advisor-view.ts), and advisorActing checks on each request that the signed-in
 // admin-portal account still advises the student's class. The student routers read the student through studentUser().
 // Only what the policy lets an advisor do for the student passes (ACTING_ACTIONS: import the transcript, the specialty and
 // the target vị trí nghề nghiệp, Kế hoạch học kỳ and Khảo sát định hướng (policy 2026-11-10), the competency assessment and

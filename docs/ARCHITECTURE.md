@@ -31,7 +31,7 @@ flowchart LR
 | Thư mục | Nội dung |
 | --- | --- |
 | `apps/api` | API: `src/` (mã nguồn theo module), `migrations/` (SQL đánh số), `workers/` (worker thread đọc Excel), `data/` (tệp CTĐT/KHĐT mẫu dùng cho seed). |
-| `apps/web` | Giao diện: `src/` (component, hàm dữ liệu thuần, kiểu dữ liệu, CSS theo chức năng), `public/` (ảnh, logo). |
+| `apps/web` | Giao diện: `src/` chia theo cổng và chức năng (mục 4.2), `public/` (ảnh, logo). |
 | `services/ai` | Cấu hình và script khởi động worker AI (mã worker nằm trong `apps/api/src/ai-worker`). |
 | `services/ocr` | Worker OCR bằng Python (PaddleOCR) đọc PDF bảng điểm. |
 | `scripts` | `verify-*.mjs` (kiểm tra tích hợp trên PostgreSQL thật, schema tạm), `setup-*-worker.mjs`, seed tài khoản demo. |
@@ -171,18 +171,31 @@ Khi thêm code, không tạo thêm vòng mới. Phần dùng chung nên tách th
 
 ### 4.1 Định tuyến và cổng
 
-`main.tsx` → `App.tsx`; `routing.ts` chọn trang theo đường dẫn:
+`main.tsx` → `App.tsx`; `core/routing.ts` chọn trang theo đường dẫn:
 
 | Đường dẫn | Thành phần | Ghi chú |
 | --- | --- | --- |
 | `/` | `LandingPage` | Trang giới thiệu công khai; FAQ và chính sách ở `PublicInformationPage`. |
 | `/login` | `App.tsx` | Đăng nhập Microsoft. |
 | `/dashboard#<trang>` | `StudentWorkspace` | Cổng sinh viên. Các trang chọn bằng hash: tổng quan, hồ sơ và bảng điểm, đánh giá năng lực, khoảng trống kỹ năng, nghề nghiệp, CTĐT, kế hoạch, tốt nghiệp. `StudentCompetency` được nạp lười (`lazy`). |
-| `/quantri/*` | `AdminPortal` → `AdminWorkspace` | Cổng quản trị. Thanh bên và tiêu đề trang lấy từ `admin-navigation.ts` (nhóm Quản lý nghề nghiệp, Quản lý năng lực). |
+| `/quantri/*` | `AdminPortal` → `AdminWorkspace` | Cổng quản trị. Thanh bên và tiêu đề trang lấy từ `admin/admin-navigation.ts` (nhóm Quản lý nghề nghiệp, Quản lý năng lực). |
 
 Vai trò quyết định cổng duy nhất của mỗi người dùng; email `@vlu.edu.vn` chỉ vào cổng quản trị khi đã được cấp quyền.
 
-### 4.2 Các lớp trong mã web
+### 4.2 Thư mục
+
+Mã web chia theo cổng, rồi theo chức năng (tổ chức lại ngày 06/12/2026; trước đó `src/` là một thư mục phẳng 245 tệp). Test, CSS và kiểu API nằm cạnh tệp chúng phục vụ; tên tệp không đổi.
+
+| Thư mục | Nội dung |
+| --- | --- |
+| `src/` | `main.tsx` (điểm vào), `App.tsx` (chọn cổng theo địa chỉ và phiên đăng nhập). |
+| `core/` | Nền của mọi cổng: `routing.ts`, `auth-api.ts`, `types.ts` (phiên, vai trò), `page-scale.ts` (tỉ lệ trang), `page-errors.tsx`, CSS toàn cục (`styles.css`, `ui-controls.css`). |
+| `shared/` | Dùng chung cho nhiều cổng: `display-format.ts`, `ui-icon.tsx`, `EduPathBrand.tsx`, `use-live-data.ts`, `use-live-filters.ts`, `ai-model.ts`, `chart-labels.ts`, `person-name.ts`, `majors.ts` và các kiểu API hai cổng cùng đọc (`notification-types.ts`, `advisor-types.ts`, `plan-types.ts`, `competency-assessment-types.ts`). |
+| `public-pages/` | Trang công khai: giới thiệu, chính sách, FAQ, 404; `public-information.ts` (nội dung, phiên bản chính sách, email hỗ trợ). |
+| `admin/` | Cổng quản trị: `AdminPortal`, `AdminWorkspace`, `admin-navigation.ts`. `common/` là phần dùng chung của cổng (`admin-ui.tsx`, `CheckedForm.tsx`, `table-sort.tsx`, `admin-errors.ts`…). Mỗi nhóm chức năng một thư mục: `accounts/`, `student-profiles/`, `advisors/`, `announcements/`, `careers/`, `competencies/`, `curricula/`, `plans/`, `graduation/`, `reports/`. |
+| `student/` | Cổng sinh viên: `StudentWorkspace`. `common/` là phần dùng chung của cổng (`student-icons.tsx`, `advisor-view.ts`, `acting-confirm.tsx`, `SpecialtyChoice.tsx`). Mỗi trang một thư mục: `overview/`, `transcript/`, `graduation/`, `competency/`, `career/`, `survey/`, `roadmap/`, `curriculum/` (CTĐT và KHĐT), `assistant/`, `notifications/`. |
+
+### 4.3 Các lớp trong mã web
 
 | Lớp | Tệp | Quy ước |
 | --- | --- | --- |

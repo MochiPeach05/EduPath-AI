@@ -121,7 +121,7 @@ Microsoft Entra ID: đăng nhập bằng tài khoản trường (MSAL, Authoriza
 EduPath_AI/
 ├─ apps/
 │  ├─ api/        API Express: src/ chia theo module, migrations/, data/ (file CTĐT, KHĐT mẫu)
-│  └─ web/        Giao diện React: src/, public/
+│  └─ web/        Giao diện React: src/ chia theo cổng và chức năng (core, shared, public-pages, admin, student), public/
 ├─ services/
 │  ├─ ai/         Cấu hình và script chạy worker AI (mã worker ở apps/api/src/ai-worker)
 │  └─ ocr/        Worker OCR viết bằng Python

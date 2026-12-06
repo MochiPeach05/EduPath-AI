@@ -1,4 +1,4 @@
-// Word limits of the catalog descriptions, the same as the admin forms (apps/web/src/form-checks.ts,
+// Word limits of the catalog descriptions, the same as the admin forms (apps/web/src/admin/common/form-checks.ts,
 // user 2026-10-20: "Thêm ràng buộc nhập Mô tả", generous on purpose). The longest description in use
 // has about 60 words.
 import { z } from "zod";

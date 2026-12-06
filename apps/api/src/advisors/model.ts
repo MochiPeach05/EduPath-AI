@@ -1,5 +1,5 @@
 // Cố vấn học tập (AD-ADV-01…05, AD-AST-01…04; 2026-11-03): the shapes the advisor endpoints answer. They are the contract of
-// apps/web/src/advisor-types.ts, written again here so the API does not import from the web.
+// apps/web/src/shared/advisor-types.ts, written again here so the API does not import from the web.
 
 export type AdvisorAccountStatus = "pending" | "active" | "locked";
 
@@ -77,7 +77,7 @@ export type AdvisedStudentStatus = (typeof ADVISED_STUDENT_STATUSES)[number];
  */
 export type AdvisorMe = { classes: number; canManageAdvisors: boolean; scope: "all" | "own" };
 
-/** An error the advisor endpoints answer with (codes: apps/web/src/advisor-types.ts ADVISOR_ERRORS). */
+/** An error the advisor endpoints answer with (codes: apps/web/src/shared/advisor-types.ts ADVISOR_ERRORS). */
 export class AdvisorError extends Error {
   constructor(readonly code: string, readonly status: number, readonly details?: Record<string, unknown>) {
     super(code);

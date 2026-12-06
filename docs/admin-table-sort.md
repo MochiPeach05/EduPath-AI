@@ -58,7 +58,7 @@ Yêu cầu của người dùng (28/10/2026): "thêm một nút mũi tên nhỏ 
 
 ## Kỹ thuật
 
-- Web: `apps/web/src/table-sort.tsx` và `table-sort.css`.
+- Web: `apps/web/src/admin/common/table-sort.tsx` và `table-sort.css`.
   - `useTableSort` giữ cách xếp của một bảng; `sortHeader(nhãn, cột)` vẽ ô tiêu đề có nút và hai mũi tên.
   - `sortRows(dòng, quy tắc, cách xếp)` trả các dòng đã xếp kèm STT. Bảng phân trang trên trình duyệt xếp cả danh sách trước khi cắt trang.
   - So sánh chữ bằng `Intl.Collator("vi", { numeric: true })`.
@@ -75,7 +75,7 @@ Yêu cầu của người dùng (28/10/2026): "thêm một nút mũi tên nhỏ 
   - Mỗi biểu thức có `NULLS LAST`, rồi thứ tự mặc định làm khóa phụ.
   - `row_number()` theo thứ tự mặc định cho `stt`, tính trước khi phân trang.
 - Kiểm thử:
-  - Unit: `apps/web/src/table-sort.test.tsx`, `apps/api/src/admin/table-sort.test.ts`, `student-profiles.test.ts`, `accounts.test.ts`, `curricula/repository.test.ts`, `plans/repository.test.ts`.
+  - Unit: `apps/web/src/admin/common/table-sort.test.tsx`, `apps/api/src/admin/table-sort.test.ts`, `student-profiles.test.ts`, `accounts.test.ts`, `curricula/repository.test.ts`, `plans/repository.test.ts`.
   - Chạy thật trên PostgreSQL local (28/10/2026):
     - 48 sinh viên, 53 tài khoản, 78 lần đăng nhập: với mọi cột, cả hai chiều, thứ tự của server trùng thứ tự của trình duyệt, và ô trống luôn ở cuối;
     - 4 chương trình, 3 kế hoạch: mọi cột, cả hai chiều, đúng thứ tự qua các trang, STT không trùng.

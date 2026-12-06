@@ -1,4 +1,4 @@
-// Student API of Trợ lý AI, mounted at /api/student/assistant (contract: apps/web/src/assistant-types.ts). No consent
+// Student API of Trợ lý AI, mounted at /api/student/assistant (contract: apps/web/src/student/assistant/assistant-types.ts). No consent
 // header: an answer reads results the student already agreed to (assessment, roadmap; the survey only under its consent)
 // and the conversation is the student's own, deleted with "Xóa cuộc trò chuyện" or after 90 days without a message.
 import { Router, type ErrorRequestHandler, type Request } from "express";

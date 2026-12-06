@@ -1,4 +1,4 @@
-// Quản lý cố vấn học tập (AD-ADV-01…05; user 2026-11-03, migration 058; contract: apps/web/src/advisor-types.ts). Every
+// Quản lý cố vấn học tập (AD-ADV-01…05; user 2026-11-03, migration 058; contract: apps/web/src/shared/advisor-types.ts). Every
 // account of the admin portal reads the list and the details (the "QTV & CVHT" rows of the function list); adding,
 // editing, removing and importing advisors is for the admins and Ban chủ nhiệm khoa (canManageAdvisors), with the exact
 // Origin of the web app like the other admin changes. An import is read and previewed first (POST /import/preview), then

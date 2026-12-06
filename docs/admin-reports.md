@@ -47,7 +47,7 @@ Số liệu thêm cho bố cục mới:
 Function list (`requirements/Nhom1_DanhSachChucNang_ver0.5.xlsx`, sửa từ bản (9) của người dùng ngày 31/10, không commit): gộp dòng tìm kiếm cũ vào dòng lọc, đánh lại mã, nhóm mới "Quản lý thông báo" (AD-NOTI-01, 02).
 
 ## API (`apps/api/src/admin/reports/`)
-Hợp đồng: `apps/web/src/admin-report-types.ts` (bản sao `types.ts`).
+Hợp đồng: `apps/web/src/admin/reports/admin-report-types.ts` (bản sao `types.ts`).
 
 **Một dòng mỗi sinh viên** (`rows.ts`):
 - `readOverview` (cùng hàm của trang Tổng quan sinh viên, bỏ phần kiểm tra Kế hoạch học kỳ): GPA và các dòng tổng kết in trên bảng điểm, tiến độ so với KHĐT, "Cảnh báo chậm tiến độ", năng lực.

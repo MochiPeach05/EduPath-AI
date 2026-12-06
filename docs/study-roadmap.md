@@ -6,7 +6,7 @@
 
 ## Bố cục trang (24/10/2026, theo Stellic)
 
-Người dùng: "Gần như áp dụng theo trang này làm nè cả giao diện luôn" (hướng dẫn Stellic cho sinh viên của Đại học Oklahoma), bỏ "Lịch trình học kỳ" (Schedule term: xếp lớp theo lịch tuần) và "Đơn xin tốt nghiệp" (Request to graduate). Tối 24/10 người dùng gộp phần ký hiệu vào tab đầu, đổi tên tab thủ công ("Lên kế hoạch cho con đường của bạn" nghe sến) và đặt tab AI trước tab thủ công. Trang `#roadmap` có ba tab (`apps/web/src/StudentRoadmap.tsx`, tab đang mở nhớ trong `localStorage`):
+Người dùng: "Gần như áp dụng theo trang này làm nè cả giao diện luôn" (hướng dẫn Stellic cho sinh viên của Đại học Oklahoma), bỏ "Lịch trình học kỳ" (Schedule term: xếp lớp theo lịch tuần) và "Đơn xin tốt nghiệp" (Request to graduate). Tối 24/10 người dùng gộp phần ký hiệu vào tab đầu, đổi tên tab thủ công ("Lên kế hoạch cho con đường của bạn" nghe sến) và đặt tab AI trước tab thủ công. Trang `#roadmap` có ba tab (`apps/web/src/student/roadmap/StudentRoadmap.tsx`, tab đang mở nhớ trong `localStorage`):
 
 1. **Theo dõi tiến độ** (`RoadmapProgress.tsx`, Stellic "Track your progress"): chương trình, khóa · chuyên ngành, điểm TB tích lũy (in trên bảng điểm, nếu không thì tính; theo thang và mức tối thiểu của tiêu chuẩn), học kỳ đang học; thanh tiến độ tín chỉ (đã hoàn thành, đang học, đã lên kế hoạch, còn thiếu so với tổng tín chỉ của tiêu chuẩn hoặc CTĐT); hai chế độ **Chính thức** (đã có kết quả và đang học) và **Theo kế hoạch** (tính thêm mọi học phần trong kế hoạch thủ công, kèm dự tính xét tốt nghiệp `projection`). "Yêu cầu của chương trình" là các nhóm của tiêu chuẩn xét tốt nghiệp (không có tiêu chuẩn thì học phần bắt buộc và từng nhóm tự chọn của CTĐT), mỗi nhóm một thẻ: số đã có / yêu cầu, số còn thiếu, từng học phần với ký hiệu, điểm chữ và học kỳ. Cuối trang là **Học phần không được tính** (đã học hay đang học nhưng không thuộc nhóm nào). Ngay trên các nhóm là mục thu gọn **Ý nghĩa các ký hiệu** (Stellic "Symbols overview"): đã hoàn thành (ô xanh ✓), còn thiếu (ô viền đỏ), đang học (ô vàng ✓✓), đã lên kế hoạch (ô vàng nhạt ✓), số còn thiếu (số đỏ), học nhiều lần ↻ (chỉ tính một lần), không được tính (tròn đỏ !), học phần tương đương ⇄ (tính qua mã cũ của tiêu chuẩn hoặc học phần cùng tên của khóa khác). Ký hiệu liên kết chéo chương trình và ràng buộc nhóm cha của Stellic không áp dụng.
 2. **Lộ trình AI đề xuất** (`StudentAiRoadmap.tsx`): lộ trình 3 tháng do EduPath AI soạn, mô tả ở các mục dưới đây.
@@ -39,7 +39,7 @@ Nguyên tắc chung của dự án vẫn giữ: **hệ thống tính, AI diễn 
 | API sinh viên | `/api/student/roadmap` | `apps/api/src/roadmap/router.ts`, gắn trong `apps/api/src/app.ts` |
 | Worker | Giao thức chung `/api/worker/competency-assessments`, loại job `study_roadmap` | `apps/api/src/competency-assessment/ai/worker-router.ts`, `worker-protocol.ts`, `apps/api/src/ai-worker/ollama.ts` |
 | Lưu trữ | Bảng `stu_roadmaps`: mỗi dòng vừa là job vừa là lộ trình đã lưu | `apps/api/migrations/047_student_roadmaps.sql` |
-| Giao diện | Trang `#roadmap` | `apps/web/src/StudentRoadmap.tsx`, `student-roadmap-data.ts`, `student-roadmap.css` |
+| Giao diện | Trang `#roadmap` | `apps/web/src/student/roadmap/StudentRoadmap.tsx`, `student-roadmap-data.ts`, `student-roadmap.css` |
 
 ## Thời gian của lộ trình
 

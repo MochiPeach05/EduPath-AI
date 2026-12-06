@@ -4,7 +4,7 @@ Theo hai yêu cầu: "Ở các phần ràng buộc phải nhập thông tin th�
 
 ## Thông báo dưới ô nhập
 
-- Mọi form quản trị có ô bắt buộc (dấu *) dùng `CheckedForm` (`apps/web/src/CheckedForm.tsx`) thay cho `<form>`:
+- Mọi form quản trị có ô bắt buộc (dấu *) dùng `CheckedForm` (`apps/web/src/admin/common/CheckedForm.tsx`) thay cho `<form>`:
   - Nhóm năng lực; Cấu hình năng lực (thêm, sửa, xóa); Xóa liên kết của cả chương trình;
   - Lĩnh vực, Kỹ năng, Nghề nghiệp, Yêu cầu nghề nghiệp;
   - các form của Chương trình, Tốt nghiệp, Kế hoạch và Tài khoản.
@@ -13,7 +13,7 @@ Theo hai yêu cầu: "Ở các phần ràng buộc phải nhập thông tin th�
   - con trỏ được đặt vào ô đầu tiên;
   - trình đọc màn hình đọc câu tóm tắt, ví dụ "Còn 2 thông tin cần nhập hoặc sửa. …".
 - Sửa xong ô nào thì thông báo của ô đó mất ngay. Trước đây trình duyệt tự hiện bong bóng theo ngôn ngữ của trình duyệt, thường là tiếng Anh ("Please fill out this field").
-- Các câu thông báo nằm trong `apps/web/src/form-checks.ts` (có test). Tên ô lấy từ nhãn của ô. Ví dụ:
+- Các câu thông báo nằm trong `apps/web/src/admin/common/form-checks.ts` (có test). Tên ô lấy từ nhãn của ô. Ví dụ:
   - "Vui lòng nhập tên nhóm năng lực." cho ô chữ, kể cả khi ô chỉ có dấu cách;
   - "Vui lòng chọn nhóm năng lực." cho ô chọn;
   - "Email chưa đúng định dạng, ví dụ ten@vlu.edu.vn.";
@@ -40,7 +40,7 @@ Theo hai yêu cầu: "Ở các phần ràng buộc phải nhập thông tin th�
 
 ## Kiểm thử
 
-- Đơn vị: `apps/web/src/form-checks.test.ts`, `CheckedForm.test.tsx`, `apps/api/src/word-limits.test.ts`.
+- Đơn vị: `apps/web/src/admin/common/form-checks.test.ts`, `CheckedForm.test.tsx`, `apps/api/src/word-limits.test.ts`.
 - Chạy thật trong trình duyệt (Edge headless, 20/10/2026) với form Thêm nhóm năng lực:
   - để trống: hiện 2 thông báo, con trỏ ở ô tên, form không gửi;
   - mô tả 215 từ: báo vượt 200 từ, form không gửi;

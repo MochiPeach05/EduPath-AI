@@ -1,5 +1,5 @@
 // Student API of the bell (STU-PROG-04…09), mounted at /api/student/notifications (contract:
-// apps/web/src/notification-types.ts). The student reads, marks and deletes their own notifications only.
+// apps/web/src/shared/notification-types.ts). The student reads, marks and deletes their own notifications only.
 import { Router, type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import type { DatabasePool } from "../db/pool.js";

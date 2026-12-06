@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { shownAddress } from "./NotFoundPage";
+import { shownAddress } from "./public-pages/NotFoundPage";
 
 function render(pathname: string, hash = "") {
   vi.stubGlobal("window", { location: { pathname, search: "", hash } });
