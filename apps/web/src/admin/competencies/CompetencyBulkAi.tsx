@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Modal, Status } from "../common/admin-ui";
 import { Icon, RequiredLabel } from "../common/admin-account-shared";
-import { formatDateTime, workerLine } from "../careers/career-ai-suggestions";
-import { searchTerm } from "../../student/curriculum/student-curriculum-types";
+import { workerLine } from "../careers/career-ai-suggestions";
+import { searchTerm } from "../../shared/text";
 import {
   ADD_SKILLS_PATH, ALL_COURSES_CONFIRMATION, COMPETENCY_API, NO_MATCHING_SKILL_MESSAGE, WEIGHT_TOLERANCE, competencyRequest, useCompetencyData,
   type CompetencyCourse,
@@ -12,6 +12,7 @@ import {
   type BatchApplyResult, type CourseAiBatch, type CourseAiStatus,
 } from "./competency-ai";
 import { CheckedForm } from "../common/CheckedForm";
+import { formatVnDateTime } from "../../shared/display-format";
 
 type Busy = "run" | "cancel" | "draft" | "active" | "activate" | null;
 type Activation = { activated: number; skipped: { courseCode: string; courseName?: string; reason: string }[] };
@@ -121,7 +122,7 @@ export function CompetencyBulkAi({ cohort, canManage, revision, onSaved }: Props
     </div>}
     <Status {...courses} /><Status {...latest} />
     {batch && progress && <div className="comp-ai-batch-progress">
-      <p><strong>{progress.done.toLocaleString("vi-VN")}/{batch.total.toLocaleString("vi-VN")} môn đã xong</strong><span> · lần chạy gần nhất lúc {formatDateTime(batch.createdAt)}</span></p>
+      <p><strong>{progress.done.toLocaleString("vi-VN")}/{batch.total.toLocaleString("vi-VN")} môn đã xong</strong><span> · lần chạy gần nhất lúc {formatVnDateTime(batch.createdAt)}</span></p>
       <div className="comp-ai-bar" role="progressbar" aria-label="Tiến độ chạy AI cho các môn học" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}><span style={{ width: `${progress.percent}%` }} /></div>
       <ul className="comp-ai-counts">
         <li><span>Đang chờ</span><strong>{batch.queued}</strong></li>

@@ -1,8 +1,8 @@
 import type { CurriculumCourse, CurriculumData } from "./curriculum-types";
+import { foldText } from "../../shared/text";
 
 const electiveCode = (type: string) => type.match(/^(TC\d*)/)?.[1];
-const fold = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const conditionBlock = (label: string) => /giao duc the chat|giao duc quoc phong/.test(fold(label));
+const conditionBlock = (label: string) => /giao duc the chat|giao duc quoc phong/.test(foldText(label));
 const uniqueCourses = (courses: CurriculumCourse[]) => [...new Map(courses.map((course) => [course.code, course])).values()];
 const sum = (courses: CurriculumCourse[]) => uniqueCourses(courses).reduce((total, course) => total + course.credits, 0);
 

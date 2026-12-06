@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { academicSections, foldText, formatUpdatedAt, latestResultSection, printedSemesterGpa, profileSectionOf } from "./student-overview-data";
+import { academicSections, formatUpdatedAt, latestResultSection, printedSemesterGpa, profileSectionOf } from "./student-overview-data";
 import type { Transcript } from "./StudentTranscript";
 
 type Section = Transcript["data"]["sections"][number];
@@ -45,10 +45,6 @@ describe("student overview academic data", () => {
 });
 
 describe("profile helpers", () => {
-  it("folds Vietnamese marks and đ for matching", () => {
-    expect(foldText("Đồ án Tốt nghiệp")).toBe("do an tot nghiep");
-    expect(foldText("ĐIỂM TB HỌC KỲ")).toBe("diem tb hoc ky");
-  });
   it("writes update times as HH:mm dd/MM/yyyy in Vietnam time, without seconds", () => {
     expect(formatUpdatedAt("2026-10-22T21:02:43.000Z")).toBe("04:02 23/10/2026");
     expect(formatUpdatedAt("2026-10-23T17:00:05.000Z")).toBe("00:00 24/10/2026");

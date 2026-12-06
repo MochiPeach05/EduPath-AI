@@ -1,5 +1,6 @@
 import { planTermCode, programName, termName } from "../../shared/display-format";
 import type { OwnProgramFacts } from "./own-program";
+import { codeKey, escapeRegExp, foldText, searchTerm } from "../../shared/text";
 
 export interface StudentCourse {
   code: string;
@@ -69,8 +70,6 @@ export interface StudentCurriculumList extends OwnProgramFacts {
   suggestedId: string | null;
 }
 
-const codeKey = (code: string) => code.trim().toUpperCase();
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** File code (upper case) → real code, of the rows that carry a real code other than their own. */
 export function realCodeMap(rows: readonly { code: string; realCode?: string | null }[]): Map<string, string> {
@@ -196,16 +195,5 @@ export function programTitle(name: string, major = ""): string {
   const at = title.toLocaleLowerCase("vi-VN").indexOf(majorName.toLocaleLowerCase("vi-VN"));
   return at > 0 ? title.slice(0, at) + majorName + title.slice(at + majorName.length) : title;
 }
-export const searchableCourse = (course: StudentCourse) =>
-  `${course.code} ${course.name} ${course.englishName}`
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/gi, "d")
-    .toLowerCase();
-export const searchTerm = (term: string) =>
-  term
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/gi, "d")
-    .toLowerCase()
-    .trim();
+/** What a search looks in for a course: code and both names, folded like searchTerm (shared/text.ts). */
+export const searchableCourse = (course: StudentCourse) => foldText(`${course.code} ${course.name} ${course.englishName}`);

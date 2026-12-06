@@ -6,6 +6,7 @@ import { isConditionOnlyCourse } from "./student-curriculum-types";
 import { COURSE_STATES, type GraduationEvaluationExtras, type Tone } from "../graduation/student-graduation-data";
 import type { GradCourseState, GraduationEvaluation } from "../graduation/student-graduation-types";
 import { attemptOutcome } from "../transcript/transcript-results";
+import { codeKey } from "../../shared/text";
 
 type ResultCourse = Parameters<typeof attemptOutcome>[0];
 /** A course state that rests on transcript rows ("not taken" has none). */
@@ -20,7 +21,6 @@ export type CourseResultView = CourseStateEntry & {
   filledBy?: { code: string; name: string };
 };
 
-const key = (code: string) => code.trim().toUpperCase();
 const isPassed = (state: CourseResultState) => state === "passed" || state === "exempt";
 
 /**
@@ -33,7 +33,7 @@ const isPassed = (state: CourseResultState) => state === "passed" || state === "
 export function transcriptCourseStates(sections: readonly { courses: readonly ResultCourse[] }[]): Map<string, CourseStateEntry> {
   const attempts = new Map<string, ReturnType<typeof attemptOutcome>[]>();
   for (const course of sections.flatMap((section) => section.courses)) {
-    const code = key(course.code);
+    const code = codeKey(course.code);
     if (code) attempts.set(code, [...(attempts.get(code) ?? []), attemptOutcome(course)]);
   }
   const states = new Map<string, CourseStateEntry>();
@@ -66,12 +66,12 @@ export function courseResult(
   states: ReadonlyMap<string, CourseStateEntry>,
   aliases: readonly CourseAlias[] = [],
 ): CourseResultView | undefined {
-  const own = states.get(key(code));
+  const own = states.get(codeKey(code));
   if (!own || !isPassed(own.state)) {
     for (const alias of aliases) {
-      if (key(alias.code) !== key(code)) continue;
-      const via = states.get(key(alias.viaCode));
-      if (via && isPassed(via.state)) return { ...via, via: { code: key(alias.viaCode), transfer: alias.transfer } };
+      if (codeKey(alias.code) !== codeKey(code)) continue;
+      const via = states.get(codeKey(alias.viaCode));
+      if (via && isPassed(via.state)) return { ...via, via: { code: codeKey(alias.viaCode), transfer: alias.transfer } };
     }
   }
   return own && { ...own, via: null };
@@ -131,7 +131,7 @@ export function physicalEducationFills(
   states: ReadonlyMap<string, CourseStateEntry>,
 ): Map<string, PhysicalEducationFill> {
   const seen = new Set<string>();
-  const slots = rows.map((row) => ({ code: key(row.code), number: physicalEducationNumber(row.name) }))
+  const slots = rows.map((row) => ({ code: codeKey(row.code), number: physicalEducationNumber(row.name) }))
     .filter((slot): slot is { code: string; number: number } => {
       if (!slot.code || slot.number === null || seen.has(slot.code)) return false;
       seen.add(slot.code);
@@ -143,7 +143,7 @@ export function physicalEducationFills(
   if (!slots.length) return fills;
   const terms = new Map<string, string[]>(), names = new Map<string, string>();
   for (const section of sections) for (const course of section.courses) {
-    const code = key(course.code);
+    const code = codeKey(course.code);
     const entry = states.get(code);
     if (!/^71PE/.test(code) || listed.has(code) || !entry || entry.state === "failed") continue;
     if (!names.has(code) && course.name?.trim()) names.set(code, course.name.trim());
@@ -170,9 +170,9 @@ const STATE_RANK: Record<CourseResultState, number> = { exempt: 4, passed: 3, gr
  * state), with the elective named. Undefined for a course nothing fills.
  */
 export function filledResult(code: string, states: ReadonlyMap<string, CourseStateEntry>, fills: ReadonlyMap<string, PhysicalEducationFill>): CourseResultView | undefined {
-  const fill = fills.get(key(code));
+  const fill = fills.get(codeKey(code));
   if (!fill) return undefined;
-  const own = states.get(key(code));
+  const own = states.get(codeKey(code));
   const entry = own && STATE_RANK[own.state] > STATE_RANK[fill.entry.state] ? own : fill.entry;
   return { ...entry, via: null, filledBy: { code: fill.code, name: fill.name } };
 }
@@ -208,7 +208,7 @@ export function physicalEducationProgress(
   courseCodes: readonly string[],
   states: ReadonlyMap<string, CourseStateEntry>,
 ): PhysicalEducationProgress {
-  const codes = [...new Set(courseCodes.map(key))].filter(Boolean);
+  const codes = [...new Set(courseCodes.map(codeKey))].filter(Boolean);
   let passed = 0, confirmed = 0, inProgress = 0;
   for (const code of codes) {
     const state = states.get(code);

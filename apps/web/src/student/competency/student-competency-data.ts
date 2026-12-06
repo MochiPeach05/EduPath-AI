@@ -4,7 +4,9 @@ import type {
   AiCommentContext, AiOutput, AiPriority, AiStatus, AssessmentResult, CareerRequirementResult, CareerResult, Confidence,
   CourseState, Eligibility, HistoryPoint, LevelCode, PlanProgressResult, PreviousAiComment, SelfStudyItem, SkillPlan, SkillResult, StoredAssessment, SupportCourse,
 } from "../../shared/competency-assessment-types";
-import { meaningOf, scoreText, termName, type Meaning } from "../../shared/display-format";
+import { formatVnDateTime, meaningOf, scoreText, termName, type Meaning } from "../../shared/display-format";
+import { escapeRegExp, searchTerm } from "../../shared/text";
+import { isRecord, plainText } from "../../shared/values";
 import { ADVISOR_ERRORS } from "../../shared/advisor-types";
 import { physicalEducationNumber } from "../curriculum/student-plan-results";
 
@@ -100,11 +102,6 @@ const oneDecimal = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 export const formatScore = (value: number | null | undefined) => (value === null || value === undefined ? "—" : scoreText(value));
 export const formatNumber = (value: number | null | undefined) => value === null || value === undefined ? "—" : decimal.format(value);
 export const formatPercent = (share: number | null | undefined) => share === null || share === undefined ? "—" : `${integer.format(share * 100)}%`;
-export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
-}
 /** "HK253" → "HK3 2025–2026" (termName, the one way terms are written); no term is "Chưa xếp lịch". */
 export const termLabel = (term: string | null | undefined): string => (term ? termName(term) : "Chưa xếp lịch");
 /** "Sắp học · HK3 2026–2027": a skill or course still to come, its term written like termLabel (2026-10-25 audit, "Sắp học · HK263" before). */
@@ -789,19 +786,17 @@ export const PRIORITY_LABELS: Record<AiPriority, string> = { high: "Cần làm s
 export type SkillFilters = { group: string; level: string; confidence: string; careerOnly: boolean; needsWork: boolean; search: string };
 export const EMPTY_SKILL_FILTERS: SkillFilters = { group: "", level: "", confidence: "", careerOnly: false, needsWork: false, search: "" };
 
-const fold = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase().trim();
-
 /** "Cần cải thiện" = scored below Khá. */
 const skillNeedsWork = (skill: Pick<SkillResult, "level">) => skill.level === "basic" || skill.level === "needs_work";
 
 export function filterSkills(skills: readonly SkillResult[], filters: SkillFilters): SkillResult[] {
-  const query = fold(filters.search);
+  const query = searchTerm(filters.search);
   return skills.filter((skill) => (!filters.group || skillGroupKeys(skill).includes(filters.group))
     && (!filters.level || displayLevel(skill) === filters.level)
     && (!filters.confidence || skill.confidence === filters.confidence)
     && (!filters.careerOnly || skill.careerSkill)
     && (!filters.needsWork || skillNeedsWork(skill))
-    && (!query || fold(`${skill.name} ${skill.scope} ${skill.evidenceCourses.map((row) => row.code).join(" ")}`).includes(query)));
+    && (!query || searchTerm(`${skill.name} ${skill.scope} ${skill.evidenceCourses.map((row) => row.code).join(" ")}`).includes(query)));
 }
 
 /**
@@ -924,9 +919,6 @@ export type MappedAiOutput = {
   nextSteps: string[];
 };
 
-const plain = (value: unknown) => typeof value === "string" ? value.trim() : "";
-
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const KEY_PATTERN = /(?<![\p{L}\p{N}])[SG]\d{1,3}(?![\p{L}\p{N}])/gu;
 const KEY_SEP = "(?:\\s*[-–—:,/]\\s*|\\s+)";
 const KEY_OPEN = "[(\\[]";
@@ -976,7 +968,7 @@ export function mapAiOutput(output: AiOutput | null | undefined, result: AiComme
   const groups = new Map(result.groups.map((group) => [group.key, group.name]));
   // The model sometimes writes internal keys in prose ("Kiểm thử (S03)", "(API - S12)", "kỹ năng S03").
   const names = new Map<string, string>([...skills, ...groups]);
-  const text = (value: unknown) => cleanKeyText(plain(value), names);
+  const text = (value: unknown) => cleanKeyText(plainText(value), names);
   // A skill below a career threshold (or not studied) is never shown as a strength.
   const careerGap = new Set((result.career?.requirements ?? []).filter((req) => req.skillKey && (req.status === "below" || req.status === "not_studied")).map((req) => req.skillKey!));
   const weak = new Set([...list<{ skillKey?: unknown }>(output.improvements), ...list<{ skillKey?: unknown }>(output.gaps)].map((item) => item?.skillKey));
@@ -1032,9 +1024,8 @@ export const previousCommentNote = (status: AiStatus) =>
  * saying the new one failed and what to do): when, why (aiErrorMessage) and the button.
  */
 export const failedCommentText = (assessment: Pick<StoredAssessment, "createdAt" | "ai">) =>
-  `Lần tạo nhận xét mới cho kết quả đánh giá lúc ${formatDateTime(assessment.createdAt)} không thành công. ${aiErrorMessage(assessment.ai.errorCode)} Nhận xét bên dưới là bản trước. Bấm “Tạo lại nhận xét” để thử lần nữa.`;
+  `Lần tạo nhận xét mới cho kết quả đánh giá lúc ${formatVnDateTime(assessment.createdAt)} không thành công. ${aiErrorMessage(assessment.ai.errorCode)} Nhận xét bên dưới là bản trước. Bấm “Tạo lại nhận xét” để thử lần nữa.`;
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const textOrNull = (value: unknown) => (typeof value === "string" && value ? value : null);
 
 /** GET /latest previous, or null when it is missing (an older API) or unreadable; missing lists are empty. */
@@ -1103,7 +1094,7 @@ export function relatedSkillNames(result: Pick<AssessmentResult, "skills" | "ski
 export function dataUsedLine(assessment: Pick<StoredAssessment, "createdAt" | "result">): string {
   const { meta, transcript } = assessment.result;
   const parts = [
-    `Cập nhật lúc ${formatDateTime(assessment.createdAt)}`,
+    `Cập nhật lúc ${formatVnDateTime(assessment.createdAt)}`,
     `khóa ${meta.cohortCode}`,
     `bảng điểm ${transcript.courseCount.toLocaleString("vi-VN")} học phần${transcript.latestTerm ? ` đến ${termName(transcript.latestTerm)}` : ""}`,
   ];

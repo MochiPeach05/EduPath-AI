@@ -10,7 +10,6 @@ import {
   prerequisiteText,
   programTitle,
   searchableCourse,
-  searchTerm,
   studentCurriculumWithRealCodes,
   studyYearText,
   uniqueCourseCount,
@@ -34,6 +33,7 @@ import {
 } from "./student-plan-results";
 import { useLiveData } from "../../shared/use-live-data";
 import type { Transcript } from "../transcript/StudentTranscript";
+import { searchTerm } from "../../shared/text";
 import "./student-curriculum.css";
 
 const endpoint = "/api/student/curricula";

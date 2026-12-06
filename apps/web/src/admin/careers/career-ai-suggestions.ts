@@ -3,7 +3,7 @@
 // drops each row, and only the kept rows are saved. No DOM here — unit tested.
 import { careerFailures, type CareerSkill } from "./career-types";
 import { SESSION_EXPIRED_EVENT, adminErrorText } from "../common/admin-errors";
-import { formatVnDateTime } from "../../shared/display-format";
+import { foldName } from "../../shared/text";
 
 export const CAREER_AI_API = "/api/admin/careers/requirements/ai-suggestions";
 
@@ -136,21 +136,6 @@ export function workerLine(status: CareerAiStatus | null | undefined): { text: s
   return { text: "Máy AI đang tắt. Đề xuất sẽ được xử lý khi máy AI bật lại.", tone: "warn", canCreate: true };
 }
 
-/** mm:ss since `since`; never negative when the clocks of server and browser differ. */
-export function formatElapsed(since: string, now: number): string {
-  const start = new Date(since).getTime();
-  const seconds = Number.isNaN(start) ? 0 : Math.max(0, Math.floor((now - start) / 1000));
-  const minutes = Math.floor(seconds / 60);
-  return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
-/** "14:05 03/11/2026" in Vietnam time (display-format.ts). */
-export function formatDateTime(iso: string | null | undefined): string {
-  return formatVnDateTime(iso);
-}
-
-/** Same folding as the API (fold() in careers/shared.ts), so duplicates are judged alike. */
-export const foldName = (value: string) => value.trim().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/\s+/g, " ");
 
 /* ------------------------------------------------------------ review rows */
 

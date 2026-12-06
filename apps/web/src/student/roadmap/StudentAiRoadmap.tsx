@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { decimalText } from "../../shared/display-format";
+import { decimalText, formatVnDateTime } from "../../shared/display-format";
 import { Icon } from "../common/student-icons";
 import { useLiveData } from "../../shared/use-live-data";
 import {
-  ROADMAP_API, ROADMAP_POLL_MS, choiceText, dateText, failureText, roadmapTermLabel, roadmapWindowTitle, formatDateTime, helpsText, improveHeading, improveTag, isPending, modelLabel, modelPlace,
+  ROADMAP_API, ROADMAP_POLL_MS, choiceText, dateText, failureText, roadmapTermLabel, roadmapWindowTitle, helpsText, improveHeading, improveTag, isPending, modelLabel, modelPlace,
   monthTitle, normalizeRoadmap, normalizeRoadmapResponse, normalizeRoadmapStatus, pendingCopy, requestErrorMessage, sentence, skillTags, studyTag,
   hasMonthPlan, previousRoadmap, previousRoadmapNote, failedRoadmapText, shouldPollRoadmap, DEFERRED_ROADMAP_COPY,
   type Roadmap, type RoadmapBasis, type RoadmapImprove, type RoadmapResponse, type RoadmapSkill, type RoadmapStatus, type RoadmapStudy,
@@ -275,7 +275,7 @@ function PreviousAdvice({ roadmap, note }: { roadmap: Roadmap; note: string }) {
   return <div className="rm-previous rm-dimmed">
     <p className="rm-old">{note}</p>
     <AdviceSummary roadmap={roadmap} />
-    <p className="rm-previous-meta">{roadmapWindowTitle(roadmap.window)} · {modelLabel(roadmap.model)} ({modelPlace(roadmap.model)}) soạn lúc {formatDateTime(roadmap.completedAt ?? roadmap.createdAt)}.</p>
+    <p className="rm-previous-meta">{roadmapWindowTitle(roadmap.window)} · {modelLabel(roadmap.model)} ({modelPlace(roadmap.model)}) soạn lúc {formatVnDateTime(roadmap.completedAt ?? roadmap.createdAt)}.</p>
   </div>;
 }
 
@@ -378,7 +378,7 @@ function RoadmapView({ roadmap, previous, response, create, creating, createErro
     {completed && <MonthsSection roadmap={roadmap} />}
     {earlier && hasMonthPlan(earlier) && <MonthsSection roadmap={earlier} note={previousRoadmapNote(roadmap.status)} />}
     <p className="rm-footer">{completed
-      ? `Lộ trình do ${modelLabel(roadmap.model)} (${modelPlace(roadmap.model)}) soạn lúc ${formatDateTime(roadmap.completedAt ?? roadmap.createdAt)} từ kết quả Đánh giá năng lực của bạn.`
+      ? `Lộ trình do ${modelLabel(roadmap.model)} (${modelPlace(roadmap.model)}) soạn lúc ${formatVnDateTime(roadmap.completedAt ?? roadmap.createdAt)} từ kết quả Đánh giá năng lực của bạn.`
       : "Các học phần và kỹ năng trên do hệ thống tính từ kết quả Đánh giá năng lực của bạn."} Lộ trình chỉ để tham khảo: hãy trao đổi với cố vấn học tập và xem lịch đăng ký học phần của trường trước khi đăng ký.</p>
   </>;
 }
@@ -432,7 +432,7 @@ export default function StudentAiRoadmap({ planContext = null, onRoadmap }: { pl
         <div className="rm-actions"><button type="button" className="sw-primary" disabled={creating} onClick={create}><Icon name="spark" />{creating ? "Đang gửi…" : "Tạo lộ trình"}</button></div>
         {createError && <p className="rm-error" role="alert">{createError}</p>}
       </>}
-    <p className="rm-footer">Lộ trình sẽ dùng kết quả Đánh giá năng lực tạo lúc {formatDateTime(assessment?.createdAt)}. Nếu bảng điểm vừa thay đổi, hãy tạo lại kết quả đánh giá trước.</p>
+    <p className="rm-footer">Lộ trình sẽ dùng kết quả Đánh giá năng lực tạo lúc {formatVnDateTime(assessment?.createdAt)}. Nếu bảng điểm vừa thay đổi, hãy tạo lại kết quả đánh giá trước.</p>
   </section>;
 
   return <div className="rm-page">{live}{confirmDialog}<RoadmapView roadmap={roadmap} previous={previous} response={response} create={create} creating={creating} createError={createError} planContext={planContext} /></div>;

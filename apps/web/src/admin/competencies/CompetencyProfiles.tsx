@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ActionMenu, Modal, Pagination, Status } from "../common/admin-ui";
 import { Icon, RequiredLabel } from "../common/admin-account-shared";
-import { searchTerm } from "../../student/curriculum/student-curriculum-types";
+import { searchTerm } from "../../shared/text";
 import { useLiveFilters } from "../../shared/use-live-filters";
 import {
   COMPETENCY_API, competencyDate, competencyRequest, percentage, skillGroupNames, skillGroups, statusLabels,

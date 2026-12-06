@@ -1,7 +1,9 @@
 // "Định hướng nghề nghiệp" (#career): every career of the catalog against the student's competencies (the same fit as
 // Khoảng trống kỹ năng shows for the target career) and against Khảo sát nhanh (the survey, not required since the plan
 // "Một bước để bắt đầu", 2026-11-14). Computed by the API (apps/api/src/career-guidance), shown here; no AI.
-import { careerDataText, careerSummaryText, formatDateTime, formatScore, gapStatusDisplay, gradedCourseText, scoreSourcesText, sortRequirements, type StatusTone } from "../competency/student-competency-data";
+import { careerDataText, careerSummaryText, formatScore, gapStatusDisplay, gradedCourseText, scoreSourcesText, sortRequirements, type StatusTone } from "../competency/student-competency-data";
+import { formatVnDateTime } from "../../shared/display-format";
+import { foldText } from "../../shared/text";
 
 export const CAREER_GUIDANCE_API = "/api/student/career-guidance";
 /** At most this many careers side by side. */
@@ -111,12 +113,10 @@ export const interestReason = (career: Pick<GuidanceCareer, "interests">) =>
 
 /** "Tất cả nghề" (folded under the picks): by name (Vietnamese or English) and field, best fit first, then A–Z. */
 export type CareerFilters = { q: string; field: string };
-const fold = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase();
-
 export function filterCareers(careers: GuidanceCareer[], filters: CareerFilters): GuidanceCareer[] {
-  const query = fold(filters.q.trim());
+  const query = foldText(filters.q.trim());
   return careers
-    .filter((career) => !query || fold(`${career.nameVi} ${career.nameEn} ${career.categoryName}`).includes(query))
+    .filter((career) => !query || foldText(`${career.nameVi} ${career.nameEn} ${career.categoryName}`).includes(query))
     .filter((career) => !filters.field || career.category === filters.field)
     .sort((a, b) => fitRank(b) - fitRank(a) || a.nameVi.localeCompare(b.nameVi, "vi"));
 }
@@ -158,7 +158,7 @@ export const fitRuleText = (career: Pick<GuidanceCareer, "fit" | "requirements">
 export function gapNote(data: Pick<GuidanceResponse, "gapCurrent" | "gapAssessedAt" | "gapCareerId" | "gapCareerName">, target: Pick<GuidanceCareer, "id" | "fit">): string | null {
   if (data.gapCurrent) return null;
   if (!data.gapAssessedAt) return "Bạn chưa đánh giá năng lực với vị trí nghề nghiệp này; bấm Đánh giá năng lực để xem Khoảng trống kỹ năng.";
-  const assessedAt = formatDateTime(data.gapAssessedAt);
+  const assessedAt = formatVnDateTime(data.gapAssessedAt);
   if (data.gapCareerId !== target.id) {
     return data.gapCareerName
       ? `Khoảng trống kỹ năng vẫn đang hiển thị vị trí nghề nghiệp ${data.gapCareerName}. Bấm Đánh giá lại ở trang Đánh giá năng lực để cập nhật theo vị trí mới.`

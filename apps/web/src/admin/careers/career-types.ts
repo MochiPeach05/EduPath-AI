@@ -22,10 +22,6 @@ export type Career = {
   deletedAt: string | null;
   studentCount?: number;
 };
-export type CareerSelection = Pick<
-  Career,
-  "id" | "nameVi" | "nameEn" | "deletedAt"
->;
 export type CareerSkill = { id: string; name: string };
 export type ManagedCareerSkill = CareerSkill & { description: string; version: string; careerCount: number; assessmentCount?: number };
 export type CareerRequirement = {

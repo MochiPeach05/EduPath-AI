@@ -37,6 +37,13 @@ export function formatVnDateTime(value: Moment, empty = "—"): string {
   return parts ? `${parts.hour}:${parts.minute} ${parts.day}/${parts.month}/${parts.year}` : empty;
 }
 
+/** mm:ss since `since` (an AI job's waiting time); never negative when the clocks of server and browser differ, 00:00 without a readable start. */
+export function formatElapsed(since: string | null | undefined, now: number): string {
+  const start = since ? new Date(since).getTime() : Number.NaN;
+  const seconds = Number.isNaN(start) ? 0 : Math.max(0, Math.floor((now - start) / 1000));
+  return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
 /** A CTĐT/KHĐT position (study year N, semester S) as the cohort's calendar term: year 1 of a cohort admitted in 2023 is HK1 2023–2024 ("HK231"). */
 export function planTermCode(studyYear: number, semester: number, admissionYear: number): string {
   return `HK${String((admissionYear + studyYear - 1) % 100).padStart(2, "0")}${semester}`;

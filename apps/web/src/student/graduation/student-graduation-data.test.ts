@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   COURSE_FILTERS, adviceAnnouncement, previousAdviceNote, adviceErrorMessage, adviceFocusLabel, adviceStateCopy, adviceView, asOfLine, conditionItems,
-  courseStateText, criteriaRows, failingGroupCredits, filterCourses, formatDate, formatElapsed, formatGpa, formatGpaShortfall, formatNumber,
-  groupFacts, groupInSentence, groupShortfall, groupTitle, groupViews, joinVi, loadErrorMessage, lowerFirst, methodNotes, modelLabel,
+  courseStateText, criteriaRows, failingGroupCredits, filterCourses, formatGpa, formatGpaShortfall, formatNumber,
+  groupFacts, groupInSentence, groupShortfall, groupTitle, groupViews, loadErrorMessage, lowerFirst, methodNotes, modelLabel,
   normalizeAdviceOutput, normalizeAdviceResponse, normalizeAdviceStatus, normalizeAdviceWrite, normalizeStoredAdvice, outsideStandardViews,
   profileLine, readableGroupName, requestErrorMessage, scoreParts, shouldPollAdvice, shownGpa, standardDocumentName, standardElectiveQuotas,
   standardGroupLabels, standardMeta, standardNameParts, standardNotesText, standardThresholds, suggestionItems, termText, thesisOption, thesisWay, toneClass,
@@ -107,22 +107,12 @@ describe("formatting", () => {
     expect(formatGpaShortfall(0.004)).toBe("0,01");
     expect(formatGpaShortfall(0.1)).toBe("0,10");
   });
-  it("formats dates, terms, elapsed time, model names and lists", () => {
-    expect(formatDate("2026-10-01T08:00:00Z")).toBe("01/10/2026");
-    expect(formatDate("not a date")).toBe("—");
+  it("formats terms and model names", () => {
     expect(termText("HK253")).toBe("HK3 2025–2026");
     expect(termText("Điểm bảo lưu")).toBe("Điểm bảo lưu");
     expect(termText(null)).toBeNull();
-    const now = Date.parse("2026-10-13T10:01:15Z");
-    expect(formatElapsed("2026-10-13T10:00:00Z", now)).toBe("01:15");
-    expect(formatElapsed("2026-10-13T10:05:00Z", now)).toBe("00:00");
-    expect(formatElapsed("", now)).toBe("00:00");
     expect(modelLabel("gemma4:e4b")).toBe("Gemma 4 E4B");
     expect(modelLabel(null)).toBe("Gemma 4 E4B");
-    expect(joinVi([])).toBe("");
-    expect(joinVi(["A"])).toBe("A");
-    expect(joinVi(["A", "B"])).toBe("A và B");
-    expect(joinVi(["A", "B", "C"])).toBe("A, B và C");
   });
   it("says how fresh the data is", () => {
     expect(asOfLine(evaluation())).toBe("Bảng điểm cập nhật ngày 01/10/2026 · học kỳ có kết quả gần nhất: HK3 2025–2026");

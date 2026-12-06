@@ -10,17 +10,11 @@ import { sortParams, sortRows, useTableSort, type SortRule } from "../common/tab
 import { SourceDownloadLink } from "../common/source-download";
 import { adminRequest } from "../common/admin-errors";
 import { formatVnDateTime } from "../../shared/display-format";
+import { searchTerm } from "../../shared/text";
 
 const endpoint = "/api/admin/plans";
 const mime =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const fold = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/gi, "d")
-    .toLowerCase()
-    .trim();
 const date = (s: string) => formatVnDateTime(s);
 // The columns the plan table sorts by (table-sort.tsx); Tiên quyết / Học trước by its two texts in that order; a row by
 // the code it shows (the real code when the API sends one, plan-types.ts realCode).
@@ -570,7 +564,7 @@ function PlanStructure({
   // Tìm học phần finds a row by the code it shows or by the file's code (a row with realCode has both).
   const items = data.items.filter(
     (i) =>
-      (!filters.q || fold([i.code, i.realCode, i.name].filter(Boolean).join(" ")).includes(fold(filters.q))) &&
+      (!filters.q || searchTerm([i.code, i.realCode, i.name].filter(Boolean).join(" ")).includes(searchTerm(filters.q))) &&
       (!filters.term || i.termCode === filters.term) &&
       (!filters.group || labels.get(i.sectionId) === filters.group),
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decimalText, formatVnDate, formatVnDateTime, meaningClass, meaningOf, planTermCode, programName, scoreText, termName } from "./display-format";
+import { decimalText, formatElapsed, formatVnDate, formatVnDateTime, meaningClass, meaningOf, planTermCode, programName, scoreText, termName } from "./display-format";
 
 describe("display format", () => {
   it("write a day and a moment one way, in Vietnam time", () => {
@@ -13,6 +13,14 @@ describe("display format", () => {
       expect(formatVnDateTime(value)).toBe("—");
       expect(formatVnDate(value, "Chưa có dữ liệu")).toBe("Chưa có dữ liệu");
     }
+  });
+
+  it("counts the waiting time of an AI job as mm:ss, never below zero", () => {
+    const start = "2026-10-11T05:00:00.000Z";
+    expect(formatElapsed(start, Date.parse(start) + 75_400)).toBe("01:15");
+    expect(formatElapsed(start, Date.parse(start) - 5_000)).toBe("00:00");
+    expect(formatElapsed("2026-10-13T10:00:00Z", Date.parse("2026-10-13T10:01:15Z"))).toBe("01:15");
+    for (const unreadable of ["not a date", "", null, undefined]) expect(formatElapsed(unreadable, Date.now())).toBe("00:00");
   });
 
   it("write a term one way", () => {

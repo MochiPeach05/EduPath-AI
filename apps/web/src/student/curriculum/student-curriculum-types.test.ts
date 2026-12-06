@@ -5,11 +5,11 @@ import {
   plannedTermText,
   programTitle,
   searchableCourse,
-  searchTerm,
   studyYearText,
   termLabel,
   type StudentCourse,
 } from "./student-curriculum-types";
+import { searchTerm } from "../../shared/text";
 
 describe("student curriculum display helpers", () => {
   it("keeps required and elective course filters aligned with curriculum type codes", () => {

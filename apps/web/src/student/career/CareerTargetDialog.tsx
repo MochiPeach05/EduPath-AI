@@ -4,6 +4,7 @@ import { gapTargetSavedText } from "./career-guidance-data";
 import { TargetTag, readCareerList, saveTarget, useModal, type CareerListItem } from "./career-target";
 import { isAdvisorView } from "../common/advisor-view";
 import { ActingConfirmDialog, goalsConfirm } from "../common/acting-confirm";
+import { foldText } from "../../shared/text";
 import "./career-guidance.css";
 
 // "Đổi vị trí nghề nghiệp mục tiêu" without leaving Khoảng trống kỹ năng (user 2026-11-17: "có thể hiện 1 popup đổi ở trang này luôn được
@@ -12,12 +13,10 @@ import "./career-guidance.css";
 // nghiệp mà"): the plain list of GET /api/student/careers, nothing computed. It saves like Định hướng nghề nghiệp (PATCH
 // /api/student/profile, the API assesses again when it can); a cố vấn học tập or Khoa admin working in the student's page confirms first.
 
-const fold = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase();
-
 /** The vị trí a search keeps (Vietnamese or English name, or field; accents aside), the target first, then by name. */
 export function careerTargetRows(careers: readonly CareerListItem[], currentId: string | null, query: string): CareerListItem[] {
-  const words = fold(query.trim());
-  return careers.filter((career) => !words || fold(`${career.nameVi} ${career.nameEn} ${career.categoryName ?? ""}`).includes(words))
+  const words = foldText(query.trim());
+  return careers.filter((career) => !words || foldText(`${career.nameVi} ${career.nameEn} ${career.categoryName ?? ""}`).includes(words))
     .sort((a, b) => Number(b.id === currentId) - Number(a.id === currentId) || a.nameVi.localeCompare(b.nameVi, "vi"));
 }
 

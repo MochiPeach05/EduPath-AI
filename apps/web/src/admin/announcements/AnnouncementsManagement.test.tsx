@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AnnouncementsManagement, {
-  ANNOUNCEMENT_ROW, AnnouncementPreview, MAIL_NOTE, SENDERS, AnnouncementRequestError, EmailChannel, EmailPreview, EmailProblemList, FALLBACK_OPTIONS, GmailPanel,
+  ANNOUNCEMENT_ROW, AnnouncementPreview, MAIL_NOTE, AnnouncementRequestError, EmailChannel, EmailPreview, EmailProblemList, FALLBACK_OPTIONS, GmailPanel,
   PORTAL_PAGES, RecipientList, STUDENT_RESULTS, SentTable, SettingsList, StudentPicker, emailErrorText, emailMinutes, emailReachText,
   emailStatsText, emailSummary, gmailOutcome, majorText, openLabel, pageLabel, pickedReachText, pickedSummary, reachQuery,
   reachText, reachedText, readShare, readText, searchStatus, sentTime, settingsSummary, studentLine, targetText, toggleValue, withdrawEmailText, type MailSenderView,

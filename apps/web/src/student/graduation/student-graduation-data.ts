@@ -3,8 +3,9 @@
 // advice state. The verdict itself comes from the server (GET /api/student/graduation); nothing
 // here recomputes it. No fetch, no DOM — everything here is unit tested.
 import { specialtyLabel } from "../../shared/competency-assessment-types";
-import { termName } from "../../shared/display-format";
-import { searchTerm } from "../curriculum/student-curriculum-types";
+import { formatVnDate, formatVnDateTime, termName } from "../../shared/display-format";
+import { codeKey, foldText, joinVi, searchTerm, upperFirst } from "../../shared/text";
+import { plainText } from "../../shared/values";
 import type {
   AdviceOutput, AdviceStatus, GradCourseState, GradStatus, GraduationAdviceResponse, GraduationAdviceStatusResponse,
   GraduationCourseRow, GraduationEvaluation, GraduationGroupEvaluation, StoredAdvice, StudentGraduationResponse,
@@ -44,38 +45,12 @@ export function shownGpa(actual: number, required: number | null, status: GradSt
 const gpaShortfall = (remaining: number): number => Math.ceil(remaining * 100 - 1e-9) / 100;
 export const formatGpaShortfall = (remaining: number): string => twoDecimals.format(gpaShortfall(remaining));
 
-const validDate = (iso: string | null | undefined): Date | null => {
-  if (!iso) return null;
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? null : date;
-};
-/** dd/mm/yyyy in Vietnam time. */
-export function formatDate(iso: string | null | undefined): string {
-  const date = validDate(iso);
-  return date ? date.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric" }) : "—";
-}
-/** hh:mm dd/mm/yyyy in Vietnam time. */
-export function formatDateTime(iso: string | null | undefined): string {
-  const date = validDate(iso);
-  return date ? date.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" }) : "—";
-}
-/** mm:ss since `since`; never negative when the clocks of server and browser differ. */
-export function formatElapsed(since: string | null | undefined, now: number): string {
-  const start = validDate(since)?.getTime();
-  const seconds = start === undefined ? 0 : Math.max(0, Math.floor((now - start) / 1000));
-  return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
-}
 /** "HK253" → "HK3 2025–2026", the one way students read a term (user review 2026-10-30); other shapes are shown as they are. */
 export function termText(term: string | null | undefined): string | null {
   return term ? termName(term.trim()) : null;
 }
 /** "gemma4:e4b" → "Gemma 4 E4B", "@cf/google/gemma-4-26b-a4b-it" → "Gemma 4 26B" (ai-model.ts). */
 export { modelLabel, modelPlace } from "../../shared/ai-model";
-/** "A", "A và B", "A, B và C". */
-export function joinVi(parts: readonly string[]): string {
-  if (parts.length < 2) return parts[0] ?? "";
-  return `${parts.slice(0, -1).join(", ")} và ${parts[parts.length - 1]}`;
-}
 
 /* ----------------------------------------------------------------- labels */
 
@@ -171,7 +146,7 @@ const standardGroupCodes = (name: string): string | null => {
 
 /** Overlap of two code lists, the server's rule (matchStandardElectiveGroup): each side shares at least half of its codes. */
 function codeOverlap(a: readonly string[], b: readonly string[]): { shared: number; difference: number } | null {
-  const left = new Set(a.map((code) => code.trim().toUpperCase())), right = new Set(b.map((code) => code.trim().toUpperCase()));
+  const left = new Set(a.map(codeKey)), right = new Set(b.map(codeKey));
   const shared = [...left].filter((code) => right.has(code)).length;
   if (!shared || shared * 2 < left.size || shared * 2 < right.size) return null;
   return { shared, difference: left.size + right.size - 2 * shared };
@@ -306,7 +281,7 @@ export function unresolvedCopy(data: Pick<StudentGraduationResponse, "profile" |
 /** "Bảng điểm cập nhật ngày 01/10/2026 · học kỳ có kết quả gần nhất: HK3 2025–2026". */
 export function asOfLine(evaluation: Pick<GraduationEvaluation, "asOf">): string {
   const term = termText(evaluation.asOf.latestTerm);
-  return `Bảng điểm cập nhật ngày ${formatDate(evaluation.asOf.transcriptUpdatedAt)} · ${term ? `học kỳ có kết quả gần nhất: ${term}` : "chưa có học kỳ nào có kết quả"}`;
+  return `Bảng điểm cập nhật ngày ${formatVnDate(evaluation.asOf.transcriptUpdatedAt)} · ${term ? `học kỳ có kết quả gần nhất: ${term}` : "chưa có học kỳ nào có kết quả"}`;
 }
 
 export type ConditionItem = {
@@ -538,8 +513,7 @@ const suggestionCourse = (row: GraduationCourseRow, index: number): SuggestionCo
 /* ------------------------------------------------------------ thesis group */
 
 /** Course names compared without accents, case or extra spaces ("Đồ án Tốt nghiệp" → "do an tot nghiep"). */
-const foldName = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D")
-  .toLowerCase().replace(/\s+/g, " ").trim();
+const foldName = (text: string) => foldText(text).replace(/\s+/g, " ").trim();
 const THESIS_NAME = /\b(do an|khoa luan) tot nghiep\b/;
 
 type ThesisOption = {
@@ -607,7 +581,6 @@ const thesisKind = (thesis: Pick<GraduationCourseRow, "name">) => /khoa luan/.te
 /** Said when the student's plan holds both ways (user 2026-11-10): neutrally, nothing is taken out of the plan. */
 const BOTH_WAYS_NOTE = "Kế hoạch học kỳ của bạn có cả hai phương án; chỉ cần một phương án để hoàn thành nhóm.";
 const CONFIRM_NOTE = "Hãy xác nhận điều kiện đăng ký với cố vấn học tập.";
-const upperFirst = (text: string) => text.charAt(0).toLocaleUpperCase("vi") + text.slice(1);
 
 /**
  * The thesis group's item (user 2026-11-10: the GPA rule is an internal setting, the student chooses): a path the transcript
@@ -701,7 +674,7 @@ function thesisSuggestion(group: GraduationGroupEvaluation, option: ThesisOption
  * (API StudentGraduation.thesisPlan), the way they chose.
  */
 export function suggestionItems(evaluation: GraduationEvaluation, thesisPlan: readonly string[] = []): SuggestionItem[] {
-  const planned = new Set(thesisPlan.map((code) => code.trim().toUpperCase()));
+  const planned = new Set(thesisPlan.map(codeKey));
   const items: SuggestionItem[] = [];
   // A course passed under another code with the same name still counts as owed until its grade is transferred.
   const transfers = evaluation.creditTransfers ?? [];
@@ -1000,7 +973,6 @@ export function loadErrorMessage(status: number, code: string | null | undefined
 
 const ADVICE_STATUSES: readonly AdviceStatus[] = ["queued", "processing", "completed", "failed", "cancelled", "deferred"];
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-const plain = (value: unknown) => typeof value === "string" ? value.trim() : "";
 const stringOrNull = (value: unknown) => typeof value === "string" && value ? value : null;
 const adviceStatus = (value: unknown): AdviceStatus | null => ADVICE_STATUSES.find((status) => status === value) ?? null;
 
@@ -1009,10 +981,10 @@ export function normalizeAdviceOutput(value: unknown): AdviceOutput | null {
   if (!value || typeof value !== "object") return null;
   const output = record(value);
   const advice = (Array.isArray(output.advice) ? output.advice : [])
-    .map((item) => { const entry = record(item); return { focus: plain(entry.focus), label: plain(entry.label), text: plain(entry.text) }; })
+    .map((item) => { const entry = record(item); return { focus: plainText(entry.focus), label: plainText(entry.label), text: plainText(entry.text) }; })
     .filter((item) => item.text);
-  const nextSteps = (Array.isArray(output.nextSteps) ? output.nextSteps : []).map(plain).filter(Boolean);
-  const summary = plain(output.summary);
+  const nextSteps = (Array.isArray(output.nextSteps) ? output.nextSteps : []).map(plainText).filter(Boolean);
+  const summary = plainText(output.summary);
   return summary || advice.length || nextSteps.length ? { summary, advice, nextSteps } : null;
 }
 
@@ -1158,7 +1130,7 @@ export function adviceStateCopy(view: AdviceView): { title: string; text: string
     case "request_failed": return { title: "Chưa gửi được yêu cầu tạo lời khuyên", text: "Hãy tải lại trang sau ít phút. Các đề xuất ở trên không bị ảnh hưởng." };
     // With an older advice below, dimmed: when the new one failed, why, and what to do (QA 2026-11-10).
     case "failed": return view.previous
-      ? { title: "Chưa tạo được lời khuyên mới", text: `Lần tạo lời khuyên mới lúc ${formatDateTime(view.since)} không thành công. ${adviceErrorMessage(view.errorCode)} Lời khuyên bên dưới là bản trước. Bấm “Thử lại” để thử lần nữa.` }
+      ? { title: "Chưa tạo được lời khuyên mới", text: `Lần tạo lời khuyên mới lúc ${formatVnDateTime(view.since)} không thành công. ${adviceErrorMessage(view.errorCode)} Lời khuyên bên dưới là bản trước. Bấm “Thử lại” để thử lần nữa.` }
       : { title: "Chưa tạo được lời khuyên", text: `${adviceErrorMessage(view.errorCode)} Các đề xuất ở trên không bị ảnh hưởng.` };
     case "cancelled": return { title: "Yêu cầu tạo lời khuyên đã dừng", text: "Lời khuyên mới sẽ được tạo tự động khi bạn mở lại trang." };
     default: return null;

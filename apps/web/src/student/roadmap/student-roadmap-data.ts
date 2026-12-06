@@ -1,6 +1,8 @@
 // Data of the #roadmap page (the 3-month study roadmap written by EduPath AI): the API shape of
 // /api/student/roadmap, its normalization and the plain-language labels of the page. Pure.
-import { termName } from "../../shared/display-format";
+import { formatVnDateTime, termName } from "../../shared/display-format";
+import { joinVi } from "../../shared/text";
+import { isRecord } from "../../shared/values";
 
 export const ROADMAP_API = "/api/student/roadmap";
 /** How often the page asks for the job status while the AI writes. */
@@ -65,7 +67,6 @@ export const roadmapWindowTitle = (window: { term?: string | null }) =>
   window.term ? `Lộ trình ${roadmapTermLabel(window.term)}` : "Lộ trình 3 tháng";
 export type RoadmapStatusResponse = { id: string | null; status: RoadmapStatus | null; errorCode: string | null; worker: RoadmapResponse["worker"] };
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const list = <T>(value: unknown): T[] => (Array.isArray(value) ? value as T[] : []);
 const worker = (value: unknown): RoadmapResponse["worker"] =>
   isRecord(value) ? { online: value.online === true, supportsRoadmap: value.supportsRoadmap === true } : { online: false, supportsRoadmap: false };
@@ -219,7 +220,7 @@ export function failureText(errorCode: string | null): string {
  * saying the new one failed and what to do): when, why (failureText) and the button; action: where that button is.
  */
 export const failedRoadmapText = (roadmap: { createdAt: string; errorCode?: string | null }, action = "Bấm “Thử lại” để thử lần nữa.") =>
-  `Lần tạo Lộ trình AI mới lúc ${formatDateTime(roadmap.createdAt)} không thành công. ${roadmap.errorCode ? `${failureText(roadmap.errorCode)} ` : ""}Lộ trình bên dưới là bản trước. ${action}`;
+  `Lần tạo Lộ trình AI mới lúc ${formatVnDateTime(roadmap.createdAt)} không thành công. ${roadmap.errorCode ? `${failureText(roadmap.errorCode)} ` : ""}Lộ trình bên dưới là bản trước. ${action}`;
 
 /** A roadmap asked for while the AI queue was full (2026-11-10): it is queued by itself, no button needed. */
 export const DEFERRED_ROADMAP_COPY = {
@@ -244,18 +245,6 @@ export function pendingCopy(status: "queued" | "processing", workerState: Roadma
 /** "gemma4:e4b" → "Gemma 4 E4B", "@cf/google/gemma-4-26b-a4b-it" → "Gemma 4 26B" (ai-model.ts). */
 export { modelLabel, modelPlace } from "../../shared/ai-model";
 
-/** hh:mm dd/mm/yyyy in Vietnam time. */
-export function formatDateTime(iso: string | null | undefined): string {
-  const date = iso ? new Date(iso) : null;
-  return date && !Number.isNaN(date.getTime())
-    ? date.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" }) : "—";
-}
-
-/** "A", "A và B", "A, B và C". */
-export function joinVi(parts: readonly string[]): string {
-  if (parts.length < 2) return parts[0] ?? "";
-  return `${parts.slice(0, -1).join(", ")} và ${parts[parts.length - 1]}`;
-}
 
 export const helpsText = (skills: readonly string[]) => (skills.length ? `Giúp rèn kỹ năng ${joinVi(skills)}.` : "");
 export const sentence = (value: string) => capitalize(value.trim());

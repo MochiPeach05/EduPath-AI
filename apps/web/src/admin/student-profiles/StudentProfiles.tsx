@@ -1,4 +1,4 @@
-import type { CareerSelection } from "../careers/career-types";
+import type { CareerSelection } from "../../shared/career-selection";
 import { nameInitials, personName } from "../../shared/person-name";
 import { useLiveFilters } from "../../shared/use-live-filters";
 import { useEffect, useState } from "react";

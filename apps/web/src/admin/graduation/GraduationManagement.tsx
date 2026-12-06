@@ -16,6 +16,7 @@ import { importFileProblem } from "../common/import-file";
 import { SourceDownloadLink } from "../common/source-download";
 import { adminRequest } from "../common/admin-errors";
 import { formatVnDateTime } from "../../shared/display-format";
+import { foldText } from "../../shared/text";
 const endpoint = "/api/admin/graduation";
 /** The files POST /preview, /import and /:id/replace read (graduation/router.ts: .xls, .xlsx or .zip, at most 5 MB). */
 const importTypes = [".xls", ".xlsx", ".zip"] as const;
@@ -495,12 +496,6 @@ function Conditions({
   const [q, setQ] = useState("");
   // One sort for every group: each group's rows are sorted inside its own table.
   const { sort, sortHeader } = useTableSort();
-  const fold = (s: string) =>
-    s
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/đ/gi, "d")
-      .toLowerCase();
   return (
     <>
       <label className="grad-search">
@@ -515,7 +510,7 @@ function Conditions({
         const items = data.courses.filter(
           (c) =>
             c.groupId === group.id &&
-            fold(`${c.code} ${c.name}`).includes(fold(q)),
+            foldText(`${c.code} ${c.name}`).includes(foldText(q)),
         );
         if (q && !items.length) return null;
         return (

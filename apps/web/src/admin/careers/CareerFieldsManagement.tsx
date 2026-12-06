@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ActionMenu, Modal, Pagination, Status, useData } from "../common/admin-ui";
 import { Icon, RequiredLabel } from "../common/admin-account-shared";
 import { careerRequest, type CareerField } from "./career-types";
-import { searchTerm } from "../../student/curriculum/student-curriculum-types";
+import { searchTerm } from "../../shared/text";
 import "../curricula/curricula.css";
 import "./careers.css";
 import { CheckedForm, DescriptionField } from "../common/CheckedForm";

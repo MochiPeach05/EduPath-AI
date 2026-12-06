@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { modelLabel, modelPlace } from "../../shared/ai-model";
-import { formatDateTime, formatElapsed, type workerLine } from "../careers/career-ai-suggestions";
+import { type workerLine } from "../careers/career-ai-suggestions";
 import type { CourseAiSuggestion } from "./competency-ai";
+import { formatElapsed, formatVnDateTime } from "../../shared/display-format";
 
 /** Small pieces shared by the Năng lực AI dialogs. */
 export function WorkerLine({ line, loading }: { line: ReturnType<typeof workerLine>; loading: boolean }) {
@@ -18,6 +19,6 @@ export function ReviewHead({ suggestion, heading, text }: { suggestion: CourseAi
   return <div className="cai-review-head">
     <h3>{heading}</h3>
     <p className="cai-muted">{text}</p>
-    <p className="cai-meta">Gợi ý bởi {suggestion.model ? modelLabel(suggestion.model) : "mô hình AI"} {modelPlace(suggestion.model)} · {formatDateTime(suggestion.completedAt)}</p>
+    <p className="cai-meta">Gợi ý bởi {suggestion.model ? modelLabel(suggestion.model) : "mô hình AI"} {modelPlace(suggestion.model)} · {formatVnDateTime(suggestion.completedAt)}</p>
   </div>;
 }

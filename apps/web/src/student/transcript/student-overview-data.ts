@@ -1,10 +1,8 @@
 import type { Transcript } from "./StudentTranscript";
 import { formatVnDateTime } from "../../shared/display-format";
+import { foldText } from "../../shared/text";
 
 type Semester = Transcript["data"]["sections"][number];
-
-/** Lower case without Vietnamese marks, đ read as d: for matching printed labels and searches. */
-export const foldText = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[đĐ]/g, "d").toLowerCase();
 
 export function academicSections(transcript: Pick<Transcript, "data"> | null): Semester[] {
   return (transcript?.data.sections ?? [])

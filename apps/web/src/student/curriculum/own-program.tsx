@@ -5,6 +5,7 @@
 // which one they show, or why there is none, in the words of Xét tốt nghiệp.
 import { majorOptions } from "../../shared/majors";
 import { Icon } from "../common/student-icons";
+import { upperFirst } from "../../shared/text";
 
 /** API OwnProgramResolution: absent from a server before 2026-11-10 (then the list alone tells). */
 export type OwnProgramResolution = "found" | "not_found" | "ambiguous" | "cohort_unknown";
@@ -25,8 +26,6 @@ export function ownItem<T extends { id: string }>(list: { items: readonly T[]; s
 
 export type OwnProgramKind = "curriculum" | "plan";
 const NOUN: Record<OwnProgramKind, string> = { curriculum: "chương trình đào tạo", plan: "kế hoạch đào tạo" };
-/** The text with its first letter in capital ("khóa K29, …" → "Khóa K29, …"). */
-export const upperFirst = (text: string) => text.charAt(0).toLocaleUpperCase("vi-VN") + text.slice(1);
 
 /** "Công nghệ thông tin" for 7480201, null without a major or for a programme the Faculty does not teach. */
 const majorName = (facts: OwnProgramFacts) => {

@@ -1,7 +1,7 @@
 // Cố vấn học tập in the admin portal (AD-ADV-01…05, AD-AST-01…09; 2026-11-03): the requests and the words the pages
 // Cố vấn and Quản lý sinh viên share (AdvisorsManagement.tsx, AdvisorPortal.tsx). Shapes: advisor-types.ts.
 import { ADVISOR_ERRORS, type AdvisedStudentStatus, type AdvisorAccountStatus, type AdvisorImportItem, type AdvisorImportPreview } from "../../shared/advisor-types";
-import { searchTerm } from "../../student/curriculum/student-curriculum-types";
+import { searchTerm } from "../../shared/text";
 import { ADMIN_ERROR_TEXTS, SESSION_EXPIRED_EVENT, adminErrorText } from "../common/admin-errors";
 import { formatVnDateTime } from "../../shared/display-format";
 import { IMPORT_MAX_BYTES, importFileProblem } from "../common/import-file";

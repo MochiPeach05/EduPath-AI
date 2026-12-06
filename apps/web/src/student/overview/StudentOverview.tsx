@@ -1,4 +1,4 @@
-import type { CareerSelection } from "../../admin/careers/career-types";
+import type { CareerSelection } from "../../shared/career-selection";
 import { useEffect, useState, type ReactNode } from "react";
 import { queueAssistantQuestion } from "../assistant/assistant-handoff";
 import { fitAxisLabels, yearAxisLabels } from "../../shared/chart-labels";

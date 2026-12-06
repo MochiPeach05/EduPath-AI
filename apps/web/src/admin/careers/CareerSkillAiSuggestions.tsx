@@ -5,10 +5,11 @@ import { Icon, RequiredLabel } from "../common/admin-account-shared";
 import type { Career, CareerRequirement, CareerSkill } from "./career-types";
 import {
   CAREER_AI_API, CareerAiError, DESCRIPTION_MAX, POLL_STATUS_MS, POLL_SUGGESTION_MS, SKILL_NAME_MAX, TITLE_MAX,
-  applyItems, careerAiRequest, failureMessage, formatDateTime, formatElapsed, hasEdits, isPending, jsonPost,
+  applyItems, careerAiRequest, failureMessage, hasEdits, isPending, jsonPost,
   rowSkillName, rowsFromSuggestion, similarLinkedSkillOf, validateRows, workerLine,
   type CareerAiStatus, type CareerAiSuggestion, type LinkedSkill, type SuggestionRow,
 } from "./career-ai-suggestions";
+import { formatElapsed, formatVnDateTime } from "../../shared/display-format";
 
 const requirementsEndpoint = "/api/admin/careers/requirements";
 type Busy = "create" | "cancel" | "apply" | null;
@@ -243,7 +244,7 @@ function Review({ suggestion, career, catalog, linked, linkedState, refreshLinke
     <div className="cai-review-head">
       <h3>{suggestion.items.length ? `AI đề xuất ${suggestion.items.length.toLocaleString("vi-VN")} kỹ năng cho ${career.nameVi}` : `AI chưa đề xuất kỹ năng nào cho ${career.nameVi}`}</h3>
       <p className="cai-muted">{suggestion.items.length ? "Bỏ chọn hoặc xóa dòng không phù hợp, sửa nội dung rồi lưu." : "AI chưa tìm thấy kỹ năng nào còn thiếu cho vị trí nghề nghiệp này. Bạn có thể tạo lại đề xuất hoặc thêm kỹ năng thủ công."}</p>
-      <p className="cai-meta">Gợi ý bởi {suggestion.model ? modelLabel(suggestion.model) : "mô hình AI"} {modelPlace(suggestion.model)} · {formatDateTime(suggestion.completedAt)}</p>
+      <p className="cai-meta">Gợi ý bởi {suggestion.model ? modelLabel(suggestion.model) : "mô hình AI"} {modelPlace(suggestion.model)} · {formatVnDateTime(suggestion.completedAt)}</p>
     </div>
     <Status {...linkedState} /><Status {...catalog} />
     {catalogRows.length > 0 && <section className="cai-section" aria-labelledby={`cai-${suggestion.id}-catalog`}>

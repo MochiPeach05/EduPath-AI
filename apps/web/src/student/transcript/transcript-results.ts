@@ -1,5 +1,6 @@
 import type { Transcript } from "./StudentTranscript";
 import { academicSections, latestResultSection } from "./student-overview-data";
+import { codeKey, foldText } from "../../shared/text";
 
 type ResultCourse = {
   code: string;
@@ -52,7 +53,6 @@ export const reviewLabels = (codes: readonly string[] | undefined): string[] =>
 /** Transcript warnings that report rows (marked or skipped); the native parser's fixed notes are not among them. */
 export const isRowWarning = (warning: string) => /^Có \d+ dòng/.test(warning);
 
-const key = (code: string) => code.trim().toUpperCase();
 const failedText = /^(không|khong|chưa|chua|ko)\s*đạt|^(rớt|trượt)|^[✗✘×x]$/;
 const passedText = /^đạt|^[✓✔v]$/;
 
@@ -86,7 +86,7 @@ function merge(current: CourseOutcome | undefined, next: CourseOutcome): CourseO
 export function transcriptOutcomes(sections: { courses: ResultCourse[] }[]) {
   const outcomes = new Map<string, CourseOutcome>();
   for (const course of sections.flatMap((section) => section.courses)) {
-    const code = key(course.code);
+    const code = codeKey(course.code);
     if (code) outcomes.set(code, merge(outcomes.get(code), attemptOutcome(course)));
   }
   return outcomes;
@@ -102,7 +102,7 @@ export function transcriptResults(sections: { courses: ResultCourse[] }[]) {
 
 /** GDTC/GDQP: no academic credits. Matches the OCR adapter's 71NAD/71PE rule. */
 const conditionalCourseCode = /^(71NAD|71PE)/;
-const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/\s+/g, " ");
+const fold = (s: string) => foldText(s).replace(/\s+/g, " ");
 
 export type CreditCheck = {
   /** "Tổng số tín chỉ tích lũy" of the latest graded term; null when missing or unclear. */
@@ -128,14 +128,14 @@ export function transcriptCreditCheck(
   transcript: Pick<Transcript, "data"> | null,
   options: { conditionCodes?: Iterable<string>; programCodes?: Iterable<string> } = {},
 ): CreditCheck {
-  const conditionCodes = new Set([...(options.conditionCodes ?? [])].map(key));
-  const programCodes = options.programCodes ? new Set([...options.programCodes].map(key)) : null;
+  const conditionCodes = new Set([...(options.conditionCodes ?? [])].map(codeKey));
+  const programCodes = options.programCodes ? new Set([...options.programCodes].map(codeKey)) : null;
   const terms = academicSections(transcript);
   const courses = new Map<string, { outcome: CourseOutcome; credits: number; inTerm: boolean; conditional: boolean }>();
   for (const section of transcript?.data.sections ?? []) {
     const inTerm = terms.includes(section);
     for (const course of section.courses) {
-      const code = key(course.code);
+      const code = codeKey(course.code);
       if (!code) continue;
       const attempt = attemptOutcome(course);
       const current = courses.get(code);

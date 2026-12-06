@@ -12,7 +12,6 @@ import { logout } from "../core/auth-api";
 import { publicInformationLinks, supportEmail } from "../public-pages/public-information";
 import { Icon } from "./common/student-icons";
 import { NotificationsPanel, NOTIFICATION_RECOUNT_MS, badgeText, bellLabel, useUnreadNotifications } from "./notifications/StudentNotifications";
-import type { StudentNotification } from "../shared/notification-types";
 import type { AuthenticatedUser } from "../core/types";
 import { ADVISOR_BLOCKED_EVENT, ADVISOR_HOME, actingAsText, advisorBlockedMessage, stopActing } from "./common/advisor-view";
 import { ADVISOR_ERRORS } from "../shared/advisor-types";

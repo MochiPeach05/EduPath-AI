@@ -1,8 +1,8 @@
 // "Lộ trình học tập" after Stellic (user 2026-10-24): the data of "Theo dõi tiến độ" (the requirements with every course's
 // state, official or with the plan) and "Lên kế hoạch (thủ công)" (terms, the courses still needed, the checks while
 // planning). Mirrors apps/api/src/study-plan. Pure.
-import { termName } from "../../shared/display-format";
-import { formatDateTime, joinVi } from "./student-roadmap-data";
+import { formatVnDateTime, termName } from "../../shared/display-format";
+import { joinVi } from "../../shared/text";
 
 export type CourseState = "passed" | "exempt" | "failed" | "in_progress" | "graded_unknown" | "not_taken" | "not_in_curriculum";
 export type PlanTerm = { code: string; courses: { code: string }[] };
@@ -459,7 +459,7 @@ export function proposalSummaryText(proposal: Pick<PlanProposal, "added" | "aiRe
 
 /** The heading of the courses a proposal adds: "Thêm 2 học phần do lộ trình AI đề xuất (lộ trình soạn lúc 17:00 24/10/2026), …". */
 export function proposalAddedText(proposal: Pick<PlanProposal, "added" | "roadmap">): string {
-  const when = proposal.roadmap ? ` (lộ trình soạn lúc ${formatDateTime(proposal.roadmap.completedAt)})` : "";
+  const when = proposal.roadmap ? ` (lộ trình soạn lúc ${formatVnDateTime(proposal.roadmap.completedAt)})` : "";
   return `Thêm ${proposal.added.length} học phần do lộ trình AI đề xuất${when}, vào học kỳ mà kế hoạch đào tạo mở môn đó:`;
 }
 
@@ -846,8 +846,8 @@ export function aiCleanedText(context: Pick<StudyPlanContext, "courses">, codes:
 
 /** The note of "Kế hoạch học kỳ" on what the AI roadmap's proposal added, naming each course. */
 export function aiAddedText(context: Pick<StudyPlanContext, "courses">, added: AiAdded): string {
-  if (!added.codes.length) return `Các học phần lộ trình AI đề xuất (lộ trình soạn lúc ${formatDateTime(added.completedAt)}) đã có sẵn trong kế hoạch.`;
-  return `Đã thêm ${added.codes.length} học phần do lộ trình AI đề xuất (lộ trình soạn lúc ${formatDateTime(added.completedAt)}): ${courseList(context, added.codes)}. `
+  if (!added.codes.length) return `Các học phần lộ trình AI đề xuất (lộ trình soạn lúc ${formatVnDateTime(added.completedAt)}) đã có sẵn trong kế hoạch.`;
+  return `Đã thêm ${added.codes.length} học phần do lộ trình AI đề xuất (lộ trình soạn lúc ${formatVnDateTime(added.completedAt)}): ${courseList(context, added.codes)}. `
     + `Các học phần được xếp từ ${termLabel(added.term)} trở đi, vào học kỳ mà kế hoạch đào tạo mở môn đó; bạn điều chỉnh tiếp bên dưới.`;
 }
 

@@ -4,6 +4,7 @@
 // No DOM here — unit tested.
 import { COMPETENCY_API, readCompetencyResponse, WEIGHT_TOLERANCE } from "./competency-types";
 import { ADMIN_ERROR_TEXTS } from "../common/admin-errors";
+import { foldName } from "../../shared/text";
 
 /** A failed request with the API error code kept (the message is the competency page's own). */
 export class CompetencyAiError extends Error {
@@ -150,7 +151,6 @@ export function linkRows(items: CourseAiItem[]): LinkRow[] {
     reason: item.reason,
   }));
 }
-const foldName = (value: string) => value.trim().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/\s+/g, " ");
 
 /**
  * Per-row messages, the total of the kept rows and whether they can be saved as a draft (valid) or

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Icon } from "../common/admin-account-shared";
 import { ActionMenu, Modal, Pagination, Status } from "../common/admin-ui";
 import { useLiveFilters } from "../../shared/use-live-filters";
-import { searchTerm } from "../../student/curriculum/student-curriculum-types";
+import { searchTerm } from "../../shared/text";
 import { assessAllocations, splitEvenly, type AllocationInput } from "./competency-weights";
 import { COMPETENCY_API, cohortList, competencyDate, competencyRequest, linkGroupNames, percentage, skillGroupNames, skillGroups, statusLabels, useCompetencyData, type Cohort, type CompetencyCourse, type CompetencySummary, type CourseDetail, type EventEntry, type Group, type Skill } from "./competency-types";
 import CompetencyCourseAi from "./CompetencyCourseAi";

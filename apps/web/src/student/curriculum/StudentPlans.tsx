@@ -2,10 +2,10 @@ import { useMemo, useState } from "react";
 import type { PlanData, PlanItem } from "../../shared/plan-types";
 import { decimalText, programName, termName } from "../../shared/display-format";
 import {
-  courseTypeLabel, plannedTermText, prerequisiteText, programTitle, realCodeMap, realCodesInText, searchTerm,
+  courseTypeLabel, plannedTermText, prerequisiteText, programTitle, realCodeMap, realCodesInText,
 } from "./student-curriculum-types";
 import { CourseResultMark } from "./StudentCurriculum";
-import { MissingProgram, OwnProgramNote, ownItem, ownScope, upperFirst, type OwnProgramFacts } from "./own-program";
+import { MissingProgram, OwnProgramNote, ownItem, ownScope, type OwnProgramFacts } from "./own-program";
 import { readGraduation } from "../graduation/student-graduation-api";
 import { GRADUATION_API } from "../graduation/student-graduation-data";
 import { Icon } from "../common/student-icons";
@@ -14,6 +14,7 @@ import type { Transcript } from "../transcript/StudentTranscript";
 import {
   graduationCourseAliases, physicalEducationFills, physicalEducationProgress, planTermCredits, studentPlanOutcome, transcriptCourseStates,
 } from "./student-plan-results";
+import { searchTerm, upperFirst } from "../../shared/text";
 import "./student-curriculum.css";
 import "./student-plans.css";
 

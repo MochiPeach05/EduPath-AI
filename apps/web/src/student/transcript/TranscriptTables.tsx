@@ -3,8 +3,9 @@ import { decimalText, meaningClass, termName, type Meaning } from "../../shared/
 import { Icon } from "../common/student-icons";
 import type { Transcript } from "./StudentTranscript";
 import { attemptOutcome, isFailLetter, isNoScoreMark, isRowWarning, reviewLabels, transcriptCreditCheck, type CreditCheck } from "./transcript-results";
-import { academicSections, foldText, printedSemesterGpa } from "./student-overview-data";
+import { academicSections, printedSemesterGpa } from "./student-overview-data";
 import { convertibleText, countedText, otherSpecialtyNotes, type ConvertibleCourses, type CountedOtherSpecialty } from "../graduation/convertible-courses";
+import { foldText } from "../../shared/text";
 import "../common/student-records.css";
 import "./transcript-terms.css";
 

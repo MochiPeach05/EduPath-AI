@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyItems, failureMessage, foldName, formatElapsed, hasEdits, requestErrorMessage, rowsFromSuggestion, similarLinkedSkillOf, validateRows, workerLine,
+  applyItems, failureMessage, hasEdits, requestErrorMessage, rowsFromSuggestion, similarLinkedSkillOf, validateRows, workerLine,
   type CareerAiSuggestionItem,
 } from "./career-ai-suggestions";
 
@@ -41,15 +41,6 @@ describe("career AI suggestion helpers", () => {
     expect(requestErrorMessage(null)).toBe("Hệ thống đang bận hoặc gặp lỗi. Vui lòng thử lại sau.");
     expect(requestErrorMessage("something_new", [], 400)).toBe("Dữ liệu chưa hợp lệ. Vui lòng kiểm tra lại.");
     expect(requestErrorMessage(null, [], 0)).toBe("Không kết nối được máy chủ. Vui lòng kiểm tra mạng và thử lại.");
-  });
-  it("formats the elapsed time as mm:ss and never below zero", () => {
-    const start = "2026-10-11T05:00:00.000Z";
-    expect(formatElapsed(start, Date.parse(start) + 75_400)).toBe("01:15");
-    expect(formatElapsed(start, Date.parse(start) - 5_000)).toBe("00:00");
-    expect(formatElapsed("not a date", Date.now())).toBe("00:00");
-  });
-  it("folds names like the API", () => {
-    expect(foldName("  Đọc   hiểu Tài liệu ")).toBe("doc hieu tai lieu");
   });
   it("ticks catalog rows, leaves new skills and linked skills unticked", () => {
     const rows = rowsFromSuggestion(items);
