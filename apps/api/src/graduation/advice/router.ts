@@ -5,12 +5,14 @@
 // no consent header, no cancel and no delete endpoint: advice goes with the transcript, and staff
 // never read it.
 import { Router, type ErrorRequestHandler } from "express";
-import type { PoolClient } from "pg";
 import { z } from "zod";
 import { WORKER_ONLINE_SECONDS } from "../../competency-assessment/ai/queue.js";
 import { GRADUATION_ADVICE_KIND } from "../../competency-assessment/ai/worker-protocol.js";
 import type { DatabasePool } from "../../db/pool.js";
+import { inReadOnlySnapshot, inTransaction } from "../../db/transaction.js";
+import { iso } from "../../db/timestamp.js";
 import { requireAuthentication } from "../../middleware/authorization.js";
+import { studentAccess } from "../../middleware/student-access.js";
 import { studentUser } from "../../advisors/access.js";
 import { readStudentGraduation } from "../student-graduation.js";
 import { withoutThesisGpaReason } from "../thesis.js";
@@ -56,7 +58,6 @@ type GraduationAdviceRouterOptions = {
 };
 
 const emptyObject = z.object({}).strict();
-const iso = (value: Date | string | null) => (value === null ? null : new Date(value).toISOString());
 
 /** The prompts whose data block gave the GPA behind the thesis group's way (grad-advice-v4 to v6, before 2026-11-10). */
 const GPA_REASON_PROMPTS = new Set(["grad-advice-v4", "grad-advice-v5", "grad-advice-v6"]);
@@ -96,21 +97,6 @@ function outcomeAdvice(outcome: AdviceOutcome): StoredGraduationAdvice | null {
   return outcome.kind === "unavailable" ? null : presentGraduationAdvice(outcome.row);
 }
 
-async function inTransaction<T>(pool: DatabasePool, work: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await work(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
 export function createGraduationAdviceRouter(pool: DatabasePool | undefined, webOrigin: string, options: GraduationAdviceRouterOptions) {
   const router = Router();
   const enabled = options.enabled;
@@ -130,35 +116,17 @@ export function createGraduationAdviceRouter(pool: DatabasePool | undefined, web
   };
 
   router.use(requireAuthentication);
-  router.use(async (req, res, next) => {
-    res.setHeader("Cache-Control", "no-store");
-    if (!pool) { res.status(503).json({ error: "database_required" }); return; }
-    if (!["GET", "HEAD"].includes(req.method) && req.get("origin") !== webOrigin) { res.status(403).json({ error: "invalid_origin" }); return; }
-    const user = studentUser(req);
-    const active = await pool.query("SELECT id FROM users WHERE id=$1 AND entra_tenant_id=$2 AND is_active", [user.userId, user.tenantId]);
-    if (!active.rowCount) { res.status(403).json({ error: "account_unavailable" }); return; }
-    next();
-  });
+  router.use(studentAccess(pool, { writesFrom: webOrigin }));
 
   // The current advice: the newest row for the current facts, else the newest row (stale).
   router.get("/", async (req, res) => {
     emptyObject.parse(req.query);
     const userId = studentUser(req).userId;
     await expireQuietly();
-    const client = await pool!.connect();
-    let snapshot: { fingerprint: string | null; rows: GraduationAdviceRow[] };
-    try {
-      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const { fingerprint, rows } = await inReadOnlySnapshot(pool!, async (client) => {
       const graduation = await read(client, userId);
-      snapshot = { fingerprint: graduation.fingerprint, rows: await readGraduationAdviceRows(client, userId) };
-      await client.query("COMMIT");
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => undefined);
-      throw error;
-    } finally {
-      client.release();
-    }
-    const { fingerprint, rows } = snapshot;
+      return { fingerprint: graduation.fingerprint, rows: await readGraduationAdviceRows(client, userId) };
+    });
     const advice = currentAdvice(rows, fingerprint) ?? rows[0] ?? null;
     res.json({
       advice: advice && presentGraduationAdvice(advice),

@@ -22,7 +22,7 @@ import { fullMajorName, majorKey, MAJORS } from "../curricula/majors.js";
 import { readRealCourseRows, realCodesInText, realCourseJoin } from "../curricula/real-codes.js";
 import type { DatabasePool } from "../db/pool.js";
 import { termName } from "../term-name.js";
-import { portalGuides } from "./guides.js";
+import { formatNumber, portalGuides } from "./guides.js";
 
 type Db = Pick<DatabasePool, "query">;
 
@@ -48,8 +48,6 @@ const TITLE_MAX = 260;
 /* ------------------------------------------------------------------------ */
 /* Text helpers */
 
-const decimal = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
-const formatNumber = (value: number) => decimal.format(value);
 /** One line of catalog text: control characters and runs of whitespace become one space; cut at `max` characters. */
 function clean(value: unknown, max = 600): string {
   if (typeof value !== "string" && typeof value !== "number") return "";

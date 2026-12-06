@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { termName, termsNamedIn } from "../../term-name.js";
 import { AI_OUTPUT_LIMITS as L, AI_PRIORITIES, schemaContext, type AiOutput, type OutputSchemaContext } from "./schema.js";
+import { uniq } from "../../text.js";
 
 export type { AiOutput } from "./schema.js";
 
@@ -316,7 +317,6 @@ export function validationContextFromAiInput(input: { schema: unknown; user: unk
 /** Lower case, letters and digits only, padded with spaces so a phrase matches whole words: " lập trình web ". */
 const fold = (value: string) => ` ${value.normalize("NFC").toLocaleLowerCase("vi-VN").replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 const isPhrase = (form: string, min: number) => form.trim().length >= min;
-const uniq = (values: readonly string[]) => [...new Set(values)];
 /** The parts of a name: its whole, without the part in brackets, the part in brackets, and the halves of "HTML/CSS" or "A và B". */
 function nameParts(name: string): { whole: string[]; halves: string[] } {
   const bare = name.replace(/\([^)]*\)/g, " ");

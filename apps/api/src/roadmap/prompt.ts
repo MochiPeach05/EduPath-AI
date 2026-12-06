@@ -14,6 +14,7 @@ import type { RoadmapFacts } from "./facts.js";
 import { ROADMAP_LIMITS as L, buildRoadmapSchema } from "./schema.js";
 import type { RoadmapOutput } from "./validate.js";
 import { dateText } from "./window.js";
+import { capitalize } from "../text.js";
 
 /**
  * v2 (2026-10-24): the term being studied is named, its planned courses not registered are late, then the next term.
@@ -150,7 +151,6 @@ const credits = (value: number | null) => (value === null ? "chưa rõ số TC" 
 const helps = (skills: readonly string[]) => (skills.length ? `; giúp kỹ năng nghề: ${skills.map((name) => sanitizeText(name)).join(", ")}` : "");
 /** A term as the pages write it, "HK2 2026–2027" (user 2026-10-30: one way everywhere). */
 const term = (value: string | null | undefined) => (value ? sanitizeText(termName(value), 40) : "chưa xếp lịch");
-const capitalize = (value: string) => value.charAt(0).toLocaleUpperCase("vi") + value.slice(1);
 const termAfter = (value: string) => {
   const year = Number(value.slice(2, 4)), semester = Number(value.slice(4));
   return semester < 3 ? `HK${value.slice(2, 4)}${semester + 1}` : `HK${String((year + 1) % 100).padStart(2, "0")}1`;

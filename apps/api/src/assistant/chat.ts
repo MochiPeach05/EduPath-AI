@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { AI_HOUSEKEEPING_INTERVAL_MS, AI_JOB_MAX_ATTEMPTS, ASSISTANT_CHAT_KIND, type WorkerCompletion } from "../competency-assessment/ai/worker-protocol.js";
 import type { DatabasePool } from "../db/pool.js";
+import { iso } from "../db/timestamp.js";
 import type { SpecialtyCode } from "../competency-assessment/types.js";
 import { resolveStudentStandard } from "../graduation/resolve.js";
 import { studentSources, type AssistantSourceKind, type ContextSource } from "./facts.js";
@@ -78,7 +79,6 @@ type AnswerInput = {
   prepared?: { sources: AssistantSource[]; allowedUrls: string[]; knownCodes: string[] };
 };
 
-const iso = (value: Date | string | null) => (value === null ? null : new Date(value).toISOString());
 export const presentThread = (row: ThreadRow) => ({
   id: row.id, title: row.title, createdAt: iso(row.createdAt)!, updatedAt: iso(row.updatedAt)!, byAdvisor: Boolean(row.createdBy),
   createdByRole: row.createdBy ? row.createdByRole ?? "advisor" : null,

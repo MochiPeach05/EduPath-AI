@@ -5,6 +5,7 @@ import { withoutThesisGpaReason } from "../graduation/thesis.js";
 import type { RoadmapChoice, RoadmapCourse, RoadmapFacts, RoadmapImprove, RoadmapSkill } from "./facts.js";
 import type { RoadmapRow, RoadmapStatus } from "./jobs.js";
 import type { RoadmapWindow } from "./window.js";
+import { iso } from "../db/timestamp.js";
 
 export type RoadmapStudyView = Omit<RoadmapCourse, "source" | "credits"> & {
   credits: number | null;
@@ -43,8 +44,6 @@ export type RoadmapView = {
   skills: RoadmapSkillView[];
   months: RoadmapMonthView[];
 };
-
-const iso = (value: Date | string | null) => (value === null ? null : new Date(value).toISOString());
 
 /**
  * A roadmap written while its data gave the GPA behind the thesis group's way (roadmap-v13 to v15: the facts kept that

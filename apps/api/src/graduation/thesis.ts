@@ -4,6 +4,7 @@
 // graduation page's deterministic suggestions (apps/web) apply the same rule: keep both identical.
 // The Khoa's eligibility rule for doing the thesis is not in our data.
 import type { GradCourseState, GraduationCourseRow, GraduationGroupEvaluation } from "./evaluation.js";
+import { courseKey } from "../competency-assessment/course-state.js";
 import { fold } from "./model.js";
 
 /**
@@ -75,8 +76,6 @@ export function thesisWay(path: ThesisPath, gpa: ThesisGpa): ThesisWay | null {
 /** One way, or "both" when the student holds the thesis and a replacement course at once (null: no way yet). */
 export type ThesisChoice = ThesisWay | "both" | null;
 
-const codeKey = (code: string) => code.trim().toUpperCase();
-
 /**
  * The way the student chose for a thesis group (user 2026-11-10: "vẫn có giữ lại môn đồ án tốt nghiệp do sinh viên chọn hết
  * mà"): what the transcript shows (path: the thesis in progress; another course of the group passed, exempt, in progress or
@@ -84,9 +83,9 @@ const codeKey = (code: string) => code.trim().toUpperCase();
  * ownPlannedCodes). One way → that way; the thesis and another course of the group → "both"; nothing → null.
  */
 export function thesisChoice(path: ThesisPath, thesisCode: string, otherCodes: readonly string[], planned: ReadonlySet<string>): ThesisChoice {
-  const placed = new Set([...planned].map(codeKey));
-  const thesis = path === "thesis_in_progress" || placed.has(codeKey(thesisCode));
-  const replacement = path === "replacement" || otherCodes.some((code) => placed.has(codeKey(code)));
+  const placed = new Set([...planned].map(courseKey));
+  const thesis = path === "thesis_in_progress" || placed.has(courseKey(thesisCode));
+  const replacement = path === "replacement" || otherCodes.some((code) => placed.has(courseKey(code)));
   return thesis && replacement ? "both" : thesis ? "thesis" : replacement ? "replacement" : null;
 }
 

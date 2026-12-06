@@ -2,6 +2,7 @@ import { Router, type ErrorRequestHandler, type Request } from "express";
 import { z } from "zod";
 import type { DatabasePool } from "../db/pool.js";
 import { requireAuthentication } from "../middleware/authorization.js";
+import { studentAccess } from "../middleware/student-access.js";
 import { studentUser } from "../advisors/access.js";
 import type { CurriculumData } from "../curricula/model.js";
 import { readOwnProgramProfile, resolveOwnCurriculum, resolveOwnPlan } from "../curricula/own-program.js";
@@ -65,28 +66,7 @@ function studentPlanData(data: PlanData) {
 export function createStudentPlansRouter(pool: DatabasePool | undefined) {
   const router = Router();
   router.use(requireAuthentication);
-  router.use(async (req, res, next) => {
-    res.setHeader("Cache-Control", "no-store");
-    if (!pool) {
-      res.status(503).json({ error: "database_required" });
-      return;
-    }
-    const user = studentUser(req);
-    const active = await pool.query(
-      "SELECT id FROM users WHERE id=$1 AND entra_tenant_id=$2 AND is_active",
-      [user.userId, user.tenantId],
-    );
-    if (!active.rowCount) {
-      res.status(403).json({ error: "account_unavailable" });
-      return;
-    }
-    if (!["GET", "HEAD"].includes(req.method)) {
-      res.setHeader("Allow", "GET, HEAD");
-      res.status(405).json({ error: "read_only" });
-      return;
-    }
-    next();
-  });
+  router.use(studentAccess(pool, { readOnly: true }));
   // The student's own KHĐT (own-program.ts, user 2026-11-10: no choice, "như trang xét tốt nghiệp"): the cohort in the
   // account and the major of the MSSV, as the engine picks it; a cohort and major without a KHĐT get the plan read from
   // their CTĐT (from-curriculum.ts, user 2026-11-05). items holds it alone and suggestedId is its id, so a page loaded

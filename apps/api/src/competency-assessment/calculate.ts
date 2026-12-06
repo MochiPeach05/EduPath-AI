@@ -23,6 +23,7 @@ import type {
   CourseFact, CourseState, CourseSuggestion, CurriculumCourseInput, DeficitBand, Eligibility, EvidenceRole, GapStatus, GroupResult, HistoryPoint,
   LevelCode, NotApplicableReason, PrerequisiteGap, SelfStudyItem, SelfStudyReason, SkillEvidenceRow, SkillPlan, SkillResult, SupportCourse,
 } from "./types.js";
+import { compareCode } from "../text.js";
 
 /* ----------------------------- labels ----------------------------- */
 
@@ -128,7 +129,6 @@ const compareText = (a: string, b: string) => {
   const left = fold(a), right = fold(b);
   return left < right ? -1 : left > right ? 1 : a < b ? -1 : a > b ? 1 : 0;
 };
-const compareCode = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const trimText = (value: string, max: number) => Array.from(value.replace(/\s+/g, " ").trim()).slice(0, max).join("");
 
 /** §7.11: score desc (no score last), evidence desc, key. */

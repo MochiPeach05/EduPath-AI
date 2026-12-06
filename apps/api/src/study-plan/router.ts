@@ -3,7 +3,9 @@ import express, { Router, type ErrorRequestHandler } from "express";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import type { DatabasePool } from "../db/pool.js";
+import { inReadOnlySnapshot, inTransaction } from "../db/transaction.js";
 import { requireAuthentication } from "../middleware/authorization.js";
+import { studentAccess } from "../middleware/student-access.js";
 import { studentUser } from "../advisors/access.js";
 import { studyPlanWithRealCodes } from "../curricula/real-codes.js";
 import { readStudyPlanFacts, type StudyPlanFacts } from "./context.js";
@@ -16,21 +18,6 @@ class StudyPlanError extends Error {
   constructor(public readonly code: string, public readonly status: number) { super(code); }
 }
 type Saved = { version: string; data: StudyPlanData; updatedAt: string };
-
-async function inTransaction<T>(pool: DatabasePool, readOnly: boolean, work: (client: PoolClient) => Promise<T>) {
-  const client = await pool.connect();
-  try {
-    await client.query(readOnly ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN");
-    const result = await work(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
-}
 
 async function readSaved(db: Pick<PoolClient, "query">, userId: string, lock = false): Promise<Saved | null> {
   const row = (await db.query<{ version: string; data: unknown; updated_at: Date | string }>(
@@ -73,20 +60,12 @@ export function createStudyPlanRouter(pool: DatabasePool | undefined, webOrigin:
   const router = Router();
   const now = options.now ?? (() => new Date());
   router.use(requireAuthentication);
-  router.use(async (req, res, next) => {
-    res.setHeader("Cache-Control", "no-store");
-    if (!pool) { res.status(503).json({ error: "database_required" }); return; }
-    if (!["GET", "HEAD"].includes(req.method) && req.get("origin") !== webOrigin) { res.status(403).json({ error: "invalid_origin" }); return; }
-    const user = studentUser(req);
-    const active = await pool.query("SELECT id FROM users WHERE id=$1 AND entra_tenant_id=$2 AND is_active", [user.userId, user.tenantId]);
-    if (!active.rowCount) { res.status(403).json({ error: "account_unavailable" }); return; }
-    next();
-  });
+  router.use(studentAccess(pool, { writesFrom: webOrigin }));
   router.use(express.json({ limit: "256kb" }));
 
   router.get("/", async (req, res) => {
     const userId = studentUser(req).userId;
-    res.json(await inTransaction(pool!, true, async (client) => view(client, userId, await readStudyPlanFacts(client, userId, now()), await readSaved(client, userId))));
+    res.json(await inReadOnlySnapshot(pool!, async (client) => view(client, userId, await readStudyPlanFacts(client, userId, now()), await readSaved(client, userId))));
   });
 
   /** Saves the whole plan; `version` is the one the page loaded (null for the first save), else 409 plan_changed. */
@@ -94,7 +73,7 @@ export function createStudyPlanRouter(pool: DatabasePool | undefined, webOrigin:
     const input = z.object({ version: z.uuid().nullable(), data: studyPlanSchema }).strict().safeParse(req.body);
     if (!input.success) { res.status(400).json({ error: "invalid_plan" }); return; }
     const userId = studentUser(req).userId;
-    res.json(await inTransaction(pool!, false, async (client) => {
+    res.json(await inTransaction(pool!, async (client) => {
       await client.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
       const current = await readSaved(client, userId, true);
       if ((current?.version ?? null) !== input.data.version) throw new StudyPlanError("plan_changed", 409);
@@ -111,7 +90,7 @@ export function createStudyPlanRouter(pool: DatabasePool | undefined, webOrigin:
     const input = z.object({ version: z.uuid() }).strict().safeParse(req.body);
     if (!input.success) { res.status(400).json({ error: "invalid_input" }); return; }
     const userId = studentUser(req).userId;
-    await inTransaction(pool!, false, async (client) => {
+    await inTransaction(pool!, async (client) => {
       const deleted = await client.query("DELETE FROM stu_study_plans WHERE user_id=$1 AND version=$2", [userId, input.data.version]);
       if (!deleted.rowCount) throw new StudyPlanError("plan_changed", 409);
     });

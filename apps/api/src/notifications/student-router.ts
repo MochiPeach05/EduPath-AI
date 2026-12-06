@@ -4,6 +4,7 @@ import { Router, type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import type { DatabasePool } from "../db/pool.js";
 import { requireAuthentication } from "../middleware/authorization.js";
+import { studentAccess } from "../middleware/student-access.js";
 import { studentUser } from "../advisors/access.js";
 import { LIST_LIMIT_DEFAULT, LIST_LIMIT_MAX, NOTIFICATION_ORDERS, presentNotification } from "./model.js";
 import {
@@ -28,15 +29,7 @@ export function createStudentNotificationsRouter(pool: DatabasePool | undefined,
   const housekeeping = createNotificationHousekeeping();
 
   router.use(requireAuthentication);
-  router.use(async (req, res, next) => {
-    res.setHeader("Cache-Control", "no-store");
-    if (!pool) { res.status(503).json({ error: "database_required" }); return; }
-    if (!["GET", "HEAD"].includes(req.method) && req.get("origin") !== webOrigin) { res.status(403).json({ error: "invalid_origin" }); return; }
-    const user = studentUser(req);
-    const active = await pool.query("SELECT id FROM users WHERE id=$1 AND entra_tenant_id=$2 AND is_active", [user.userId, user.tenantId]);
-    if (!active.rowCount) { res.status(403).json({ error: "account_unavailable" }); return; }
-    next();
-  });
+  router.use(studentAccess(pool, { writesFrom: webOrigin }));
 
   router.get("/", async (req, res) => {
     const query = listQuery.parse(req.query);

@@ -11,13 +11,15 @@ import { z } from "zod";
 import type { PoolClient } from "pg";
 import type { AuthenticatedUser } from "../../auth/types.js";
 import type { DatabasePool } from "../../db/pool.js";
-import { WORKER_ONLINE_SECONDS } from "../../competency-assessment/ai/queue.js";
+import { iso } from "../../db/timestamp.js";
+import { suggestionStatusRoute } from "../../competency-assessment/ai/suggestion-status.js";
 import { COMPETENCY_COURSE_SUGGESTION_KIND } from "../../competency-assessment/ai/worker-protocol.js";
 import { CompetencyError, cohortFilter } from "../model.js";
 import type { CompetencyRepository } from "../repository.js";
 import { createCourseSuggestionExpiry, enqueueCourseBatch, enqueueCourseSuggestion } from "./jobs.js";
 import { normalizePercents, type StoredCourseAiItem, type StoredCourseAiResult } from "./validate.js";
 import type { CourseAiMode } from "./prompt.js";
+import { collapse } from "../../text.js";
 
 /** /latest only returns proposals created within this many days. */
 const RECENT_SUGGESTION_DAYS = 7;
@@ -44,9 +46,7 @@ type SuggestionRow = {
 const columns = `id,course_id AS "courseId",course_code AS "courseCode",mode,batch_id AS "batchId",status,error_code AS "errorCode",
  created_at AS "createdAt",updated_at AS "updatedAt",completed_at AS "completedAt",applied_at AS "appliedAt",ai_model AS model,
  prompt_version AS "promptVersion",result`;
-const iso = (value: Date | string | null) => (value === null ? null : new Date(value).toISOString());
 const uuid = z.uuid();
-const collapse = (value: string) => value.replace(/\s+/g, " ").trim();
 /** The reviewed course: every skill it keeps (its current links included) with its percent. */
 const linksBody = z.object({
   items: z.array(z.object({
@@ -163,24 +163,7 @@ export function createCompetencyAiRouter(pool: DatabasePool, repository: Compete
   const expireQuietly = () => expire(pool).catch(() => false);
   const actorOf = (user: AuthenticatedUser | undefined) => user!;
 
-  router.get("/status", async (req, res) => {
-    z.object({}).strict().parse(req.query);
-    if (!enabled) {
-      res.json({ enabled: false, worker: { online: false, supportsSuggestions: false, seenAt: null } });
-      return;
-    }
-    const status = await pool.query<{ seenAt: Date | string; online: boolean; kinds: string[] | null }>(
-      `SELECT seen_at AS "seenAt",seen_at>now()-make_interval(secs => $1) AS online,kinds FROM stu_comp_ai_worker_status WHERE id=1`,
-      [WORKER_ONLINE_SECONDS]);
-    await expireQuietly();
-    const row = status.rows[0];
-    const online = row?.online === true;
-    res.json({ enabled: true, worker: {
-      online,
-      supportsSuggestions: online && (row?.kinds ?? []).includes(COMPETENCY_COURSE_SUGGESTION_KIND),
-      seenAt: row ? iso(row.seenAt) : null
-    } });
-  });
+  router.get("/status", suggestionStatusRoute(pool, { enabled, kind: COMPETENCY_COURSE_SUGGESTION_KIND, expireQuietly }));
 
   router.get("/latest", async (req, res) => {
     const query = z.object({ courseId: uuid, mode: z.enum(["links", "weights"]) }).strict().parse(req.query);

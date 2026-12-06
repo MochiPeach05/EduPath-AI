@@ -3,7 +3,7 @@
 // link a skill that does not exist; only up to 3 clearly missing skills may be proposed by name.
 // No student or personal data is sent.
 import { sanitizeText } from "../../competency-assessment/ai/prompt.js";
-import type { JsonSchema } from "../../competency-assessment/ai/schema.js";
+import { object, text, type JsonSchema } from "../../competency-assessment/ai/schema.js";
 
 export const CAREER_SUGGESTION_PROMPT_VERSION = "career-skill-v2";
 
@@ -97,14 +97,6 @@ function catalogKeys(source: CareerSuggestionSource): CatalogKey[] {
     .slice(0, L.catalog)
     .map((skill, index) => ({ key: catalogKey(index), id: skill.id, name: skill.name }));
 }
-
-const text = (maxLength: number): JsonSchema => ({ type: "string", minLength: 1, maxLength });
-const object = (properties: Record<string, JsonSchema>): JsonSchema => ({
-  type: "object",
-  additionalProperties: false,
-  required: Object.keys(properties),
-  properties
-});
 
 /** Per-job output schema; the skillKey enum is exactly the catalog keys of this job. */
 export function buildCareerSuggestionSchema(keys: readonly string[]): JsonSchema {

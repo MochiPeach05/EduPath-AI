@@ -171,16 +171,18 @@ function pickMetrics(line: Record<string, unknown>): OllamaMetrics {
 
 const UNAVAILABLE_CODES = new Set(["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_SOCKET", "UND_ERR_CONNECT_TIMEOUT"]);
 
-function isConnectionError(error: unknown): boolean {
+/** Whether a failed fetch or stream read is the network not reaching the AI (shared with cloudflare.ts). */
+export function isConnectionError(error: unknown): boolean {
   const cause = (error as { cause?: { code?: unknown } } | undefined)?.cause;
   const code = (error as { code?: unknown } | undefined)?.code ?? cause?.code;
   if (typeof code === "string" && UNAVAILABLE_CODES.has(code)) return true;
   return error instanceof TypeError && /fetch failed/i.test(error.message);
 }
 
-type AbortReason = "timeout" | "inactivity" | "external";
+/** Why a generation was stopped: the job's deadline, a silent stream, or the caller (shared with cloudflare.ts). */
+export type AbortReason = "timeout" | "inactivity" | "external";
 
-function reasonError(reason: AbortReason): Error {
+export function reasonError(reason: AbortReason): Error {
   if (reason === "external") return new GenerationAbortedError();
   return new AiWorkerError("ai_timeout", reason === "timeout" ? "overall_timeout" : "inactivity_timeout");
 }
@@ -288,8 +290,11 @@ export interface EmbedOptions {
 /** Far above 64 vectors of 4096 numbers; anything bigger is not a real answer. */
 const MAX_EMBED_RESPONSE_CHARS = 32_000_000;
 
-/** 6 decimals keep a 768-number vector near 7 kB in the /complete body; retrieval does not notice the difference. */
-const roundEmbedding = (value: number) => Math.round(value * 1e6) / 1e6;
+/**
+ * 6 decimals keep a 768-number vector near 7 kB in the /complete body (a 1024-number one of Workers AI near 9 kB);
+ * retrieval does not notice the difference. Shared with cloudflare.ts.
+ */
+export const roundEmbedding = (value: number) => Math.round(value * 1e6) / 1e6;
 
 /**
  * One /api/embed call for every input of the spec. Resolves with one vector per input, in order, all of the same

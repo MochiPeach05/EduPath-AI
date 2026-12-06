@@ -4,7 +4,10 @@
 // thinking via chat_template_kwargs) and the knowledge index uses BGE-M3 (EmbeddingGemma on Workers AI is shut down on
 // 2026-11-20). Cloudflare keeps no input or output after a request and trains no model on them (zero data retention).
 // Nothing here logs a prompt, an answer or the API token.
-import { AiWorkerError, GenerationAbortedError, type FetchLike, type OllamaChatResult, type OllamaJob, type OllamaMetrics, type OllamaModelInfo } from "./ollama.js";
+import {
+  AiWorkerError, isConnectionError, reasonError, roundEmbedding,
+  type AbortReason, type FetchLike, type OllamaChatResult, type OllamaJob, type OllamaMetrics, type OllamaModelInfo,
+} from "./ollama.js";
 import type { EmbedSpec } from "../assistant/protocol.js";
 import { chatNeurons, embedNeurons, type NeuronBudget } from "./budget.js";
 
@@ -279,14 +282,6 @@ async function errorCodes(response: Response): Promise<number[]> {
   }
 }
 
-const UNAVAILABLE_CODES = new Set(["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_SOCKET", "UND_ERR_CONNECT_TIMEOUT"]);
-function isConnectionError(error: unknown): boolean {
-  const cause = (error as { cause?: { code?: unknown } } | undefined)?.cause;
-  const code = (error as { code?: unknown } | undefined)?.code ?? cause?.code;
-  if (typeof code === "string" && UNAVAILABLE_CODES.has(code)) return true;
-  return error instanceof TypeError && /fetch failed/i.test(error.message);
-}
-
 /** A failed request: whether trying again may help (busy, server error, network), and the error to report otherwise. */
 type Failure = { retry: boolean; error: AiWorkerError };
 
@@ -298,12 +293,6 @@ async function responseFailure(response: Response): Promise<Failure> {
   if (status === 404) return { retry: false, error: new AiWorkerError("ollama_unavailable", "cloudflare_model_missing") };
   if (status === 408 || status === 429 || status >= 500 || codes.includes(3040)) return { retry: true, error: new AiWorkerError("ai_failed", `cloudflare_http_${status}`) };
   return { retry: false, error: new AiWorkerError("ai_failed", `cloudflare_http_${status}`) };
-}
-
-type AbortReason = "timeout" | "inactivity" | "external";
-function reasonError(reason: AbortReason): Error {
-  if (reason === "external") return new GenerationAbortedError();
-  return new AiWorkerError("ai_timeout", reason === "timeout" ? "overall_timeout" : "inactivity_timeout");
 }
 
 /** Resolves after ms, or at once when the signal aborts. */
@@ -449,8 +438,7 @@ async function chatOnce(runtime: CloudflareRuntime, job: OllamaJob, deps: Cloudf
   }
 }
 
-/** 6 decimals, as ollamaEmbed: a 1024-number vector stays near 9 kB in the /complete body. */
-const roundEmbedding = (value: number) => Math.round(value * 1e6) / 1e6;
+/** As in ollama.ts: far above any real embedding answer. */
 const MAX_EMBED_RESPONSE_CHARS = 32_000_000;
 
 /**

@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { courseKey } from "../competency-assessment/course-state.js";
 import { readStudentRealCodes, studyPlanWithRealCodes } from "../curricula/real-codes.js";
 import { studyPlanSchema, type StudyPlanData } from "./model.js";
 
@@ -6,16 +7,15 @@ import { studyPlanSchema, type StudyPlanData } from "./model.js";
 // 2026-11-10: "vẫn có giữ lại môn đồ án tốt nghiệp do sinh viên chọn hết mà"; graduation/thesis.ts thesisChoice).
 
 type Db = Pick<PoolClient, "query">;
-const key = (code: string) => code.trim().toUpperCase();
 
 /**
  * Every course of the plan except those the AI roadmap's proposal added (aiAdded) and the student did not keep (kept, Bỏ
  * qua): those are the system's suggestion, not the student's choice. Upper-case codes.
  */
 export function ownPlannedCodes(plan: Pick<StudyPlanData, "terms"> & Partial<Pick<StudyPlanData, "aiAdded" | "kept">>): Set<string> {
-  const kept = new Set((plan.kept ?? []).map(key));
-  const added = new Set((plan.aiAdded?.codes ?? []).map(key).filter((code) => !kept.has(code)));
-  return new Set(plan.terms.flatMap((term) => term.courses.map((course) => key(course.code))).filter((code) => !added.has(code)));
+  const kept = new Set((plan.kept ?? []).map(courseKey));
+  const added = new Set((plan.aiAdded?.codes ?? []).map(courseKey).filter((code) => !kept.has(code)));
+  return new Set(plan.terms.flatMap((term) => term.courses.map((course) => courseKey(course.code))).filter((code) => !added.has(code)));
 }
 
 /**

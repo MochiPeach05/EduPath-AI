@@ -4,12 +4,14 @@
 // assessment and, when there is one, a profile survey the student already consented to (or one a cố vấn học tập or the
 // Khoa filled in for them, policy 2026-11-10; optional since 2026-11-14), and goes with them.
 import { Router, type ErrorRequestHandler } from "express";
-import type { PoolClient } from "pg";
 import { z } from "zod";
 import { WORKER_ONLINE_SECONDS } from "../competency-assessment/ai/queue.js";
 import { STUDY_ROADMAP_KIND } from "../competency-assessment/ai/worker-protocol.js";
 import type { DatabasePool } from "../db/pool.js";
+import { inTransaction } from "../db/transaction.js";
+import { iso } from "../db/timestamp.js";
 import { requireAuthentication } from "../middleware/authorization.js";
+import { studentAccess } from "../middleware/student-access.js";
 import { studentUser } from "../advisors/access.js";
 import { readSurvey, surveyFacts, surveyUsable } from "../student/survey.js";
 import { roadmapBasis } from "./basis.js";
@@ -25,7 +27,6 @@ type RoadmapRouterOptions = {
 };
 
 const emptyObject = z.object({}).strict();
-const iso = (value: Date | string) => new Date(value).toISOString();
 /** Today in Vietnam time ("YYYY-MM-DD"), the calendar of the roadmap window (no longer its start: a window is a coming term). */
 const today = () => vietnamToday(new Date());
 /** The term a roadmap made now would cover, shown before one exists and in the "Tạo lại" notes. */
@@ -45,21 +46,6 @@ function roadmapBasisView(row: RoadmapRow | null, survey: Awaited<ReturnType<typ
   return { selfReported, recorded, surveyChanged: new Date(survey.updatedAt).getTime() > new Date(row.createdAt).getTime() };
 }
 
-async function inTransaction<T>(pool: DatabasePool, work: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await work(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
 export function createRoadmapRouter(pool: DatabasePool | undefined, webOrigin: string, options: RoadmapRouterOptions) {
   const router = Router();
   const { enabled } = options;
@@ -77,15 +63,7 @@ export function createRoadmapRouter(pool: DatabasePool | undefined, webOrigin: s
   };
 
   router.use(requireAuthentication);
-  router.use(async (req, res, next) => {
-    res.setHeader("Cache-Control", "no-store");
-    if (!pool) { res.status(503).json({ error: "database_required" }); return; }
-    if (!["GET", "HEAD"].includes(req.method) && req.get("origin") !== webOrigin) { res.status(403).json({ error: "invalid_origin" }); return; }
-    const user = studentUser(req);
-    const active = await pool.query("SELECT id FROM users WHERE id=$1 AND entra_tenant_id=$2 AND is_active", [user.userId, user.tenantId]);
-    if (!active.rowCount) { res.status(403).json({ error: "account_unavailable" }); return; }
-    next();
-  });
+  router.use(studentAccess(pool, { writesFrom: webOrigin }));
 
   router.get("/", async (req, res) => {
     emptyObject.parse(req.query);

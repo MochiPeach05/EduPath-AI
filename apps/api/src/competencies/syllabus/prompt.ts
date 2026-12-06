@@ -9,7 +9,7 @@
 //   nhau chứ không thể mỗi môn 1 kỹ năng riêng").
 // The skills and weights of each course (AD-SYL-07) are the course proposal prompt in mode "syllabus" (../ai/prompt.ts).
 import { sanitizeText } from "../../competency-assessment/ai/prompt.js";
-import type { JsonSchema } from "../../competency-assessment/ai/schema.js";
+import { object, text, type JsonSchema } from "../../competency-assessment/ai/schema.js";
 import type { AiOptions } from "../ai/prompt.js";
 
 export const OUTCOMES_PROMPT_VERSION = "syllabus-clo-v1";
@@ -36,9 +36,6 @@ export type SyllabusAiInput = {
   think: false;
   promptVersion: string;
 };
-
-const text = (maxLength: number): JsonSchema => ({ type: "string", minLength: 1, maxLength });
-const object = (properties: Record<string, JsonSchema>): JsonSchema => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
 
 const OUTCOMES_SYSTEM = `Bạn là chuyên gia đảm bảo chất lượng chương trình đào tạo của Khoa Công nghệ Thông tin, Trường Đại học Văn Lang. Việc của bạn: đọc trích đoạn đề cương chi tiết của một học phần ở mục [2] và lấy ra chuẩn đầu ra của học phần, chia ba loại: kiến thức, kỹ năng, mức độ tự chủ và trách nhiệm (thái độ). Trọng tâm là kỹ năng.
 

@@ -4,6 +4,7 @@ import { courseKey, isPassedState, transcriptCourses, uniqueCurriculumCourses } 
 import { classifyCurriculumSpecialty, specialtyCounts, suggestSpecialty } from "../competency-assessment/specialty.js";
 import type { CurriculumCourseInput, GraduationStandardInput, SpecialtyCode } from "../competency-assessment/types.js";
 import type { DatabasePool } from "../db/pool.js";
+import { inReadOnlySnapshot } from "../db/transaction.js";
 import { PROFILE_SQL, TRANSCRIPT_SQL } from "../db/student-rows.js";
 import type { TranscriptData } from "../student/transcript-parser.js";
 import { GRADUATION_ADVICE_PROMPT_VERSION } from "./advice/prompt.js";
@@ -137,19 +138,8 @@ export async function readStudentGraduation(db: Db, userId: string): Promise<Stu
 }
 
 /** readStudentGraduation in its own REPEATABLE READ READ ONLY snapshot. */
-export async function loadStudentGraduation(pool: DatabasePool, userId: string): Promise<StudentGraduation> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-    const result = await readStudentGraduation(client, userId);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
+export function loadStudentGraduation(pool: DatabasePool, userId: string): Promise<StudentGraduation> {
+  return inReadOnlySnapshot(pool, (client) => readStudentGraduation(client, userId));
 }
 
 /** JSON with object keys sorted at every level, so equal facts always give the same text. */

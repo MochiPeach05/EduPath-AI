@@ -18,6 +18,7 @@ import { foldText } from "../admin/audit/record.js";
 import { classCode, cohortCode, needsCohort, normalizeClassName } from "./class-code.js";
 import { STUDENT_EMAIL_DOMAIN } from "./import.js";
 import { AdvisorError, CLASS_PATTERN } from "./model.js";
+import { uniq } from "../text.js";
 
 type Field = "studentCode" | "name" | "lastName" | "firstName" | "className" | "cohort" | "email" | "note";
 // Header names, folded (lower case, no diacritics, punctuation as spaces), checked in this order. "prefix" matches the name
@@ -188,8 +189,6 @@ function readLines(grid: RosterGrid["grid"], header: Header, sheet: number, defa
   return { lines: lines.filter((line, index) => !footer(line, index)), footer: lines.filter(footer).map((line) => line.row) };
 }
 
-const unique = <T>(values: readonly T[]) => [...new Set(values)];
-
 /**
  * Reads the sheets of a class list, in the workbook's order: every sheet with a header (findHeader), the rows of one MSSV
  * in all of them being one student. defaultClass (a canonical class code) is the class of the rows without one. A
@@ -209,7 +208,7 @@ export function readRosterSheets(sheets: readonly RosterGrid[], defaultClass: st
   const where = (sources: readonly { sheet: number; row: number }[]) => {
     const bySheet = new Map<number, number[]>();
     for (const source of [...sources].sort((a, b) => a.sheet - b.sheet || a.row - b.row)) bySheet.set(source.sheet, [...(bySheet.get(source.sheet) ?? []), source.row]);
-    return [...bySheet].map(([sheet, rows]) => `${several ? `trang "${read[sheet]!.name}" ` : ""}dòng ${unique(rows).join(", ")}`).join("; ");
+    return [...bySheet].map(([sheet, rows]) => `${several ? `trang "${read[sheet]!.name}" ` : ""}dòng ${uniq(rows).join(", ")}`).join("; ");
   };
   const at = (line: Line) => `${several ? `Trang "${read[line.sheet]!.name}" dòng` : "Dòng"} ${line.row}`;
 
@@ -279,8 +278,8 @@ export function readRosterSheets(sheets: readonly RosterGrid[], defaultClass: st
   const items = groups.map((group): RosterSheetStudent => {
     const first = group[0]!;
     const sheet = Math.min(...group.map((item) => item.line.sheet));
-    const problems = unique(group.flatMap((item) => item.problems));
-    const warnings = unique(group.flatMap((item) => item.warnings));
+    const problems = uniq(group.flatMap((item) => item.problems));
+    const warnings = uniq(group.flatMap((item) => item.warnings));
     if (group.length > 1) {
       const sources = group.map((item) => ({ sheet: item.line.sheet, row: item.line.row }));
       const differs = (value: (item: Checked) => string) => new Set(group.map(value)).size > 1;
@@ -291,7 +290,7 @@ export function readRosterSheets(sheets: readonly RosterGrid[], defaultClass: st
       }
     }
     return {
-      rows: unique(group.filter((item) => item.line.sheet === sheet).map((item) => item.line.row)),
+      rows: uniq(group.filter((item) => item.line.sheet === sheet).map((item) => item.line.row)),
       studentCode: first.line.studentCode, name: first.line.name, className: first.line.className, email: first.email, problems, warnings,
       ...(sheet > 0 ? { sheet: read[sheet]!.name } : {}),
     };

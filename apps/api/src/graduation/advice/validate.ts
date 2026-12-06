@@ -13,6 +13,7 @@ import {
 } from "../../competency-assessment/ai/validate.js";
 import { CREDITS_KEY, CREDITS_LABEL, GENERAL_LABEL, GPA_KEY, GPA_LABEL, type GraduationAdviceKey } from "./prompt.js";
 import { GENERAL_FOCUS, GRADUATION_ADVICE_LIMITS as L } from "./schema.js";
+import { capitalize, escapeRegExp } from "../../text.js";
 
 /** One stored advice item: the condition key, its name for the student and the text. */
 export type GraduationAdviceItem = { focus: string; label: string; text: string };
@@ -68,7 +69,6 @@ export function graduationAdviceContextFromAiInput(input: unknown): GraduationAd
 /* ------------------------------------------------------------------------ */
 /* Condition keys in prose → names. */
 
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const NOT_WORD_BEFORE = "(?<![\\p{L}\\p{N}_])";
 const NOT_WORD_AFTER = "(?![\\p{L}\\p{N}_])";
 /** Tokens that look like a condition key; one that is not a key of the job makes the text invalid. */
@@ -100,7 +100,6 @@ const sentenceStart = (text: string, offset: number) => {
   const before = text.slice(0, offset).trimEnd();
   return before === "" || /[.!?]$/.test(before);
 };
-const capitalize = (value: string) => value.charAt(0).toLocaleUpperCase("vi") + value.slice(1);
 
 /**
  * Replaces the condition keys of the job written into prose by their names: a key next to its

@@ -2,8 +2,8 @@
 // prompt rule. Applied to the validated output before it is stored; the web page runs the
 // same cleanup (apps/web/src/student/competency/student-competency-data.ts cleanKeyText) as a safety net.
 import type { AiOutput } from "./schema.js";
+import { escapeRegExp } from "../../text.js";
 
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const KEY_PATTERN = /(?<![\p{L}\p{N}])[SG]\d{1,3}(?![\p{L}\p{N}])/gu;
 /** Separator between a name and its key: dash, colon, comma, slash, or plain spaces. */
 const SEP = "(?:\\s*[-–—:,/]\\s*|\\s+)";

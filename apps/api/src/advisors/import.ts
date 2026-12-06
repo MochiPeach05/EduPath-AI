@@ -29,6 +29,7 @@ import { foldText } from "../admin/audit/record.js";
 import { roleLabel } from "../admin/audit/routes.js";
 import { classCode, cohortCode, needsCohort, normalizeClassName } from "./class-code.js";
 import { AdvisorError, CLASS_PATTERN, type AdvisorImportItem, type AdvisorImportPreview } from "./model.js";
+import { uniq } from "../text.js";
 
 /**
  * What a header cell names. student: a student code (MSSV), so the sheet is a student list; familyName and givenName: a
@@ -131,7 +132,6 @@ export function splitClasses(text: string, cohort: string | null = null): { clas
 const cleanEmail = (text: string) => text.replace(INVISIBLE, "").trim().replace(/^mailto:/i, "").replace(/^<|>$/g, "").trim().toLowerCase();
 // NFC: a name typed with combining accents (some Vietnamese keyboards) is the same text as the precomposed one.
 const cleanLine = (text: string) => text.normalize("NFC").replace(INVISIBLE, "").replace(/\s+/g, " ").trim();
-const unique = <T>(values: readonly T[]) => [...new Set(values)];
 /** The fields a file may leave out: without the column, an import keeps what is stored (planImport). */
 export type OptionalField = "staffCode" | "unit";
 const OPTIONAL_FIELDS: readonly OptionalField[] = ["staffCode", "unit"];
@@ -243,8 +243,8 @@ function readLines(sheet: SheetGrid, header: Header): { lines: Line[]; skipped: 
     // Each class cell on its own: "02" only continues a class of its own cell. KHÓA completes the short classes of the row.
     const cohort = cohortCode(value(first("cohort")));
     const split = classColumns.map((column) => splitClasses(value(column), cohort));
-    const classes = unique(split.flatMap((part) => part.classes));
-    const invalid = unique(split.flatMap((part) => part.invalid));
+    const classes = uniq(split.flatMap((part) => part.classes));
+    const invalid = uniq(split.flatMap((part) => part.invalid));
     const mail = issues?.has(`${row}:${first("email")}`) ? "" : email;
     if (!name && !mail && !staffCode && !unit && !classes.length && !invalid.length && !cellProblems.length) continue;
     lines.push({ row: row + 1, name, email: mail, staffCode, unit, classes, invalid, cellProblems, blanked });
@@ -354,7 +354,7 @@ function sheetNotes(sheet: SheetGrid, header: Header, lines: readonly Line[], sk
   const titled = header.texts.map((text, column) => ({ text: cleanLine(text), column, kind: classify(text) })).filter((cell) => cell.text);
   const unused = titled.filter((cell) => cell.kind === null);
   if (unused.length) say("info", `Bỏ qua các cột không dùng: ${quoted(unused.map((cell) => cell.text), 8)}.`);
-  for (const field of unique(header.columns.map((cell) => cell.field))) {
+  for (const field of uniq(header.columns.map((cell) => cell.field))) {
     const columns = header.columns.filter((cell) => cell.field === field);
     if (columns.length < 2 || field === "classes") continue;
     const named = columns.map((cell) => `"${cleanLine(header.texts[cell.column] ?? "")}" (cột ${columnLetter(cell.column)})`);
@@ -490,7 +490,7 @@ export function readAdvisorSheets(sheets: readonly SheetGrid[], fileProblems: st
     const sheet = Math.min(...item.sources.map((source) => source.sheet));
     const unread = OPTIONAL_FIELDS.filter((field) => !item.read.has(field));
     return {
-      rows: unique(item.sources.filter((source) => source.sheet === sheet).map((source) => source.row)),
+      rows: uniq(item.sources.filter((source) => source.sheet === sheet).map((source) => source.row)),
       name: item.name, email: item.email, staffCode: item.staffCode, unit: item.unit, classes: [...item.classes.keys()], problems,
       ...(sheet > 0 ? { sheet: lists[sheet]!.name } : {}),
       ...(unread.length ? { unread } : {}),

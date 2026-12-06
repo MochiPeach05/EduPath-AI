@@ -3,7 +3,9 @@ import type { PoolClient } from "pg";
 import { z } from "zod";
 import type { AuthenticatedUser } from "../auth/types.js";
 import type { DatabasePool } from "../db/pool.js";
+import { inTransaction } from "../db/transaction.js";
 import { requireAuthentication } from "../middleware/authorization.js";
+import { studentAccess } from "../middleware/student-access.js";
 import { actingAdvisor, studentUser } from "../advisors/access.js";
 import { activeConsentVersion, consentWithdrawn, isValidConsent, recordConsent, TRANSCRIPT_POLICY_VERSION, withdrawConsent } from "../student/consent.js";
 import { readOwnPlannedCodes } from "../study-plan/own-plan.js";
@@ -41,21 +43,6 @@ const assessmentId = z.uuid();
 async function lockStudent(client: PoolClient, user: AuthenticatedUser) {
   const active = await client.query("SELECT id FROM users WHERE id=$1 AND entra_tenant_id=$2 AND is_active FOR UPDATE", [user.userId, user.tenantId]);
   if (!active.rowCount) throw new AssessmentError("account_unavailable", 403);
-}
-
-async function inTransaction<T>(pool: DatabasePool, work: (client: PoolClient) => Promise<T>) {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await work(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
 }
 
 /**
@@ -125,15 +112,7 @@ export function createCompetencyAssessmentRouter(
   const workerOnline = async () => aiEnabled ? aiQueue!.workerOnline(pool!) : false;
 
   router.use(requireAuthentication);
-  router.use(async (req, res, next) => {
-    res.setHeader("Cache-Control", "no-store");
-    if (!pool) { res.status(503).json({ error: "database_required" }); return; }
-    if (!["GET", "HEAD"].includes(req.method) && req.get("origin") !== webOrigin) { res.status(403).json({ error: "invalid_origin" }); return; }
-    const user = studentUser(req);
-    const active = await pool.query("SELECT id FROM users WHERE id=$1 AND entra_tenant_id=$2 AND is_active", [user.userId, user.tenantId]);
-    if (!active.rowCount) { res.status(403).json({ error: "account_unavailable" }); return; }
-    next();
-  });
+  router.use(studentAccess(pool, { writesFrom: webOrigin }));
 
   router.post("/", async (req, res) => {
     // Consent given with this request (the dialog sends X-Consent-Policy-Version), or an active one that still counts

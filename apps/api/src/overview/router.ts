@@ -4,9 +4,11 @@ import { Router, type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import type { PoolClient } from "pg";
 import type { DatabasePool } from "../db/pool.js";
+import { inReadOnlySnapshot } from "../db/transaction.js";
 import { snapshotReads, type ReferenceCache } from "../db/reference-cache.js";
 import { requireAuthentication } from "../middleware/authorization.js";
-import { studentAccountChecked, studentUser } from "../advisors/access.js";
+import { studentAccess } from "../middleware/student-access.js";
+import { studentUser } from "../advisors/access.js";
 import { notifyWarnings } from "../notifications/notify.js";
 import { readOverview } from "./overview.js";
 import type { OverviewResponse } from "./types.js";
@@ -18,20 +20,7 @@ import type { OverviewResponse } from "./types.js";
  */
 export async function refreshWarningNotifications(pool: DatabasePool, userId: string, now: Date = new Date(), overview?: OverviewResponse): Promise<void> {
   try {
-    let current = overview;
-    if (!current) {
-      const client = await pool.connect();
-      try {
-        await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-        current = await readOverview(client, userId, now);
-        await client.query("COMMIT");
-      } catch (error) {
-        await client.query("ROLLBACK").catch(() => undefined);
-        throw error;
-      } finally {
-        client.release();
-      }
-    }
+    const current = overview ?? await inReadOnlySnapshot(pool, (client) => readOverview(client, userId, now));
     await notifyWarnings(pool, userId, current.warnings.items);
   } catch (error) {
     console.error(`[overview] warning notifications not written (${error instanceof Error ? error.name : "error"})`);
@@ -42,16 +31,7 @@ export function createOverviewRouter(pool: DatabasePool | undefined, options: { 
   const router = Router();
   const now = options.now ?? (() => new Date());
   router.use(requireAuthentication);
-  router.use(async (req, res, next) => {
-    res.setHeader("Cache-Control", "no-store");
-    if (!pool) { res.status(503).json({ error: "database_required" }); return; }
-    const user = studentUser(req);
-    if (!studentAccountChecked(req, res)) {
-      const active = await pool.query("SELECT id FROM users WHERE id=$1 AND entra_tenant_id=$2 AND is_active", [user.userId, user.tenantId]);
-      if (!active.rowCount) { res.status(403).json({ error: "account_unavailable" }); return; }
-    }
-    next();
-  });
+  router.use(studentAccess(pool, { reuseAccountCheck: true }));
 
   router.get("/", async (req, res) => {
     z.object({}).strict().parse(req.query);

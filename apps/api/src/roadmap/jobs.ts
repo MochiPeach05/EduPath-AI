@@ -16,6 +16,7 @@ import {
 import type { AssessmentResult } from "../competency-assessment/types.js";
 import { readRealCourseRows, realCodesOfRows } from "../curricula/real-codes.js";
 import type { DatabasePool } from "../db/pool.js";
+import { inTransaction } from "../db/transaction.js";
 import { readOwnPlannedCodes } from "../study-plan/own-plan.js";
 import { readSurvey, surveyFacts, surveyUsable, type SurveyFacts } from "../student/survey.js";
 import { buildRoadmapFacts, type RoadmapFacts, type RoadmapRelation } from "./facts.js";
@@ -249,22 +250,6 @@ export async function createRoadmap(client: PoolClient, userId: string, options:
   };
 }
 
-/** A roadmap transaction of its own (promoteDeferredRoadmaps). */
-async function inOwnTransaction<T>(pool: Pick<DatabasePool, "connect">, work: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await work(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
 /**
  * One deferred roadmap into the queue, in the lock order of createRoadmap (the student's row, then the queue lock). A
  * student whose row a write holds is skipped until the next run; "full" stops the run. The roadmap is built now, from the
@@ -301,7 +286,7 @@ export async function promoteDeferredRoadmaps(pool: Pick<DatabasePool, "query" |
       WHERE r.status='deferred' ORDER BY r.created_at,r.id LIMIT $1`, [MAX_PENDING_ROADMAPS]);
   let queued = 0;
   for (const candidate of candidates.rows) {
-    const outcome = await inOwnTransaction(pool, (client) => promoteRoadmap(client, candidate, options.now ?? new Date()));
+    const outcome = await inTransaction(pool, (client) => promoteRoadmap(client, candidate, options.now ?? new Date()));
     if (outcome === "full") break;
     if (outcome === "queued") queued += 1;
   }

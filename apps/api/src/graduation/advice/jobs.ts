@@ -17,6 +17,7 @@ import {
 } from "../../competency-assessment/ai/worker-protocol.js";
 import type { GraduationStandardInput } from "../../competency-assessment/types.js";
 import type { DatabasePool } from "../../db/pool.js";
+import { inTransaction } from "../../db/transaction.js";
 import type { GraduationEvaluation } from "../evaluation.js";
 import { readStudentGraduation, type StudentGraduation } from "../student-graduation.js";
 import { buildGraduationAdviceInput } from "./prompt.js";
@@ -301,18 +302,7 @@ export async function promoteDeferredGraduationAdvice(pool: Pick<DatabasePool, "
       WHERE a.status='deferred' ORDER BY a.created_at,a.id LIMIT $1`, [MAX_PENDING_GRADUATION_ADVICE]);
   let queued = 0;
   for (const candidate of candidates.rows) {
-    const client = await pool.connect();
-    let outcome: Awaited<ReturnType<typeof promoteAdvice>>;
-    try {
-      await client.query("BEGIN");
-      outcome = await promoteAdvice(client, candidate, read);
-      await client.query("COMMIT");
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => undefined);
-      throw error;
-    } finally {
-      client.release();
-    }
+    const outcome = await inTransaction(pool, (client) => promoteAdvice(client, candidate, read));
     if (outcome === "full") break;
     if (outcome === "queued") queued += 1;
   }

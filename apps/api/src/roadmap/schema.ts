@@ -2,7 +2,7 @@
 // competency-assessment/ai/schema.ts: no pattern/format/minimum/maximum/uniqueItems/$ref, limits <= 2000, non-empty
 // enums, additionalProperties false and every property required. The code and skill enums are exactly those of the job;
 // an empty list gets the placeholder "NONE" with maxItems 0.
-import type { JsonSchema } from "../competency-assessment/ai/schema.js";
+import { object, text, type JsonSchema } from "../competency-assessment/ai/schema.js";
 
 /** Output limits (characters / items), shared by the schema, the prompt and the validator. */
 export const ROADMAP_LIMITS = {
@@ -27,8 +27,6 @@ export const ROADMAP_LIMITS = {
 export const NONE = "NONE";
 
 const L = ROADMAP_LIMITS;
-const text = (maxLength: number): JsonSchema => ({ type: "string", minLength: 1, maxLength });
-const object = (properties: Record<string, JsonSchema>): JsonSchema => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
 const list = (items: JsonSchema, minItems: number, maxItems: number): JsonSchema => ({ type: "array", minItems, maxItems, items });
 const choice = (values: readonly string[]): JsonSchema => ({ type: "string", enum: values.length ? [...values] : [NONE] });
 

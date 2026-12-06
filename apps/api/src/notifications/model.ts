@@ -2,6 +2,7 @@
 // (user: "Ok triển khai đi"; contract: apps/web/src/shared/notification-types.ts, migration 056). A notification is written by
 // the system (an AI job finished, a progress warning, a catalog update) or by the faculty (an announcement), and lives
 // in EduPath AI; since 2026-11-23 an announcement may also go by email (AD-NOTI-04, mail/).
+import { iso } from "../db/timestamp.js";
 
 export type NotificationType = "ai" | "warn" | "khoa" | "sys";
 export const NOTIFICATION_KINDS = [
@@ -60,7 +61,6 @@ export type NotificationRow = {
 };
 export const notificationColumns = `id,type,kind,title,body,link,link_label AS "linkLabel",read_at AS "readAt",created_at AS "createdAt"`;
 
-const iso = (value: Date | string) => new Date(value).toISOString();
 export const presentNotification = (row: NotificationRow) => ({
   id: row.id, type: row.type, kind: row.kind, title: row.title, body: row.body, link: row.link, linkLabel: row.linkLabel,
   read: row.readAt !== null, createdAt: iso(row.createdAt),

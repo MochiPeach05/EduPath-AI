@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { courseKey } from "../competency-assessment/course-state.js";
 import { courseNameKey } from "../competency-assessment/graduation.js";
 import type { GraduationData } from "../graduation/model.js";
 import { normalizeCohortCode, standardIdentity, standardMajor } from "../graduation/resolve.js";
@@ -19,8 +20,6 @@ import { MAJORS, majorCondition, majorIdentity, majorKey } from "./majors.js";
 type Db = Pick<PoolClient, "query">;
 type StandardCourse = GraduationData["courses"][number];
 
-const key = (code: string) => code.trim().toUpperCase();
-
 /**
  * CTĐT code → real code. A CTĐT course whose code no standard of its cohort and major lists (code or alternativeCodes) takes
  * the code of the standards' one course with the same name (graduation.ts courseNameKey, the name rule of graduationCodeAliases)
@@ -32,8 +31,8 @@ export function realCourseCodes(
   courses: readonly { code: string; name: string; credits: number }[],
   standards: readonly Pick<GraduationData, "courses">[],
 ): Map<string, string> {
-  const codes = new Set(courses.map((course) => key(course.code)));
-  const known = standards.map((standard) => new Set(standard.courses.flatMap((course) => [course.code, ...(course.alternativeCodes ?? [])].map(key))));
+  const codes = new Set(courses.map((course) => courseKey(course.code)));
+  const known = standards.map((standard) => new Set(standard.courses.flatMap((course) => [course.code, ...(course.alternativeCodes ?? [])].map(courseKey))));
   const named = standards.map((standard) => {
     const names = new Map<string, StandardCourse[]>();
     for (const course of standard.courses) {
@@ -45,7 +44,7 @@ export function realCourseCodes(
   const found = new Map<string, string>();
   const seen = new Set<string>();
   for (const course of courses) {
-    const code = key(course.code), name = courseNameKey(course.name);
+    const code = courseKey(course.code), name = courseNameKey(course.name);
     if (!code || seen.has(code)) continue;
     seen.add(code);
     if (!name) continue;
@@ -54,7 +53,7 @@ export function realCourseCodes(
       if (known[index]!.has(code)) { blocked = true; return; }
       const same = named[index]!.get(name) ?? [];
       if (!same.length) return;
-      const targets = [...new Set(same.map((item) => key(item.code)))];
+      const targets = [...new Set(same.map((item) => courseKey(item.code)))];
       const target = targets[0]!;
       const credits = same.every((item) => item.credits === course.credits);
       if (targets.length > 1 || !credits || codes.has(target) || (real !== null && real !== target)) { blocked = true; return; }
@@ -75,7 +74,7 @@ export function realCourseCodes(
 export function withRealCodeField<T extends { code: string }>(rows: readonly T[], codes: ReadonlyMap<string, string>): (T & { realCode?: string })[] {
   if (!codes.size) return [...rows];
   return rows.map((row) => {
-    const real = codes.get(key(row.code));
+    const real = codes.get(courseKey(row.code));
     return real ? { ...row, realCode: real } : row;
   });
 }
@@ -88,8 +87,8 @@ export function studyPlanWithRealCodes<T extends {
   terms: { courses: { code: string }[] }[]; aiAdded?: { codes: string[] } | null | undefined; kept?: string[] | undefined;
 }>(plan: T, codes: ReadonlyMap<string, string>): T {
   if (!codes.size) return plan;
-  const real = (code: string) => codes.get(key(code)) ?? code;
-  const once = (list: readonly string[]) => [...new Map(list.map((code) => [key(code), code])).values()];
+  const real = (code: string) => codes.get(courseKey(code)) ?? code;
+  const once = (list: readonly string[]) => [...new Map(list.map((code) => [courseKey(code), code])).values()];
   const seen = new Set<string>();
   return {
     ...plan,
@@ -97,8 +96,8 @@ export function studyPlanWithRealCodes<T extends {
       ...term,
       courses: term.courses.flatMap((course) => {
         const code = real(course.code);
-        if (seen.has(key(code))) return [];
-        seen.add(key(code));
+        if (seen.has(courseKey(code))) return [];
+        seen.add(courseKey(code));
         return [{ ...course, code }];
       }),
     })),
@@ -130,7 +129,7 @@ type CurriculumLike = {
 export function curriculumWithRealCodes<T extends CurriculumLike>(data: T, codes: ReadonlyMap<string, string>):
   T & { courses: (T["courses"][number] & { fileCode?: string })[] } {
   if (!codes.size) return data;
-  const real = (code: string) => (codes.has(key(code)) ? codes.get(key(code))! : code);
+  const real = (code: string) => (codes.has(courseKey(code)) ? codes.get(courseKey(code))! : code);
   return {
     ...data,
     courses: data.courses.map((course) => {
@@ -158,7 +157,7 @@ export function planWithRealCodes<T extends { items: { code: string; prerequisit
   return {
     ...data,
     items: data.items.map((item) => ({
-      ...item, code: codes.get(key(item.code)) ?? item.code,
+      ...item, code: codes.get(courseKey(item.code)) ?? item.code,
       ...(item.prerequisite !== undefined ? { prerequisite: realCodesInText(item.prerequisite, codes) } : {}),
       ...(item.prior !== undefined ? { prior: realCodesInText(item.prior, codes) } : {}),
     })),
@@ -243,7 +242,7 @@ export async function readRealCourseRows(db: Db, revisionIds?: readonly string[]
     const codes = realCourseCodes(list.map((row) => ({ code: row.code, name: row.name, credits: Number(row.credits) })),
       ownStandards(standards, list[0]!.cohort_code, list[0]!.identity_key));
     for (const [file, real] of codes) {
-      const row = list.find((item) => key(item.code) === file)!;
+      const row = list.find((item) => courseKey(item.code) === file)!;
       mapped.push({ revision_id: revisionId, code: file, real_code: real, name: row.name, credits: Number(row.credits) });
     }
   }

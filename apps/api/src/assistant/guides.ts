@@ -23,7 +23,8 @@ const SUPPORT_EMAIL = "hotrosinhvien@vlu.edu.vn";
 const CONVERSATION_RETENTION_DAYS = 90;
 
 const decimal = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
-const formatNumber = (value: number) => decimal.format(value);
+/** A number as the assistant's texts print it: Vietnamese separators, at most 2 decimals (knowledge.ts prints with it too). */
+export const formatNumber = (value: number) => decimal.format(value);
 /** "2026-12-21" → "21/12/2026". */
 const dateText = (iso: string) => iso.split("-").reverse().join("/");
 /** "HK262" → "HK2 2026–2027", as the portal labels terms. */

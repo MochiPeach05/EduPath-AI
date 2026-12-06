@@ -2,6 +2,7 @@ import { Router, type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import type { DatabasePool } from "../db/pool.js";
 import { requireAuthentication } from "../middleware/authorization.js";
+import { studentAccess } from "../middleware/student-access.js";
 import { studentUser } from "../advisors/access.js";
 import type { GraduationData } from "./model.js";
 import { loadStudentGraduation, type StudentGraduation } from "./student-graduation.js";
@@ -69,28 +70,7 @@ function studentGraduationResponse(loaded: StudentGraduation) {
 export function createStudentGraduationRouter(pool: DatabasePool | undefined) {
   const router = Router();
   router.use(requireAuthentication);
-  router.use(async (req, res, next) => {
-    res.setHeader("Cache-Control", "no-store");
-    if (!pool) {
-      res.status(503).json({ error: "database_required" });
-      return;
-    }
-    const user = studentUser(req);
-    const active = await pool.query(
-      "SELECT id FROM users WHERE id=$1 AND entra_tenant_id=$2 AND is_active",
-      [user.userId, user.tenantId],
-    );
-    if (!active.rowCount) {
-      res.status(403).json({ error: "account_unavailable" });
-      return;
-    }
-    if (!["GET", "HEAD"].includes(req.method)) {
-      res.setHeader("Allow", "GET, HEAD");
-      res.status(405).json({ error: "read_only" });
-      return;
-    }
-    next();
-  });
+  router.use(studentAccess(pool, { readOnly: true }));
   router.get("/", async (req, res) => {
     z.object({}).strict().parse(req.query);
     res.json(studentGraduationResponse(await loadStudentGraduation(pool!, studentUser(req).userId)));

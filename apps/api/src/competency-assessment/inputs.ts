@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import type { DatabasePool } from "../db/pool.js";
+import { inReadOnlySnapshot } from "../db/transaction.js";
 import { PROFILE_SQL, TRANSCRIPT_SQL } from "../db/student-rows.js";
 import { normalizeCohortCode, profileSpecialty, resolveCohortStandard } from "../graduation/resolve.js";
 import { identity as planIdentity, type PlanData } from "../plans/model.js";
@@ -189,17 +190,6 @@ export async function readAssessmentInputs(db: Db, userId: string,
 }
 
 /** Runs readAssessmentInputs in its own REPEATABLE READ READ ONLY snapshot (transaction 1 of POST). */
-export async function loadAssessmentInputs(pool: DatabasePool, userId: string, options: { promptVersion?: string } = {}) {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-    const inputs = await readAssessmentInputs(client, userId, options);
-    await client.query("COMMIT");
-    return inputs;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
+export function loadAssessmentInputs(pool: DatabasePool, userId: string, options: { promptVersion?: string } = {}) {
+  return inReadOnlySnapshot(pool, (client) => readAssessmentInputs(client, userId, options));
 }

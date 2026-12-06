@@ -19,6 +19,7 @@ import { fold } from "../competency-assessment/specialty.js";
 import { termName, termsNamedIn } from "../term-name.js";
 import { INTERNSHIP_TOPIC, nameParts } from "./basis.js";
 import { ROADMAP_LIMITS as L } from "./schema.js";
+import { escapeRegExp } from "../text.js";
 
 /** The cleaned roadmap stored in stu_roadmaps.ai_output (the router adds names and dates from the facts). */
 export type RoadmapOutput = {
@@ -126,8 +127,6 @@ export function roadmapContextFromAiInput(input: unknown): RoadmapContext | null
     retakes: new Map(strings(input.keys.retakes).map((code) => [code, allNames.get(code) ?? code])),
   };
 }
-
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * Course codes of the data block written into prose become their names: "Đồ án Tốt nghiệp (71ITGR40206)" and

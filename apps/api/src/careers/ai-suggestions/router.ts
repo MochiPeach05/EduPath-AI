@@ -7,7 +7,8 @@ import { Router } from "express";
 import { z } from "zod";
 import type { PoolClient } from "pg";
 import type { DatabasePool } from "../../db/pool.js";
-import { WORKER_ONLINE_SECONDS } from "../../competency-assessment/ai/queue.js";
+import { iso } from "../../db/timestamp.js";
+import { suggestionStatusRoute } from "../../competency-assessment/ai/suggestion-status.js";
 import { CAREER_SKILL_SUGGESTION_KIND } from "../../competency-assessment/ai/worker-protocol.js";
 import { lockCareers, refreshCareerSkills, skillFor } from "../requirements.js";
 import { access, CareerError, fold, lockSkillCatalog } from "../shared.js";
@@ -15,6 +16,7 @@ import { createCareerSuggestionExpiry, enqueueCareerSuggestion } from "./jobs.js
 import { similarSkillNames } from "./similarity.js";
 import type { StoredSuggestionItem, StoredSuggestionResult } from "./validate.js";
 import { LONG_DESCRIPTION_MAX_WORDS, limitedText } from "../../word-limits.js";
+import { collapse } from "../../text.js";
 
 /** /latest only returns suggestions created within this many days. */
 const RECENT_SUGGESTION_DAYS = 7;
@@ -37,8 +39,7 @@ type SuggestionRow = {
 const columns = `id,career_position_id AS "careerPositionId",status,error_code AS "errorCode",created_at AS "createdAt",
  updated_at AS "updatedAt",completed_at AS "completedAt",applied_at AS "appliedAt",ai_model AS model,
  prompt_version AS "promptVersion",result`;
-/** Typed names are compared and stored with single spaces, so "Lập  trình" cannot add a near-duplicate. */
-const collapse = (value: string) => value.replace(/\s+/g, " ").trim();
+// Typed names are compared and stored with single spaces (collapse), so "Lập  trình" cannot add a near-duplicate.
 const applyItem = z.object({
   skillId: z.uuid().nullable(),
   skillName: z.string().transform(collapse).pipe(z.string().max(100)),
@@ -48,8 +49,6 @@ const applyItem = z.object({
   sourceIndex: z.number().int().min(0).max(1000).nullable()
 }).strict().refine((item) => item.skillId !== null || item.skillName.length > 0);
 const applyBody = z.object({ items: z.array(applyItem).min(1).max(20) }).strict();
-
-const iso = (value: Date | string | null) => (value === null ? null : new Date(value).toISOString());
 
 /**
  * API shape; items carry the current catalog name, whether the skill is linked by now and, if not,
@@ -110,24 +109,7 @@ export function createCareerAiSuggestionsRouter(pool: DatabasePool, options: { e
   const expire = createCareerSuggestionExpiry();
   const expireQuietly = () => expire(pool).catch(() => false);
 
-  router.get("/status", async (req, res) => {
-    z.object({}).strict().parse(req.query);
-    if (!enabled) {
-      res.json({ enabled: false, worker: { online: false, supportsSuggestions: false, seenAt: null } });
-      return;
-    }
-    const status = await pool.query<{ seenAt: Date | string; online: boolean; kinds: string[] | null }>(
-      `SELECT seen_at AS "seenAt",seen_at>now()-make_interval(secs => $1) AS online,kinds FROM stu_comp_ai_worker_status WHERE id=1`,
-      [WORKER_ONLINE_SECONDS]);
-    await expireQuietly();
-    const row = status.rows[0];
-    const online = row?.online === true;
-    res.json({ enabled: true, worker: {
-      online,
-      supportsSuggestions: online && (row?.kinds ?? []).includes(CAREER_SKILL_SUGGESTION_KIND),
-      seenAt: row ? iso(row.seenAt) : null
-    } });
-  });
+  router.get("/status", suggestionStatusRoute(pool, { enabled, kind: CAREER_SKILL_SUGGESTION_KIND, expireQuietly }));
 
   router.get("/latest", async (req, res) => {
     const query = z.object({ careerPositionId: z.uuid() }).strict().parse(req.query);

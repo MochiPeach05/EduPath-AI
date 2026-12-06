@@ -13,7 +13,8 @@ import type { AssessmentInputs, AssessmentResult, CareerInput, CareerRequirement
 import type { DatabasePool } from "../db/pool.js";
 import { snapshotReads, type ReferenceCache } from "../db/reference-cache.js";
 import { requireAuthentication } from "../middleware/authorization.js";
-import { studentAccountChecked, studentUser } from "../advisors/access.js";
+import { studentAccess } from "../middleware/student-access.js";
+import { studentUser } from "../advisors/access.js";
 import { consentWithdrawn } from "../student/consent.js";
 import { readSurvey, surveyUsable, type StudentSurvey } from "../student/survey.js";
 import { interestMatch, type InterestMatch } from "./interests.js";
@@ -139,16 +140,7 @@ export function sameAsStored(stored: CareerResult | null, live: GuidanceCareer):
 export function createCareerGuidanceRouter(pool: DatabasePool | undefined, options: { reference?: ReferenceCache } = {}) {
   const router = Router();
   router.use(requireAuthentication);
-  router.use(async (req, res, next) => {
-    res.setHeader("Cache-Control", "no-store");
-    if (!pool) { res.status(503).json({ error: "database_required" }); return; }
-    const user = studentUser(req);
-    if (!studentAccountChecked(req, res)) {
-      const active = await pool.query("SELECT id FROM users WHERE id=$1 AND entra_tenant_id=$2 AND is_active", [user.userId, user.tenantId]);
-      if (!active.rowCount) { res.status(403).json({ error: "account_unavailable" }); return; }
-    }
-    next();
-  });
+  router.use(studentAccess(pool, { reuseAccountCheck: true }));
 
   router.get("/", async (req, res) => {
     z.object({}).strict().parse(req.query);

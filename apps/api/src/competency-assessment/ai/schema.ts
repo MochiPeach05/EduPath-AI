@@ -72,10 +72,12 @@ export type OutputSchemaContext = {
 const L = AI_OUTPUT_LIMITS;
 const KEY_FALLBACK_LENGTH = 16;
 
-const text = (maxLength: number): JsonSchema => ({ type: "string", minLength: 1, maxLength });
+/** A text of 1 to `maxLength` characters. With `object`, also the builders of the other per-job schemas (careers, courses, syllabus, graduation advice, roadmap). */
+export const text = (maxLength: number): JsonSchema => ({ type: "string", minLength: 1, maxLength });
 const keyOf = (values: readonly string[]): JsonSchema =>
   values.length ? { type: "string", enum: [...values] } : { type: "string", maxLength: KEY_FALLBACK_LENGTH };
-const object = (properties: Record<string, JsonSchema>): JsonSchema => ({
+/** A closed object: exactly these properties, every one required. */
+export const object = (properties: Record<string, JsonSchema>): JsonSchema => ({
   type: "object",
   additionalProperties: false,
   required: Object.keys(properties),

@@ -36,7 +36,7 @@
 // (user: "tắt thinking"), picks only catalog skills (the batch's catalog step has added the missing ones) and its answer is
 // applied at once (../syllabus/jobs.ts).
 import { sanitizeText } from "../../competency-assessment/ai/prompt.js";
-import type { JsonSchema } from "../../competency-assessment/ai/schema.js";
+import { object, text, type JsonSchema } from "../../competency-assessment/ai/schema.js";
 import type { SyllabusOutcomes } from "../syllabus/prompt.js";
 
 export const COURSE_AI_MODES = ["links", "weights", "full", "syllabus"] as const;
@@ -258,13 +258,6 @@ function skillKeys(source: CourseAiSource, mode: CourseAiMode, groups: readonly 
   return offered.map((skill, index) => ({ key: skillKey(index), ...skill }));
 }
 
-const text = (maxLength: number): JsonSchema => ({ type: "string", minLength: 1, maxLength });
-const object = (properties: Record<string, JsonSchema>): JsonSchema => ({
-  type: "object",
-  additionalProperties: false,
-  required: Object.keys(properties),
-  properties
-});
 const choice = (values: readonly string[]): JsonSchema => ({ type: "string", enum: [...values] });
 
 /**

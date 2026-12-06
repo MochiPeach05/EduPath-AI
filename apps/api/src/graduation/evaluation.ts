@@ -10,6 +10,7 @@ import {
 import type { CurriculumCourseInput, GraduationStandardInput } from "../competency-assessment/types.js";
 import type { TranscriptData } from "../student/transcript-parser.js";
 import type { GraduationData } from "./model.js";
+import { compareCode } from "../text.js";
 
 // The graduation page's verdict (design §3), computed on the server from the same core as the
 // competency assessment (assessGraduationStandard), so groups, credits and GPA are identical numbers.
@@ -183,8 +184,6 @@ export const MAX_LISTED_COURSES = 20;
 const CREDIT_TOLERANCE = 1e-6;
 
 type StandardCourse = GraduationData["courses"][number];
-
-const compareCode = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 export function evaluateGraduation(input: GraduationEvaluationInput): GraduationEvaluation {
   const data = input.standard.data;

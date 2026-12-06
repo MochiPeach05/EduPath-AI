@@ -19,6 +19,7 @@ import { shortfallText } from "../plan-progress.js";
 import { termName, termsNamedIn } from "../../term-name.js";
 import { AI_OUTPUT_LIMITS as L, buildOutputSchema, type JsonSchema, type OutputSchemaContext } from "./schema.js";
 import { numberFactsOf, type CommentChecks, type NamedScore, type NumberFacts } from "./validate.js";
+import { compareCode, escapeRegExp, uniq } from "../../text.js";
 
 /**
  * comp-v2: separate strength/improvement enums, planned courses no longer listed as evidence,
@@ -86,7 +87,6 @@ export const GEMMA_SPECIAL_TOKENS: readonly string[] = [
   "<|image>", "<|audio>", "<|image|>", "<|audio|>", "<image|>", "<audio|>", "<|video|>"
 ];
 
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const SPECIAL_TOKEN_PATTERN = new RegExp(
   [...GEMMA_SPECIAL_TOKENS].sort((a, b) => b.length - a.length).map(escapeRegExp).join("|") + "|<\\||\\|>",
   "gi"
@@ -286,9 +286,6 @@ const MAX_WEAK_GROUP_SKILLS = 2;
 const WEAK_LEVELS: readonly LevelCode[] = ["basic", "needs_work"];
 /** Career requirement statuses with course suggestions (the engine's career gaps). */
 const CAREER_GAP_STATUSES: readonly GapStatus[] = ["below", "not_studied", "upcoming"];
-
-const uniq = (values: readonly string[]) => [...new Set(values)];
-const compareCode = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The course plans (comp-calc-v6); null for a result stored before them, whose comments POST /:id/ai can still regenerate. */
 function skillPlansOf(result: AssessmentResult): readonly SkillPlan[] | null {

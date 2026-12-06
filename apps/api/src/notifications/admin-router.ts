@@ -12,6 +12,7 @@ import type { PoolClient } from "pg";
 import { z } from "zod";
 import { adminRoles, type AuthenticatedUser } from "../auth/types.js";
 import type { DatabasePool } from "../db/pool.js";
+import { iso } from "../db/timestamp.js";
 import { createGmailTransaction, GmailError, gmailTestMessage, type GmailService, type GmailStatus, type OpenGmail } from "../mail/gmail.js";
 import { announcementMailMessage } from "../mail/messages.js";
 import { emailProblems, RECIPIENT_ADDRESS, retryFailedEmails } from "../mail/outbox.js";
@@ -73,7 +74,6 @@ const testBody = z.object({
 const settingBody = z.object({ enabled: z.boolean().optional(), email: z.boolean().optional() }).strict()
   .refine((body) => body.enabled !== undefined || body.email !== undefined);
 
-const iso = (value: Date | string | null) => (value === null ? null : new Date(value).toISOString());
 const unique = (values: readonly string[]) => [...new Set(values)].sort();
 const count = (value: unknown) => (typeof value === "number" ? value : Number(value) || 0);
 export const presentAnnouncement = (row: AnnouncementRow) => {

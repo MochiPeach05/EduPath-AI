@@ -2,7 +2,7 @@
 // Same grammar-safe subset as competency-assessment/ai/schema.ts: no pattern/format/minimum/
 // maximum/uniqueItems/$ref, every limit <= 2000, non-empty enums, additionalProperties false and
 // every property required. The focus enum is exactly the condition keys of this job + GENERAL.
-import type { JsonSchema } from "../../competency-assessment/ai/schema.js";
+import { object, text, type JsonSchema } from "../../competency-assessment/ai/schema.js";
 
 /** Output limits (characters / items), shared by the schema, the prompt and the validator. */
 export const GRADUATION_ADVICE_LIMITS = {
@@ -21,14 +21,6 @@ export const GENERAL_FOCUS = "GENERAL";
 /** What the model returns (before the server cleans it). */
 
 const L = GRADUATION_ADVICE_LIMITS;
-
-const text = (maxLength: number): JsonSchema => ({ type: "string", minLength: 1, maxLength });
-const object = (properties: Record<string, JsonSchema>): JsonSchema => ({
-  type: "object",
-  additionalProperties: false,
-  required: Object.keys(properties),
-  properties,
-});
 
 /** The focus values a job allows: its condition keys (G1…, CREDITS, GPA) in order, then GENERAL. */
 export const focusValues = (conditionKeys: readonly string[]): string[] =>

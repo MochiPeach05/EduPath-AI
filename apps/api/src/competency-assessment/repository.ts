@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { DatabasePool } from "../db/pool.js";
+import { iso } from "../db/timestamp.js";
 import type { AssessmentMeta, AssessmentResult, GapStatus } from "./types.js";
 
 /** Most recent assessments kept per student (spec §8); older ones are removed on insert. */
@@ -34,7 +35,6 @@ type AssessmentRow = {
   ai_completed_at: Date | string | null; ai_output: unknown | null;
 };
 const assessmentColumns = "id,created_at,meta,computed,ai_status,ai_error_code,ai_model,ai_completed_at,ai_output";
-const iso = (value: Date | string | null) => value === null ? null : new Date(value).toISOString();
 
 function toStoredAssessment(row: AssessmentRow): StoredAssessment {
   return {

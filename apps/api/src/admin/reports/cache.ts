@@ -5,9 +5,9 @@
 // per student, up to 200 ms with a roadmap (the planner's facts; measured locally 2026-10-31), so a cold report for
 // many students takes seconds and a warm one only the fingerprint query. Rows are computed a few at a time, each in its
 // own REPEATABLE READ READ ONLY transaction; a row being computed is shared by concurrent requests.
-import type { PoolClient } from "pg";
 import { profileSpecialty, normalizeCohortCode } from "../../graduation/resolve.js";
 import type { DatabasePool } from "../../db/pool.js";
+import { inReadOnlySnapshot } from "../../db/transaction.js";
 import { CLASS_OF } from "../../advisors/class-code.js";
 import { fallbackRow, readReportRow, type ReportIdentity, type ReportRow } from "./rows.js";
 
@@ -172,20 +172,7 @@ export function createReportRowSource(pool: DatabasePool, options: { concurrency
     return value;
   };
 
-  const computeRow = async (identity: ReportIdentity, now: Date) => {
-    const client: PoolClient = await pool.connect();
-    try {
-      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-      const row = await readReportRow(client, identity, now);
-      await client.query("COMMIT");
-      return row;
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => undefined);
-      throw error;
-    } finally {
-      client.release();
-    }
-  };
+  const computeRow = (identity: ReportIdentity, now: Date) => inReadOnlySnapshot(pool, (client) => readReportRow(client, identity, now));
 
   const cache = createRowCache({
     listStudents: async () => (await pool.query<StudentRecord>(STUDENTS_SQL)).rows,

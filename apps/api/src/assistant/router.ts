@@ -2,12 +2,13 @@
 // header: an answer reads results the student already agreed to (assessment, roadmap; the survey only under its consent)
 // and the conversation is the student's own, deleted with "Xóa cuộc trò chuyện" or after 90 days without a message.
 import { Router, type ErrorRequestHandler, type Request } from "express";
-import type { PoolClient } from "pg";
 import { z } from "zod";
 import { WORKER_ONLINE_SECONDS } from "../competency-assessment/ai/queue.js";
 import { ASSISTANT_CHAT_KIND } from "../competency-assessment/ai/worker-protocol.js";
 import type { DatabasePool } from "../db/pool.js";
+import { inTransaction } from "../db/transaction.js";
 import { requireAuthentication } from "../middleware/authorization.js";
+import { studentAccess } from "../middleware/student-access.js";
 import { actingAdvisor, studentUser } from "../advisors/access.js";
 import {
   AssistantError, askQuestion, createAssistantExpiry, deleteThread, listThreads, presentMessage, presentThread, readMessage, readThread,
@@ -33,21 +34,6 @@ const feedbackBody = z.object({ value: z.union([z.literal(1), z.literal(-1), z.n
 /** GET /search?q=: Tìm cuộc trò chuyện (thread-search.ts); a longer search is cut to MAX_SEARCH_CHARS there. */
 const searchQuery = z.object({ q: z.string().max(MAX_SEARCH_CHARS * 4) }).strict();
 
-async function inTransaction<T>(pool: DatabasePool, work: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await work(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
 export function createAssistantRouter(pool: DatabasePool | undefined, webOrigin: string, options: AssistantRouterOptions) {
   const router = Router();
   const { enabled } = options;
@@ -62,15 +48,7 @@ export function createAssistantRouter(pool: DatabasePool | undefined, webOrigin:
   };
 
   router.use(requireAuthentication);
-  router.use(async (req, res, next) => {
-    res.setHeader("Cache-Control", "no-store");
-    if (!pool) { res.status(503).json({ error: "database_required" }); return; }
-    if (!["GET", "HEAD"].includes(req.method) && req.get("origin") !== webOrigin) { res.status(403).json({ error: "invalid_origin" }); return; }
-    const user = studentUser(req);
-    const active = await pool.query("SELECT id FROM users WHERE id=$1 AND entra_tenant_id=$2 AND is_active", [user.userId, user.tenantId]);
-    if (!active.rowCount) { res.status(403).json({ error: "account_unavailable" }); return; }
-    next();
-  });
+  router.use(studentAccess(pool, { writesFrom: webOrigin }));
 
   router.get("/threads", async (req, res) => {
     emptyObject.parse(req.query);

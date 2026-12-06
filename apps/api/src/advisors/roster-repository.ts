@@ -11,10 +11,10 @@ import { adminRoles, canManageAdvisors, type AppRole, type AuthenticatedUser } f
 import { CLASS_OF } from "./class-code.js";
 import { AdvisorError } from "./model.js";
 import { STUDENT_CODE, planRoster, type PlannedStudent, type RosterImportPreview, type RosterImportResult, type RosterLookups, type RosterSheet } from "./roster.js";
+import { uniq } from "../text.js";
 
 type Db = Pick<DatabasePool, "query"> | PoolClient;
 const LOCK = "edupath:class-students";
-const unique = <T>(values: readonly T[]) => [...new Set(values)];
 
 export class PostgresRosterRepository {
   constructor(private readonly pool: DatabasePool) {}
@@ -37,8 +37,8 @@ export class PostgresRosterRepository {
 
   /** What planRoster needs to know about the workbook's students. */
   private async lookups(db: Db, actor: AuthenticatedUser, role: AppRole, sheet: RosterSheet): Promise<RosterLookups> {
-    const codes = unique(sheet.items.map((item) => item.studentCode).filter((code) => STUDENT_CODE.test(code)));
-    const emails = unique(sheet.items.flatMap((item) => (item.email ? [item.email] : [])));
+    const codes = uniq(sheet.items.map((item) => item.studentCode).filter((code) => STUDENT_CODE.test(code)));
+    const emails = uniq(sheet.items.flatMap((item) => (item.email ? [item.email] : [])));
     const listed = await db.query<{ code: string; name: string; className: string; email: string | null }>(`SELECT student_code AS code,
         full_name AS name, class_name AS "className", email FROM ad_class_students WHERE student_code = ANY($1::text[])`, [codes]);
     // Any account with the MSSV has signed in (a student's account is made at the first sign-in); its class as the admin
@@ -50,7 +50,7 @@ export class PostgresRosterRepository {
       SELECT k.email, p.student_code FROM unnest($1::text[]) AS k(email)
         JOIN users u ON lower(u.email) = k.email OR lower(u.username) = k.email
         JOIN student_profiles p ON p.user_id = u.id WHERE p.student_code IS NOT NULL`, [emails]);
-    const classes = unique([...sheet.items.map((item) => item.className), ...listed.rows.map((row) => row.className),
+    const classes = uniq([...sheet.items.map((item) => item.className), ...listed.rows.map((row) => row.className),
       ...accounts.rows.map((row) => row.className)].filter(Boolean));
     const advisors = await db.query<{ className: string; name: string }>(`SELECT c.class_name AS "className", a.full_name AS name
       FROM ad_advisor_classes c JOIN ad_advisors a ON a.user_id = c.advisor_user_id WHERE c.class_name = ANY($1::text[])`, [classes]);
