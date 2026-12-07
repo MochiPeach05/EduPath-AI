@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import PlansManagement, { planItemChange } from "./PlansManagement";
+import PlansManagement from "./PlansManagement";
+import { planItemChange } from "./PlanItemEditor";
 import type { PlanDetail, PlanItem } from "../../shared/plan-types";
 
 // Admin Kế hoạch đào tạo (user 2026-11-10, "dùng luôn mã thực tế"): a row the KHĐT file writes under a code students never
