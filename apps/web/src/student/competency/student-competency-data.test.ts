@@ -1,11 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
-  aiStateCopy, bucketSkills, canRegenerate, cleanKeyText, confidentStrengths, countAxis, dataUsedLine, displayLevel, FIT_SCALE, fitLabelOf, fitLevelOf, fitDataShareOf, fitScoreOf, fitStep, gapHistory, levelChart, levelSummary, levelText, overallIsPooled, thesisWayAdvised, thesisPlanOutdatedText, lateBeforeStudyTerm, physicalEducationOutdated, deficitText, eligibilityDisplay, errorMessage, filterSkills, formatScore,
-  careerDataText, careerSummaryText, choiceLabel, courseTermText, formatDifference, gapStatusDisplay, groupEvidenceCounts, historySentence, historyYears, isGap, isOverdue, isPreconditionError, PRIORITY_LABELS, levelStep, mapAiOutput, missingRequirements, missingRequirementsMessage, modelLabel, needsSelfStudy, nextCourseCount, nextTermOf, plannedCourseNote, plansFor, relatedSkillNames, shownScore, skillGroupKeys,
-  scoreDifference, shouldPoll, sortRequirements, studyTermOf, termLabel, upcomingText, CHART_LEVELS, EMPTY_SKILL_FILTERS, LEVEL_COLUMNS,
-  careerThresholdsLine, chartLevelLabel, currentImprovements, LEVEL_SCALE, levelOfScore, requiredThresholdOutdatedText, withCurrentLevels,
-  careerRaise, careerSkillKeys, hasCompetencyContent, hasGapContent, normalizePreviousComment, ownComment, previousComment, aiReasoned,
+  dataUsedLine, errorMessage, choiceLabel, courseTermText, isOverdue, isPreconditionError, missingRequirements, missingRequirementsMessage, nextTermOf, plannedCourseNote,
+  relatedSkillNames, studyTermOf,
 } from "./student-competency-data";
+import {
+  aiStateCopy, canRegenerate, cleanKeyText, confidentStrengths, PRIORITY_LABELS, mapAiOutput, modelLabel, shouldPoll, currentImprovements, careerRaise, hasCompetencyContent,
+  hasGapContent, normalizePreviousComment, ownComment, previousComment, aiReasoned,
+} from "./competency-ai-comment";
+import {
+  bucketSkills, countAxis, levelChart, levelSummary, filterSkills, groupEvidenceCounts, skillGroupKeys, CHART_LEVELS, EMPTY_SKILL_FILTERS, LEVEL_COLUMNS, chartLevelLabel,
+} from "./competency-skills";
+import { displayLevel, levelText, levelStep, LEVEL_SCALE, levelOfScore, withCurrentLevels } from "./competency-levels";
+import {
+  FIT_SCALE, fitLabelOf, fitLevelOf, fitDataShareOf, fitScoreOf, fitStep, deficitText, eligibilityDisplay, careerDataText, careerSummaryText, gapStatusDisplay, isGap,
+  needsSelfStudy, plansFor, scoreDifference, sortRequirements, careerThresholdsLine, requiredThresholdOutdatedText, careerSkillKeys,
+} from "./competency-career";
+import { gapHistory, historySentence, historyYears } from "./competency-history";
+import { overallIsPooled, thesisWayAdvised, thesisPlanOutdatedText, lateBeforeStudyTerm, physicalEducationOutdated, nextCourseCount } from "./competency-calc-versions";
+import { formatScore, formatDifference, shownScore, termLabel, upcomingText } from "./competency-format";
 import { fixtureAiOutput, fixtureAssessment, fixtureResult } from "./student-competency.fixture";
 import type { AiCommentContext, CareerRequirementResult, PreviousAiComment } from "../../shared/competency-assessment-types";
 

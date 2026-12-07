@@ -1,11 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import StudentAssistant, {
-  ANSWER_POLL_MS, AssistantView, DeleteConfirm, FALLBACK_SUGGESTIONS, OFFLINE_NOTICE, STARTER_QUESTIONS, assistantApi, assistantErrorMessage, fitWelcome, newestFirst,
-  searchResults, type ThreadSearch,
-  offeredQuestions, readSuggestions, threadAuthorTag, threadTimeLabel, watchAnswer,
-  type AssistantViewProps,
-} from "./StudentAssistant";
+import StudentAssistant, { ANSWER_POLL_MS, AssistantView, OFFLINE_NOTICE, fitWelcome, newestFirst, type AssistantViewProps } from "./StudentAssistant";
+import { DeleteConfirm, searchResults, type ThreadSearch, threadAuthorTag, threadTimeLabel } from "./AssistantThreadList";
+import { FALLBACK_SUGGESTIONS, STARTER_QUESTIONS, offeredQuestions, readSuggestions } from "./assistant-questions";
+import { assistantApi, assistantErrorMessage, watchAnswer } from "./assistant-api";
 import type { AssistantMessage, AssistantThread } from "./assistant-types";
 
 // Synthetic conversations only (no student data).

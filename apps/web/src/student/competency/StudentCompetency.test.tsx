@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import StudentCompetency, { type CompetencyView } from "./StudentCompetency";
+import StudentCompetency from "./StudentCompetency";
+import type { CompetencyView } from "./CompetencyParts";
 import { installAdvisorFetch, stopActing } from "../common/advisor-view";
 import { fixtureAssessment, fixtureResult } from "./student-competency.fixture";
 import type { AiStatus, LatestAssessmentResponse, PreviousAiComment } from "../../shared/competency-assessment-types";

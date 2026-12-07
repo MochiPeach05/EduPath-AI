@@ -3,9 +3,11 @@
 // conversations, the open one shared with the page), drawn narrow: the open conversation, the starter questions on a new
 // one, the suggested questions and the question box. "Mở trang Trợ lý AI" opens the page at the same conversation.
 import { useEffect, useLayoutEffect, useRef } from "react";
-import {
-  AnswerItem, Composer, OFFLINE_NOTICE, STARTER_QUESTIONS, isAnswerPending, lastQuestion, offeredQuestions, useAssistant,
-} from "./StudentAssistant";
+import { OFFLINE_NOTICE, useAssistant } from "./StudentAssistant";
+import { AnswerItem } from "./AssistantAnswerItem";
+import { Composer } from "./AssistantComposer";
+import { STARTER_QUESTIONS, lastQuestion, offeredQuestions } from "./assistant-questions";
+import { isAnswerPending } from "./assistant-api";
 import { Icon } from "../common/student-icons";
 
 /** What the robot learns from the chat: whether an answer is being written, and when one has just been finished. */
