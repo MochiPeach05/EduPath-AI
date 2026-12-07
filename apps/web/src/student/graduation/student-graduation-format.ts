@@ -12,7 +12,7 @@ const twoDecimals = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 2, m
 export const formatNumber = (value: number | null | undefined): string =>
   value === null || value === undefined || !Number.isFinite(value) ? "—" : decimal.format(value);
 
-/** A GPA with 2 decimals, rounded half up like the AI prompt (formatNumber in competency-assessment/ai/prompt.ts). */
+/** A GPA with 2 decimals, rounded half up like the AI prompt (formatNumber in competency-assessment/ai/prompt-text.ts). */
 export const formatGpa = (value: number | null | undefined): string =>
   value === null || value === undefined || !Number.isFinite(value) ? "—" : twoDecimals.format(Math.round(value * 100) / 100);
 

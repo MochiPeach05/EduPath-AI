@@ -34,7 +34,7 @@ Nội dung ghi chú được giữ làm văn bản. Tệp tải xuống là Exce
 
 ## Trang Điều kiện xét tốt nghiệp của sinh viên
 
-Cổng sinh viên → menu tài khoản → **Điều kiện xét tốt nghiệp** (`/dashboard#graduation`). Sinh viên chỉ thấy tiêu chuẩn của chính mình: combobox "Tiêu chuẩn đang áp dụng" đã bỏ, server không còn trả danh sách tiêu chuẩn và `GET /api/student/graduation/:id` đã bị xóa, nên không có cách đọc tiêu chuẩn của khóa hay chuyên ngành khác. Kết luận do server tính; trang web (`apps/web/src/student/graduation/StudentGraduation.tsx`, hàm thuần trong `student-graduation-data.ts`, bản sao kiểu trong `student-graduation-types.ts`) chỉ hiển thị, không tính lại. Bộ máy cũ trên web (`graduation-assessment.ts`, `graduation-scores.ts`) đã bị xóa.
+Cổng sinh viên → menu tài khoản → **Điều kiện xét tốt nghiệp** (`/dashboard#graduation`). Sinh viên chỉ thấy tiêu chuẩn của chính mình: combobox "Tiêu chuẩn đang áp dụng" đã bỏ, server không còn trả danh sách tiêu chuẩn và `GET /api/student/graduation/:id` đã bị xóa, nên không có cách đọc tiêu chuẩn của khóa hay chuyên ngành khác. Kết luận do server tính; trang web (`apps/web/src/student/graduation/StudentGraduation.tsx`, hàm thuần trong `student-graduation-data.ts` và các module `student-graduation-*.ts` cùng thư mục, bản sao kiểu trong `student-graduation-types.ts`) chỉ hiển thị, không tính lại. Bộ máy cũ trên web (`graduation-assessment.ts`, `graduation-scores.ts`) đã bị xóa.
 
 ### Chọn tiêu chuẩn của sinh viên
 

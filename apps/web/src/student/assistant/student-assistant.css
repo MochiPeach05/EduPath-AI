@@ -176,7 +176,7 @@ span.as-source:focus { outline: none; }
 .as-composer { flex: none; padding: 12px 32px 14px; border-top: 1px solid var(--sw-border); background: #fbf6f7; }
 .as-composer-inner { display: grid; gap: 8px; max-width: var(--as-width); margin: 0 auto; }
 /* Suggested next questions: small chips like the sources, in the starters' red when pointed at. Up to two lines here
-   (StudentAssistant leaves out the ones that do not fit), one line that scrolls sideways below 900px. */
+   (Suggestions in AssistantComposer.tsx leaves out the ones that do not fit), one line that scrolls sideways below 900px. */
 .as-suggestions { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .as-suggestions-label { flex: none; padding-top: 6px; color: var(--sw-muted); font-size: 12px; font-weight: 700; line-height: 1.5; }
 .as-suggestion-list { display: flex; flex: 1; flex-wrap: wrap; align-items: flex-start; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; }

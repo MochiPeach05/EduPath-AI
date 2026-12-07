@@ -1,6 +1,6 @@
 // Guides of the student portal for Trợ lý AI (STU-CHAT-01..05, 2026-10-28): short texts on how to use each page, indexed
 // with the catalogs (knowledge.ts, source kind "guide") so the assistant can answer "làm sao để…" questions with a link to
-// the page. Written from the FAQ and the privacy policy of the portal (apps/web/src/public-pages/public-information.ts, policy
+// the page. Written from the FAQ and the privacy policy of the portal (apps/web/src/public-pages/frequently-asked-questions.ts and information-policies.ts, policy
 // 2026-10-26), the "?" help of StudentWorkspace.tsx and docs/*.md (profile-survey, study-roadmap, career-guidance,
 // competency-assessment, graduation-standards, student-transcripts); they add no rule of their own. Numbers come from the
 // code that applies them (levels and career thresholds, the expected term calendar, the specialties, the question limit),
@@ -17,7 +17,7 @@ import { MAX_QUESTION_CHARS } from "./protocol.js";
 /** One guide: `key` is its stable source key, `link` the page of the student portal it is about. */
 export type PortalGuide = { key: string; title: string; link: string; content: string };
 
-/** The student support address (apps/web/src/public-pages/public-information.ts, supportEmail). */
+/** The student support address (apps/web/src/public-pages/public-links.ts, supportEmail). */
 const SUPPORT_EMAIL = "hotrosinhvien@vlu.edu.vn";
 /** Days without a new message after which a conversation of Trợ lý AI is deleted (migration 055, chat.ts). */
 const CONVERSATION_RETENTION_DAYS = 90;

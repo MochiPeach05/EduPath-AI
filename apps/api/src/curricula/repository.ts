@@ -8,7 +8,7 @@ import { byOrder, byText, orderBy, type OwnOrder, type SortDirection } from "../
 import { notifyCatalogUpdate } from "../notifications/catalog.js";
 import { readRealCodes, withRealCodeField } from "./real-codes.js";
 
-// The columns the list sorts by (web CurriculaManagement.tsx, admin/table-sort.ts): Khóa K9 before K29, Phiên bản by
+// The columns the list sorts by (web CurriculaManagement.tsx, admin/common/table-sort.tsx): Khóa K9 before K29, Phiên bản by
 // number then the last update, Trạng thái Đang mở first.
 export const curriculumSort = {
   name: byText("name"), cohortCode: byText('"cohortCode"'), courseCount: ['"courseCount"'],

@@ -308,7 +308,7 @@ Người dùng: "Tôi muốn dùng model này để tạo 1 nhân vật bên gó
   - `protocol.ts` (giao thức worker), `intent.ts`, `facts.ts`, `transcript.ts` (nguồn Bảng điểm), `prompt.ts` (assistant-v7), `validate.ts` (kiểm tra câu trả lời, gộp số nguồn);
   - `readiness.ts` (trả lời ngay khi chưa có kết quả, câu hỏi gợi ý);
   - `chat.ts` (hội thoại và job), `router.ts` (API cho sinh viên), `thread-search.ts` (Tìm cuộc trò chuyện), `wakeup.ts`;
-  - `knowledge.ts`, `knowledge-jobs.ts`, `guides.ts`, `search.ts`, `learning-resources.json`.
+  - `knowledge.ts` cùng các module `knowledge-catalog.ts`, `knowledge-chunks.ts`, `knowledge-programs.ts`, `knowledge-careers.ts`, `knowledge-resources.ts`; `knowledge-jobs.ts`, `guides.ts`, `search.ts`, `learning-resources.json`.
 - **Worker:** `apps/api/src/ai-worker/`.
 - **Web:** `apps/web/src/student/assistant/StudentAssistant.tsx`, `assistant-format.ts`, `assistant-types.ts`, `assistant-search.ts`.
 - **Kiểm tra link tài nguyên:** `node scripts/check-learning-resources.mjs`.

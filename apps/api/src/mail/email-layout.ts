@@ -38,7 +38,7 @@ const COLOR = { red: "#b51639", navy: "#010433", ink: "#1f2330", muted: "#667085
 export type MailTone = "success" | "warning" | "info" | "brand";
 const TONE: Readonly<Record<MailTone, string>> = { success: "#1e7b3c", warning: "#a35a00", info: "#1f4fbf", brand: COLOR.red };
 
-/** The school's contacts as the site's footers print them (apps/web/src/App.tsx; supportEmail of public-information.ts). */
+/** The school's contacts as the site's footers print them (apps/web/src/App.tsx; supportEmail of public-links.ts). */
 export const SUPPORT_EMAIL = "hotrosinhvien@vlu.edu.vn";
 const CAMPUSES = [
   ["Cơ sở chính", "69/68 Đặng Thùy Trâm, P. Bình Lợi Trung, TP. HCM"],

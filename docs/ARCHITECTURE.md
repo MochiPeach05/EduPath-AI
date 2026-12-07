@@ -2,7 +2,7 @@
 
 Tài liệu mô tả cách mã nguồn được chia thành module, cách các phần nói chuyện với nhau và các quy ước khi thêm chức năng mới. Chi tiết nghiệp vụ của từng chức năng nằm ở các tài liệu riêng trong `docs/`; bảng ở mục 3 và mục 4 trỏ tới chúng.
 
-Cập nhật lần cuối: 20/10/2026.
+Cập nhật lần cuối: 07/12/2026 cho các mục 3.3, 4.2–4.4 và 9 (tổ chức lại mã nguồn); các mục còn lại theo trạng thái ngày 20/10/2026.
 
 ## 1. Tổng quan
 
@@ -109,6 +109,20 @@ flowchart LR
 
 `calculate.ts`, `graduation/evaluation.ts`, `competency-assessment/graduation.ts`, `plan-progress.ts` và mọi `ai/prompt.ts`, `ai/validate.ts` không đọc DB hay mạng. Nhờ vậy test được bằng dữ liệu tổng hợp (`fixtures/`, `test-fixture.ts`) và kết quả lặp lại được. Mỗi lần đổi cách tính phải tăng `CALC_VERSION`; mỗi lần đổi prompt phải tăng `PROMPT_VERSION` hoặc `COURSE_AI_PROMPT_VERSIONS`. Phiên bản được lưu kèm kết quả.
 
+Phần nhiều module cùng cần nằm ở một chỗ (gom lại ngày 07/12/2026). Trước khi viết mới, dùng lại:
+
+| Cần | Dùng |
+| --- | --- |
+| Transaction ghi: `BEGIN` … `COMMIT`, `ROLLBACK` khi lỗi, trả kết nối về pool | `db/transaction.ts`: `inTransaction(pool, work)` |
+| Đọc nhiều bảng trong một ảnh chụp nhất quán (`REPEATABLE READ READ ONLY`) | `db/transaction.ts`: `inReadOnlySnapshot(pool, work)` |
+| Cửa vào của router sinh viên: `no-store`, 503 khi không có database, kiểm tra Origin khi ghi, tài khoản còn hoạt động, chế độ chỉ đọc | `middleware/student-access.ts`: `studentAccess(pool, options)` |
+| Chuỗi: thoát ký tự regex, so mã, bỏ trùng, viết hoa chữ đầu, gộp khoảng trắng, bỏ dấu để so sánh (`fold`) | `text.ts` |
+| Mốc thời gian của database sang chuỗi ISO | `db/timestamp.ts`: `iso` |
+| Khóa so khớp mã học phần | `competency-assessment/course-state.ts`: `courseKey` |
+| `GET /status` của các router AI quản trị | `competency-assessment/ai/suggestion-status.ts`: `suggestionStatusRoute` |
+
+Một tệp quá lớn được chia thành các tệp cùng thư mục, cùng tiền tố tên: `assistant/knowledge.ts` + `knowledge-*.ts`, `competency-assessment/ai/prompt.ts` + `prompt-*.ts`, `advisors/import.ts` + `import-*.ts`, `overview/overview.ts` + `overview-*.ts`. Tệp gốc giữ phần điều phối và hằng phiên bản; tệp con không import ngược lại tệp gốc, và nơi dùng import thẳng từ tệp đang chứa hàm (không để re-export).
+
 ### 3.4 Worker AI và hàng đợi
 
 - **Bốn loại việc** (`AI_JOB_KINDS` trong `competency-assessment/ai/worker-protocol.ts`):
@@ -191,7 +205,7 @@ Mã web chia theo cổng, rồi theo chức năng (tổ chức lại ngày 06/12
 | `src/` | `main.tsx` (điểm vào), `App.tsx` (chọn cổng theo địa chỉ và phiên đăng nhập). |
 | `core/` | Nền của mọi cổng: `routing.ts`, `auth-api.ts`, `types.ts` (phiên, vai trò), `page-scale.ts` (tỉ lệ trang), `page-errors.tsx`, CSS toàn cục (`styles.css`, `ui-controls.css`). |
 | `shared/` | Dùng chung cho nhiều cổng: `display-format.ts`, `ui-icon.tsx`, `EduPathBrand.tsx`, `use-live-data.ts`, `use-live-filters.ts`, `ai-model.ts`, `chart-labels.ts`, `person-name.ts`, `majors.ts` và các kiểu API hai cổng cùng đọc (`notification-types.ts`, `advisor-types.ts`, `plan-types.ts`, `competency-assessment-types.ts`). |
-| `public-pages/` | Trang công khai: giới thiệu, chính sách, FAQ, 404; `public-information.ts` (nội dung, phiên bản chính sách, email hỗ trợ). |
+| `public-pages/` | Trang công khai: giới thiệu, chính sách, FAQ, 404; `public-information.ts` (phiên bản chính sách, ngày hiệu lực của sự đồng ý), `information-policies.ts` (nội dung chính sách), `frequently-asked-questions.ts` (FAQ), `public-links.ts` (liên kết, email hỗ trợ). |
 | `admin/` | Cổng quản trị: `AdminPortal`, `AdminWorkspace`, `admin-navigation.ts`. `common/` là phần dùng chung của cổng (`admin-ui.tsx`, `CheckedForm.tsx`, `table-sort.tsx`, `admin-errors.ts`…). Mỗi nhóm chức năng một thư mục: `accounts/`, `student-profiles/`, `advisors/`, `announcements/`, `careers/`, `competencies/`, `curricula/`, `plans/`, `graduation/`, `reports/`. |
 | `student/` | Cổng sinh viên: `StudentWorkspace`. `common/` là phần dùng chung của cổng (`student-icons.tsx`, `advisor-view.ts`, `acting-confirm.tsx`, `SpecialtyChoice.tsx`). Mỗi trang một thư mục: `overview/`, `transcript/`, `graduation/`, `competency/`, `career/`, `survey/`, `roadmap/`, `curriculum/` (CTĐT và KHĐT), `assistant/`, `notifications/`. |
 
@@ -199,14 +213,43 @@ Mã web chia theo cổng, rồi theo chức năng (tổ chức lại ngày 06/12
 
 | Lớp | Tệp | Quy ước |
 | --- | --- | --- |
-| Trang / component | `*Management.tsx` (quản trị), `Student*.tsx` (sinh viên), `Competency*.tsx`, `Career*.tsx` | Chỉ hiển thị và gọi API. Không tự tính nghiệp vụ. |
-| Hàm dữ liệu thuần | `student-competency-data.ts`, `student-graduation-data.ts`, `student-overview-data.ts`, `student-plan-results.ts`, `transcript-results.ts`, `competency-ai.ts`, `competency-weights.ts`, `form-checks.ts`, `curriculum-credits.ts` | Không đụng DOM; mọi câu chữ và phép đổi số cho người dùng nằm ở đây, có unit test. |
+| Trang / component | `*Management.tsx` (quản trị), `Student*.tsx` (sinh viên), `Competency*.tsx`, `Career*.tsx` | Chỉ hiển thị và gọi API. Không tự tính nghiệp vụ. Trang lớn gồm một tệp trang (danh sách, điều phối) và các tệp theo phần cùng thư mục: trang chi tiết, bảng, từng hộp thoại, module request của chức năng. Ví dụ `CurriculaManagement.tsx` + `CurriculumView.tsx`, `CurriculumCourseDialog.tsx`, `curriculum-admin.ts`. |
+| Hàm dữ liệu thuần | `student-competency-data.ts` + `competency-*.ts`, `student-graduation-data.ts` + `student-graduation-*.ts`, `study-plan-data.ts` + `study-plan-*.ts`, `student-overview-data.ts`, `student-plan-results.ts`, `transcript-results.ts`, `competency-ai.ts`, `competency-weights.ts`, `form-checks.ts`, `curriculum-credits.ts` | Không đụng DOM; mọi câu chữ và phép đổi số cho người dùng nằm ở đây, có unit test. |
 | Kiểu API | `*-types.ts` | Đi kèm hình dạng JSON của API tương ứng; trường mới để tùy chọn (`?`) khi kết quả cũ chưa có. |
-| Hook | `use-live-data.ts` (tải và tải lại theo khóa), `use-live-filters.ts` (bộ lọc + phân trang), `use-competency-suggestion.ts` (theo dõi một đề xuất AI) | |
-| UI dùng chung | `admin-ui.tsx` (`Modal`, `ActionMenu`, `Status`, `Pagination`), `CheckedForm.tsx` (kiểm tra form, thông báo tiếng Việt), `ui-icon.tsx`, `EduPathBrand.tsx` | Form quản trị dùng `CheckedForm` thay cho `<form>` (xem `admin-form-checks.md`). |
+| Hook | `use-live-data.ts` (tải và tải lại theo khóa), `use-live-filters.ts` (bộ lọc + phân trang), `use-modal-dialog.ts` (mở `<dialog>` dạng modal, đóng, trả focus về nút đã mở), `use-elapsed.ts` (đồng hồ chờ của việc AI), `use-frame-width.ts` (bề rộng khung biểu đồ), `admin/common/use-ai-suggestion.ts` (theo dõi một đề xuất AI) | Hook dùng cho cả hai cổng nằm ở `shared/`. |
+| UI dùng chung | `admin-ui.tsx` (`Modal`, `ActionMenu`, `Status`, `Pagination`), `CheckedForm.tsx` (kiểm tra form, thông báo tiếng Việt), `AiJobParts.tsx` (dòng trạng thái worker, đồng hồ chờ), `student/common/DeleteConfirmDialog.tsx` (hộp thoại xóa của cổng sinh viên), `ui-icon.tsx`, `EduPathBrand.tsx` | Form quản trị dùng `CheckedForm` thay cho `<form>` (xem `admin-form-checks.md`). |
 | CSS | một tệp cho mỗi chức năng (`competencies.css`, `student-competency.css`…) + `ui-controls.css` (nút, ô nhập, thông báo dùng chung) + `styles.css` (nền chung) | Tên lớp có tiền tố theo chức năng: `cm-` quản trị chung, `comp-` năng lực, `scomp-` năng lực sinh viên, `sg-` tốt nghiệp, `sw-`/`sr-` cổng sinh viên, `am-` khung quản trị, `lp-` trang giới thiệu, `cai-` hộp thoại AI. |
 
 Test web chạy trong môi trường node: hàm thuần được test trực tiếp, component được render bằng `renderToStaticMarkup` với dữ liệu giả lập (`*.fixture.ts`). Hành vi trong trình duyệt thật (form, bảng) được kiểm tra thêm bằng Edge headless khi cần.
+
+### 4.4 Hướng phụ thuộc và mã dùng chung
+
+Hướng import giữa các thư mục: `core/`, `shared/` ← `public-pages/` ← `student/` ← `admin/` ← `App.tsx`.
+
+- `student/` không bao giờ import `admin/`. Chiều ngược lại được phép: trang Hồ sơ sinh viên của quản trị hiện bảng điểm bằng chính component của cổng sinh viên.
+- Ngoại lệ duy nhất của lớp nền: `core/routing.ts` đọc `admin/admin-navigation.ts` để biết địa chỉ nào thuộc cổng quản trị.
+- Trong một cổng, thư mục chức năng dùng `common/` của cổng. Thứ gì hai thư mục chức năng cùng cần thì chuyển vào `common/`; hai cổng cùng cần thì chuyển vào `shared/`.
+- Không có vòng import giữa các tệp (đo ngày 07/12/2026: 0 vòng ở cả web và API). Tệp tách ra từ một tệp lớn không import ngược lại tệp gốc; phần cả hai cùng cần nằm ở tệp thứ ba.
+
+Trước khi viết mới, dùng lại:
+
+| Cần | Dùng |
+| --- | --- |
+| Gửi JSON lên API | `shared/json-request.ts`: `jsonPost(body)`, `jsonWrite(method, body, headers)` |
+| Lưu hoặc xóa một bản ghi quản trị có token phiên bản `x-version` | `admin/common/versioned-request.ts`: `saveRequest(current, body)` (PATCH khi sửa, POST khi tạo), `confirmedDelete(version)` |
+| GET và POST rỗng không đọc bộ nhớ đệm HTTP (trang sinh viên theo dõi một việc AI) | `student/common/uncached-request.ts`: `getUncached(url, signal)`, `postUncached(url)` |
+| Hộp thoại | Quản trị: `Modal` trong `admin/common/admin-ui.tsx`. Sinh viên: `useModalDialog` (`shared/use-modal-dialog.ts`); hộp thoại xóa: `DeleteConfirmDialog` (`student/common/`). |
+| Bỏ dấu, tìm kiếm, khóa mã, nối danh sách tiếng Việt | `shared/text.ts`: `foldText`, `searchTerm`, `foldName`, `codeKey`, `joinVi`, `upperFirst`, `escapeRegExp` |
+| Ngày giờ, điểm, số thập phân dấu phẩy, tên học kỳ | `shared/display-format.ts` |
+| Thời gian chờ của một việc AI | `shared/use-elapsed.ts`, `formatElapsed` trong `shared/display-format.ts` |
+| Theo dõi một việc AI ở trang quản trị: hỏi lại 3 giây một lần, trạng thái worker 15 giây một lần, câu báo lỗi | `admin/common/ai-jobs.ts`, `AiJobParts.tsx`, `use-ai-suggestion.ts` |
+| Tải tệp về máy | `admin/common/download-file.ts`: `saveFile`, `fileNameFrom` |
+| Phiên đăng nhập hết hạn | `core/auth-api.ts`: `announceSessionExpired()`, `SESSION_EXPIRED_EVENT` |
+| Liên kết `#trang` trong thông báo và câu trả lời của Trợ lý AI | `student/common/portal-link.ts` |
+| Lỗi API của cổng quản trị thành câu tiếng Việt | `admin/common/admin-errors.ts` |
+| Kiểm tra tệp nhập (đuôi tệp, dung lượng) | `admin/common/import-file.ts` |
+
+**Thứ tự CSS.** Bản build gộp CSS theo thứ tự import; hai luật cùng độ ưu tiên thì luật nạp sau thắng. `main.tsx` nạp `student/common/student-records.css` đầu tiên có chủ ý: production luôn áp nhóm luật `.sr-…` trước mọi CSS khác, và chỗ quản trị hiện bảng điểm của sinh viên dựa vào thứ tự đó. Khi thêm, bớt hoặc dời một dòng `import "….css"`, so thứ tự luật của bản build trước và sau.
 
 ## 5. Kiểm thử và kiểm tra
 
@@ -255,3 +298,28 @@ Các script `verify-*.mjs` import từ `apps/api/dist` nên phải build API tr�
   - các migration và cột, bảng không dùng ở mục 3.6;
   - chế độ AI `weights` (đề xuất cũ vẫn mở được);
   - tài liệu Sprint 2 (lịch sử).
+
+## 9. Tổ chức lại mã nguồn ngày 06–07/12/2026
+
+Mục tiêu: mã gọn hơn, chia module rõ hơn, dùng lại nhiều hơn. Hành vi không đổi: không đổi prompt, schema gửi cho mô hình, hằng phiên bản, SQL, mã lỗi hay phản hồi HTTP; giao diện giữ nguyên.
+
+- **Web chia theo cổng rồi theo chức năng** (mục 4.2). `src/` từ một thư mục phẳng 245 tệp thành `core/`, `shared/`, `public-pages/`, `admin/`, `student/`; tên tệp giữ nguyên.
+- **Gom mã lặp về một chỗ.** Chỉ gộp những đoạn giống hệt nhau hoặc chứng minh được là tương đương.
+  - Web: hàm chữ và ngày giờ, hook hộp thoại, đồng hồ chờ, bề rộng khung biểu đồ, lệnh ghi JSON, theo dõi việc AI của quản trị, tải tệp, hộp thoại xóa của sinh viên. Bảng "Trước khi viết mới, dùng lại" ở mục 4.4.
+  - API: transaction, cửa vào của router sinh viên, hàm chuỗi, mốc thời gian, `GET /status` của các router AI quản trị. Bảng ở mục 3.3.
+- **Tách 15 tệp lớn thành tệp theo phần**, chỉ di chuyển mã nguyên văn; nơi dùng import thẳng từ tệp mới.
+  - Web quản trị: `CurriculaManagement.tsx` (1.806 → 210 dòng), `PlansManagement.tsx` (1.289 → 204), `AnnouncementsManagement.tsx` (1.154 → 26), `GraduationManagement.tsx` (1.077 → 182), `AdminReports.tsx` (1.035 → 63).
+  - Web sinh viên và trang công khai: `StudentCompetency.tsx` (1.155 → 342), `student-competency-data.ts` (1.102 → 153), `StudentAssistant.tsx` (1.077 → 468), `student-graduation-data.ts` (1.169 → 179), `study-plan-data.ts` (863 → 248), `public-information.ts` (909 → 33).
+  - API: `assistant/knowledge.ts` (933 → 180), `competency-assessment/ai/prompt.ts` (812 → 172), `advisors/import.ts` (768 → 137), `overview/overview.ts` (843 → 510).
+- **Cách kiểm tra từng bước:**
+  - typecheck và toàn bộ test (web 955, API 2.162);
+  - so từng dòng mã trước và sau khi tách: chỉ câu lệnh import được khác;
+  - đếm vòng import giữa các tệp: 0 ở cả web và API;
+  - so bộ luật CSS và thứ tự áp dụng của bản build;
+  - mở 43 trang và 6 hộp thoại bằng Chrome headless với dữ liệu giả, so DOM, kiểu hiển thị và các lệnh gọi API với bản trước.
+- **Giữ lại có chủ ý:**
+  - các tệp CSS không tách (tách sẽ đổi thứ tự luật, xem mục 4.4);
+  - `competency-assessment/calculate.ts` (1.043 dòng) và `types.ts` (775 dòng): bộ máy tính điểm và bộ kiểu dữ liệu của nó chưa tách;
+  - `useAssistant` ở lại `StudentAssistant.tsx`: khung chat nhỏ nhận CSS của Trợ lý AI qua tệp này;
+  - khung hộp thoại và mẫu bận/lỗi của các trang quản trị (khoảng 50 chỗ) gần giống nhau nhưng không chứng minh được là tương đương nên chưa gộp;
+  - bản build chia tệp JS khởi động theo cách của bundler (hiện 3 tệp JS và 2 tệp CSS nạp song song); thứ tự luật CSS vẫn như trước.

@@ -75,7 +75,7 @@ Góp ý của GVHD (người dùng 14/11/2026): "Quản lý sinh viên theo lớ
 
 ## API
 Hợp đồng dữ liệu: `apps/web/src/shared/advisor-types.ts`.
-- **`/api/admin/advisors`** (`router.ts`, `repository.ts`, `import.ts`):
+- **`/api/admin/advisors`** (`router.ts`, `repository.ts`, `import.ts` cùng `import-workbook.ts`, `import-sheets.ts`):
   - `GET /`, `GET /:id`;
   - `POST /` (AD-ADV-02), `PUT /:id`, `DELETE /:id` (xóa CVHT và lớp, giữ tài khoản);
   - `POST /import/preview` (AD-ADV-03) và `POST /import` (AD-ADV-01), nhận tệp .xlsx thô kèm header `x-filename`;

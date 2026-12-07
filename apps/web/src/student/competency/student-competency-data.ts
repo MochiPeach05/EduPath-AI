@@ -1,5 +1,6 @@
-// Pure helpers for the #competency page: labels, formatting, AI key mapping and
-// the polling decision. No fetch, no DOM — everything here is unit tested.
+// Pure helpers of the #competency page that every part of it shares: the API path, the errors and missing
+// preconditions, the terms still ahead and the skill names. Formatting, levels, career gaps, history, skill lists and
+// the AI comment live in the competency-*.ts modules beside this file. No fetch, no DOM — everything here is unit tested.
 import type { AssessmentResult, CourseState, SelfStudyItem, StoredAssessment, SupportCourse } from "../../shared/competency-assessment-types";
 import { formatVnDateTime, termName } from "../../shared/display-format";
 import { ADVISOR_ERRORS } from "../../shared/advisor-types";

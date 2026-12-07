@@ -7,7 +7,7 @@ import type { CurriculumData } from "../curricula/model.js";
 import { byOrder, byText, orderBy, type OwnOrder, type SortDirection } from "../admin/table-sort.js";
 import { notifyCatalogUpdate } from "../notifications/catalog.js";
 import { readPlanRealCodes, withRealCodeField } from "../curricula/real-codes.js";
-// The columns the list sorts by (web PlansManagement.tsx, admin/table-sort.ts): Khóa K9 before K29, Phiên bản by number
+// The columns the list sorts by (web PlansManagement.tsx, admin/common/table-sort.tsx): Khóa K9 before K29, Phiên bản by number
 // then the last update, Trạng thái Đang mở first.
 export const planSort = {
   name: byText("name"), cohortCode: byText('"cohortCode"'), itemCount: ['"itemCount"'],

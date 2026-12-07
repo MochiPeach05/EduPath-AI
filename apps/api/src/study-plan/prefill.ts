@@ -45,7 +45,7 @@ export type AiProposal = { roadmapId: string; completedAt: string; term: string;
 /** A training plan opens the course in that semester (HK1, HK2 or HK3) of some year, or none says. */
 const sameSemester = (course: Pick<StudyPlanCourse, "offeredTerms" | "everyTerm">, term: string) =>
   course.everyTerm || !course.offeredTerms.length || course.offeredTerms.some((offered) => offered.endsWith(term.slice(4)));
-/** The planner's check (web study-plan-data.ts offering): a training plan opens the course in that term, or none says. */
+/** The planner's check (web study-plan-courses.ts offering): a training plan opens the course in that term, or none says. */
 function opensIn(course: Pick<StudyPlanCourse, "offeredTerms" | "everyTerm">, term: string, offeringUntil: string | null): boolean {
   if (course.everyTerm || !course.offeredTerms.length || course.offeredTerms.includes(term)) return true;
   if (!sameSemester(course, term)) return false;

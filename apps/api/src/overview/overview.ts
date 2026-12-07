@@ -246,7 +246,7 @@ const tcCode = (label: string | null) => /\bTC\d{3}\b/.exec(label ?? "")?.[0] ??
 export type PlannerFacts = Pick<StudyPlanContext, "courses" | "limits">;
 
 /**
- * A term of the saved Kế hoạch học kỳ checked exactly as the planner checks it (apps/web/src/student/roadmap/study-plan-data.ts
+ * A term of the saved Kế hoạch học kỳ checked exactly as the planner checks it (apps/web/src/student/roadmap/study-plan-courses.ts
  * termLoad): its planned courses plus the courses being studied that term and planned nowhere, GDTC/GDQP included,
  * against the limits per term; below the minimum only in HK1/HK2 and not in the last term with courses. Tổng quan said
  * "20/16 TC" in green while the planner said "vượt mức tối đa 18 TC" (user 2026-10-30).

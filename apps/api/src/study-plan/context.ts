@@ -156,7 +156,7 @@ export type StudyPlanContext = {
 /**
  * The elective group a thesis course completes alone (graduation/thesis.ts) and the way the system recommends for it
  * (thesisWay: a path already taken stays, else an internal rule, user 2026-11-03; never explained to the student since
- * 2026-11-10, so no reason is sent). The page follows the way the student chose in the plan over it (web study-plan-data.ts
+ * 2026-11-10, so no reason is sent). The page follows the way the student chose in the plan over it (web study-plan-thesis.ts
  * thesisChoice). replacements: the replacement path; others: the group's other courses, offered by neither way.
  */
 export type StudyPlanThesis = {

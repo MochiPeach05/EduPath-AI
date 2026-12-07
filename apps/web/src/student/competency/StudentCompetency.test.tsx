@@ -285,7 +285,7 @@ describe("StudentCompetency — Đánh giá năng lực", () => {
   it("explains a missing standard instead of a verdict", () => {
     const unset = { ...graduation, resolution: "specialty_unset" as const, standard: null, evaluation: null };
     const html = render({ assessment: fixtureAssessment("completed"), aiEnabled: true, workerOnline: true }, { graduation: unset });
-    // The words of Xét tốt nghiệp itself (student-graduation-data.ts unresolvedCopy).
+    // The words of Xét tốt nghiệp itself (student-graduation-standard.ts unresolvedCopy).
     expect(html).toContain(unresolvedCopy(unset).title);
     expect(html).not.toContain("scomp-grad-verdict");
   });

@@ -142,7 +142,7 @@ export function buildRoadmapFacts(assessmentId: string, result: AssessmentResult
   }
   const skillsOf = (code: string) => careerSkillsOf.get(code) ?? [];
   // What a course waits for at the registration the roadmap prepares (roadmap-v15, user 2026-11-08): a tiên quyết not
-  // passed, a học trước never taken; one being studied now is done by then, as the planner counts it (study-plan-data.ts
+  // passed, a học trước never taken; one being studied now is done by then, as the planner counts it (study-plan-courses.ts
   // planIssues). Only courses of the student's own program and of the CTĐT are asked for (ownProgram).
   const relationsOf = new Map<string, RoadmapRelation[]>();
   for (const relation of relations) relationsOf.set(courseKey(relation.courseCode), [...(relationsOf.get(courseKey(relation.courseCode)) ?? []), relation]);

@@ -1,6 +1,7 @@
-// Pure helpers for the #graduation page: number and date formatting, labels, the verdict
-// headline, the condition lists, the deterministic suggestions, the course views and the AI
-// advice state. The verdict itself comes from the server (GET /api/student/graduation); nothing
+// Pure helpers for the #graduation page: the API paths, the course views and the load error. Formatting and labels
+// (student-graduation-format.ts), the standard (-standard.ts), the verdict headline and the condition lists
+// (-conditions.ts), the deterministic suggestions (-suggestions.ts) and the AI advice state (-advice.ts) live beside
+// this file. The verdict itself comes from the server (GET /api/student/graduation); nothing
 // here recomputes it. No fetch, no DOM — everything here is unit tested.
 import { searchTerm } from "../../shared/text";
 import type { GradCourseState, GraduationCourseRow, GraduationEvaluation, GraduationGroupEvaluation, StudentGraduationResponse } from "./student-graduation-types";

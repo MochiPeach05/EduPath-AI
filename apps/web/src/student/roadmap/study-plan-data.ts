@@ -1,6 +1,8 @@
 // "Lộ trình học tập" after Stellic (user 2026-10-24): the data of "Theo dõi tiến độ" (the requirements with every course's
 // state, official or with the plan) and "Lên kế hoạch (thủ công)" (terms, the courses still needed, the checks while
-// planning). Mirrors apps/api/src/study-plan. Pure.
+// planning). Mirrors apps/api/src/study-plan. Pure. This file holds the requirements audit and the course list; the types
+// are in study-plan-types.ts, the terms and the checks while planning in study-plan-courses.ts, the thesis group in
+// study-plan-thesis.ts and the AI proposal in study-plan-proposal.ts.
 import { formatVnDateTime } from "../../shared/display-format";
 import { joinVi } from "../../shared/text";
 import { courseList, formatNumber, isDone, needsPlanning, plannedTerms, termIndex, termLabel } from "./study-plan-courses";

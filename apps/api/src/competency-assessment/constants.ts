@@ -152,7 +152,7 @@ export const GRADUATION_CALC_VERSION = "comp-calc-v9";
  * and the bounds are the transcript's "Xếp loại" on the 4-point scale (Thông tư 08/2021): Xuất sắc 3,6 ·
  * Giỏi 3,2 · Khá 2,5 · Trung bình 2,0. Yếu also covers Kém (below 1,0). Khá is the one bound that is not
  * a whole number: a score between 62,5 and 63 is shown with one decimal (prompt formatScore, web formatScore).
- * Mirrored in apps/web/src/student/competency/student-competency-data.ts (levelOfScore).
+ * Mirrored in apps/web/src/student/competency/competency-levels.ts (levelOfScore).
  */
 export const LEVEL_THRESHOLDS = { excellent: 90, proficient: 80, good: 62.5, basic: 50 } as const;
 
@@ -178,7 +178,7 @@ export const FIT_BELOW_FLOOR = 40;
  * "Sắp học" (v15, 2026-10-25). Only exempt-only skills are left out; null when nothing is left. Rounded down to
  * 2 decimals like the scores. It is read from the stored requirements, so the page and the AI prompt show
  * older results the same way. Before v11 the level came from `fit`, the share of requirement credit (all
- * met = 100% however high the scores). Mirrored in apps/web/src/student/competency/student-competency-data.ts (fitScoreOf).
+ * met = 100% however high the scores). Mirrored in apps/web/src/student/competency/competency-career.ts (fitScoreOf).
  */
 export function fitScoreOf(requirements: readonly { status: GapStatus; score: number | null; coefficient: number }[]): number | null {
   let sum = 0, weight = 0;
