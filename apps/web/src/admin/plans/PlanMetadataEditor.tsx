@@ -5,6 +5,7 @@ import { Icon, RequiredLabel } from "../common/admin-account-shared";
 import type { PlanDetail } from "../../shared/plan-types";
 import { CheckedForm } from "../common/CheckedForm";
 import { endpoint, request } from "./plan-admin";
+import { jsonWrite } from "../../shared/json-request";
 
 export function MetadataEditor({
   plan,
@@ -30,18 +31,7 @@ export function MetadataEditor({
           setBusy(true);
           setError("");
           try {
-            await request(`${endpoint}/${plan.id}`, {
-              method: "PATCH",
-              headers: {
-                "Content-Type": "application/json",
-                "x-version": plan.token,
-              },
-              body: JSON.stringify({
-                name,
-                totalCredits: total === "" ? null : Number(total),
-                notes,
-              }),
-            });
+            await request(`${endpoint}/${plan.id}`, jsonWrite("PATCH", { name, totalCredits: total === "" ? null : Number(total), notes }, { "x-version": plan.token }));
             onSaved();
           } catch (err) {
             setError((err as Error).message);

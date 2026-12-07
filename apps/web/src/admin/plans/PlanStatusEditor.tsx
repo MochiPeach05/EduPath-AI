@@ -4,6 +4,7 @@ import { Modal } from "../common/admin-ui";
 import { Icon } from "../common/admin-account-shared";
 import type { PlanDetail } from "../../shared/plan-types";
 import { endpoint, request } from "./plan-admin";
+import { jsonWrite } from "../../shared/json-request";
 
 export function StatusEditor({
   plan,
@@ -46,14 +47,7 @@ export function StatusEditor({
               if (busy) return;
               setBusy(true);
               try {
-                await request(`${endpoint}/${plan.id}/status`, {
-                  method: "PATCH",
-                  headers: {
-                    "Content-Type": "application/json",
-                    "x-version": plan.token,
-                  },
-                  body: JSON.stringify({ isActive: !plan.isActive }),
-                });
+                await request(`${endpoint}/${plan.id}/status`, jsonWrite("PATCH", { isActive: !plan.isActive }, { "x-version": plan.token }));
                 onSaved();
               } catch (e) {
                 setError((e as Error).message);

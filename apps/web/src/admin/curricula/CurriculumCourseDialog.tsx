@@ -5,6 +5,7 @@ import { Icon, RequiredLabel } from "../common/admin-account-shared";
 import type { CurriculumCourse, CurriculumDetail } from "./curriculum-types";
 import { CheckedForm } from "../common/CheckedForm";
 import { endpoint, request } from "./curriculum-admin";
+import { jsonWrite } from "../../shared/json-request";
 
 export function CourseDialog({
   mode = "view",
@@ -54,14 +55,7 @@ export function CourseDialog({
     try {
       await request(
         `${endpoint}/${current.id}/courses${mode === "add" ? "" : "/" + encodeURIComponent(course.code)}`,
-        {
-          method: mode === "add" ? "POST" : "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            "x-version": current.token,
-          },
-          body: JSON.stringify(change),
-        },
+        jsonWrite(mode === "add" ? "POST" : "PATCH", change, { "x-version": current.token }),
       );
       onSaved();
     } catch (e) {

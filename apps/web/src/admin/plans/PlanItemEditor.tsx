@@ -5,6 +5,7 @@ import { Icon, RequiredLabel } from "../common/admin-account-shared";
 import type { PlanDetail, PlanItem } from "../../shared/plan-types";
 import { CheckedForm } from "../common/CheckedForm";
 import { endpoint, request } from "./plan-admin";
+import { jsonWrite } from "../../shared/json-request";
 
 /**
  * The body of Lưu phân bổ: the row's editable fields. realCode is the API's reading of the graduation standard (never saved;
@@ -66,14 +67,7 @@ export function ItemEditor({
           setBusy(true);
           setError("");
           try {
-            await request(`${endpoint}/${plan.id}/items/${item.id}`, {
-              method: "PATCH",
-              headers: {
-                "Content-Type": "application/json",
-                "x-version": plan.token,
-              },
-              body: JSON.stringify(planItemChange(form)),
-            });
+            await request(`${endpoint}/${plan.id}/items/${item.id}`, jsonWrite("PATCH", planItemChange(form), { "x-version": plan.token }));
             onSaved();
           } catch (err) {
             setError((err as Error).message);

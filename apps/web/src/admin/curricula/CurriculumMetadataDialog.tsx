@@ -5,6 +5,7 @@ import { Icon, RequiredLabel } from "../common/admin-account-shared";
 import type { CurriculumDetail } from "./curriculum-types";
 import { CheckedForm } from "../common/CheckedForm";
 import { endpoint, request } from "./curriculum-admin";
+import { jsonWrite } from "../../shared/json-request";
 
 export function MetadataDialog({
   current,
@@ -31,14 +32,7 @@ export function MetadataDialog({
           setBusy(true);
           setError("");
           try {
-            await request(`${endpoint}/${current.id}`, {
-              method: "PATCH",
-              headers: {
-                "Content-Type": "application/json",
-                "x-version": current.token,
-              },
-              body: JSON.stringify(form),
-            });
+            await request(`${endpoint}/${current.id}`, jsonWrite("PATCH", form, { "x-version": current.token }));
             onSaved();
           } catch (e) {
             setError((e as Error).message);
