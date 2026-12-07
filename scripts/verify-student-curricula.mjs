@@ -10,6 +10,7 @@ import express from "express";
 import { createCurriculaRouter } from "../apps/api/dist/curricula/router.js";
 import { createStudentCurriculaRouter } from "../apps/api/dist/curricula/student-router.js";
 import { seedCurricula } from "../apps/api/dist/curricula/seed.js";
+import { applyMigrations } from "./lib/disposable-schema.mjs";
 
 const env = dotenv.parse(await readFile("apps/api/.env", "utf8"));
 assert(env.DATABASE_URL, "apps/api/.env must define DATABASE_URL for integration checks");
@@ -60,20 +61,14 @@ const studentUser = {
 try {
   await admin.query(`CREATE SCHEMA ${schema}`);
   schemaCreated = true;
-  await pool.query(
-    "CREATE TABLE users(id UUID PRIMARY KEY,entra_tenant_id TEXT,is_active BOOLEAN,role TEXT,role_override TEXT)",
-  );
-  await pool.query("CREATE TABLE student_profiles(user_id UUID PRIMARY KEY,cohort_code TEXT,major_code TEXT)");
-  await pool.query(
-    (await readFile("apps/api/migrations/011_curricula.sql", "utf8")).replaceAll(
-      "public.",
-      `${schema}.`,
-    ),
-  );
-  await pool.query(
-    "INSERT INTO users(id,entra_tenant_id,is_active,role,role_override) VALUES($1,$2,true,'admin',null),($3,$2,true,'student',null)",
-    [adminId, tenantId, studentId],
-  );
+  // The whole schema of the API: the routes also read the shared courses, training plans and graduation standards.
+  await applyMigrations(pool, schema);
+  for (const user of [adminUser, studentUser])
+    await pool.query(
+      `INSERT INTO users(id,entra_tenant_id,entra_object_id,entra_subject,display_name,email,username,role,is_student,is_active,first_login_at,last_login_at)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,true,now(),now())`,
+      [user.userId, tenantId, user.objectId, `student-curricula-audit:${user.userId}`, user.name, user.email, user.username, user.role, user.role === "student"],
+    );
   // CNTT (7480201): the seeded workbooks are the CNTT frameworks of K29–K31.
   await pool.query("INSERT INTO student_profiles(user_id,cohort_code,major_code) VALUES($1,'K29','7480201')", [studentId]);
   await seedCurricula(pool);

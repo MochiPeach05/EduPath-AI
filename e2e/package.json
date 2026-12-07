@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "EduPath AI end-to-end tests (Playwright). Run from the repository root: npm run test:e2e"
+}

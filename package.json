@@ -12,12 +12,16 @@
     "start": "npm run start --workspace @edupath/api",
     "build": "npm run build --workspaces --if-present && node scripts/python-text-layer.mjs",
     "test": "npm run test --workspaces --if-present",
+    "test:integration": "node scripts/run-integration-tests.mjs",
+    "test:e2e": "playwright test -c e2e/playwright.config.ts",
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
   "overrides": {
     "exceljs": { "uuid": "11.1.1" }
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@vitest/coverage-v8": "4.1.11",
     "concurrently": "^10.0.5"
   },
   "engines": {

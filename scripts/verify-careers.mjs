@@ -10,6 +10,7 @@ import express from "express";
 import { createCareersRouter } from "../apps/api/dist/careers/router.js";
 import { createStudentDataRouter } from "../apps/api/dist/student/router.js";
 import { createAdminAccountsRouter, PostgresAdminAccountRepository } from "../apps/api/dist/admin/accounts.js";
+import { applyMigrations } from "./lib/disposable-schema.mjs";
 
 const env = dotenv.parse(await readFile("apps/api/.env", "utf8"));
 assert(env.DATABASE_URL, "apps/api/.env must define DATABASE_URL for integration checks");
@@ -22,9 +23,10 @@ assert(
 const schema = "careers_audit_" + randomBytes(6).toString("hex");
 assert(/^careers_audit_[0-9a-f]{12}$/.test(schema));
 const adminPool = new pg.Pool({ connectionString: env.DATABASE_URL });
+// search_path is the audit schema ONLY, so a missing table can never fall through to public.
 const pool = new pg.Pool({
   connectionString: env.DATABASE_URL,
-  options: `-c search_path=${schema},public`,
+  options: `-c search_path=${schema}`,
 });
 const auditOrigin = "http://careers.audit";
 const tenantId = randomUUID();
@@ -90,37 +92,10 @@ try {
   const publicBefore = await publicSnapshot();
   await adminPool.query(`CREATE SCHEMA ${schema}`);
   schemaCreated = true;
-  await pool.query(`
-    CREATE TABLE users(
-      id UUID PRIMARY KEY, entra_tenant_id UUID NOT NULL, entra_object_id UUID NOT NULL,
-      entra_subject TEXT NOT NULL, display_name TEXT NOT NULL, email TEXT, username TEXT,
-      role TEXT NOT NULL, role_override TEXT, is_active BOOLEAN NOT NULL DEFAULT TRUE,
-      first_login_at TIMESTAMPTZ NOT NULL DEFAULT now(), last_login_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-    );
-    CREATE TABLE student_profiles(
-      user_id UUID PRIMARY KEY REFERENCES users(id), student_code TEXT, full_name TEXT, cohort_year SMALLINT,
-      class_name TEXT, current_semester SMALLINT, career_goal TEXT, interests TEXT,
-      onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-    );
-  `);
-  const curriculaMigration = await readFile("apps/api/migrations/011_curricula.sql", "utf8");
-  await pool.query(curriculaMigration.replaceAll("public.", `${schema}.`));
-  const careersMigration = await readFile("apps/api/migrations/014_career_positions.sql", "utf8");
-  await pool.query(careersMigration.replaceAll("public.", `${schema}.`));
-  const fieldsMigration = await readFile("apps/api/migrations/015_career_fields.sql", "utf8");
-  await pool.query(fieldsMigration.replaceAll("public.", `${schema}.`));
-  const requirementsMigration = await readFile("apps/api/migrations/016_career_requirements.sql", "utf8");
-  await pool.query(requirementsMigration.replaceAll("public.", `${schema}.`));
-  const removeRequirementLevelMigration = await readFile("apps/api/migrations/027_remove_career_requirement_level.sql", "utf8");
-  await pool.query(removeRequirementLevelMigration.replaceAll("public.", `${schema}.`));
-  const levelColumn = await pool.query(`SELECT EXISTS(SELECT 1 FROM information_schema.columns
-    WHERE table_schema=$1 AND table_name='career_requirements' AND column_name='level') AS present`, [schema]);
-  assert.equal(levelColumn.rows[0].present, false, "Migration027 removes career requirement level");
-  checks.push("migration027 removes the career requirement level column");
-  const skillsMigration = await readFile("apps/api/migrations/019_career_skill_management.sql", "utf8");
-  await pool.query(skillsMigration.replaceAll("public.", `${schema}.`));
+  // Every migration in the API's order, in steps around the data migrations checked here: 020 (field numbers),
+  // 021 (position codes) and 027 (no requirement level). First the schema as it was before 020.
+  const sequence = (file) => Number.parseInt(file, 10);
+  await applyMigrations(pool, schema, { only: (file) => sequence(file) < 20 });
   // Include an archived numeric code that collides with the new numbering scheme.
   await pool.query("INSERT INTO career_fields(code,name,deleted_at) VALUES('1','Archived numeric field',now())");
   await pool.query(`INSERT INTO career_positions(code,name_vi,name_en,category,description,skills,search_text,deleted_at)
@@ -128,8 +103,7 @@ try {
   const originalFields = (await pool.query("SELECT id,code,name,description,deleted_at,version FROM career_fields ORDER BY id")).rows;
   const originalLinks = (await pool.query(`SELECT p.id,f.id AS field_id FROM career_positions p
     JOIN career_fields f ON f.code=p.category ORDER BY p.id`)).rows;
-  const numbersMigration = await readFile("apps/api/migrations/020_career_field_numbers.sql", "utf8");
-  await pool.query(`BEGIN; ${numbersMigration.replaceAll("public.", `${schema}.`)} COMMIT;`);
+  await applyMigrations(pool, schema, { only: (file) => sequence(file) === 20 });
   const numberedFields = (await pool.query("SELECT id,code,name,description,deleted_at,version FROM career_fields ORDER BY id")).rows;
   assert.equal(numberedFields.length, originalFields.length);
   for (let i = 0; i < numberedFields.length; i++) {
@@ -142,7 +116,8 @@ try {
   assert.deepEqual(numberedFields.map(f => Number(f.code)).sort((a,b) => a-b), [1,2,3,4,5,6,7]);
   checks.push("field number migration preserves active/archived fields and career associations, resolves existing numeric-code collisions and invalidates old versions");
   await pool.query(
-    "INSERT INTO users(id,entra_tenant_id,entra_object_id,entra_subject,display_name,email,username,role) VALUES($1,$2,$3,$4,$5,$6,$7,'admin'),($8,$2,$9,$10,$11,$12,$13,'student')",
+    `INSERT INTO users(id,entra_tenant_id,entra_object_id,entra_subject,display_name,email,username,role,is_student,first_login_at,last_login_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,'admin',false,now(),now()),($8,$2,$9,$10,$11,$12,$13,'student',true,now(),now())`,
     [
       adminId,
       tenantId,
@@ -167,16 +142,7 @@ try {
   const originalCareers = (await pool.query("SELECT id,code,name_vi,name_en,category,description,skills,deleted_at,version FROM career_positions ORDER BY id")).rows;
   const originalRequirements = (await pool.query("SELECT id,career_position_id,skill_id FROM career_requirements ORDER BY id")).rows;
   await pool.query("UPDATE student_profiles SET career_position_id=$2 WHERE user_id=$1", [studentId, originalCareers[0].id]);
-  const positionCodesMigration = await readFile("apps/api/migrations/021_career_position_codes.sql", "utf8");
-  await pool.query(`BEGIN; ${positionCodesMigration.replaceAll("public.", `${schema}.`)} COMMIT;`);
-  const competenciesMigration = await readFile("apps/api/migrations/026_competency_management.sql", "utf8");
-  await pool.query(`BEGIN; ${competenciesMigration.replaceAll("public.", `${schema}.`).replaceAll("SET search_path=public,pg_temp", `SET search_path=${schema},pg_temp`).replaceAll("nspname='public'", `nspname='${schema}'`)} COMMIT;`);
-  // The career skill routes read the shared courses of migrations 038-039, which build on 034-037.
-  for (const file of ["034_competency_ai_suggestions.sql", "035_competency_ai_skills.sql", "036_cancel_competency_ai_skills.sql", "037_competency_field_groups.sql",
-    "038_competency_shared_courses.sql", "039_competency_newest_revisions.sql"]) {
-    const migration = await readFile(`apps/api/migrations/${file}`, "utf8");
-    await pool.query(`BEGIN; ${migration.replaceAll("public.", `${schema}.`).replaceAll("SET search_path=public,pg_temp", `SET search_path=${schema},pg_temp`).replaceAll("nspname='public'", `nspname='${schema}'`)} COMMIT;`);
-  }
+  await applyMigrations(pool, schema, { only: (file) => sequence(file) === 21 });
   const numberedCareers = (await pool.query("SELECT id,code,name_vi,name_en,category,description,skills,deleted_at,version FROM career_positions ORDER BY id")).rows;
   assert.equal(numberedCareers.length, originalCareers.length);
   for (let i = 0; i < numberedCareers.length; i++) {
@@ -189,6 +155,14 @@ try {
   assert.equal((await pool.query("SELECT career_position_id FROM student_profiles WHERE user_id=$1", [studentId])).rows[0].career_position_id, originalCareers[0].id);
   await pool.query("UPDATE student_profiles SET career_position_id=NULL WHERE user_id=$1", [studentId]);
   checks.push("position code migration renumbers active/archived rows and existing NN001 collisions while preserving all UUIDs, metadata, student selections and skill links");
+  // Then the rest: the routes read the shared courses (038–039), syllabi (073) and the other later tables.
+  const levelColumn = async () => (await pool.query(`SELECT EXISTS(SELECT 1 FROM information_schema.columns
+    WHERE table_schema=$1 AND table_name='career_requirements' AND column_name='level') AS present`, [schema])).rows[0].present;
+  await applyMigrations(pool, schema, { only: (file) => sequence(file) > 21 && sequence(file) < 27 });
+  assert.equal(await levelColumn(), true, "career requirements have a level before migration 027");
+  await applyMigrations(pool, schema, { only: (file) => sequence(file) >= 27 });
+  assert.equal(await levelColumn(), false, "Migration027 removes career requirement level");
+  checks.push("migration027 removes the career requirement level column");
 
   const app = express();
   app.use(express.json({ limit: "2mb" }));
@@ -831,8 +805,9 @@ try {
   assert.equal(result.status, 200);
   assert.equal(result.body.items.length, 21);
   const frontendId = frontend.id;
+  // reassessed (2026-11-14): a new target re-assesses a student who has a result; this router has no assessment runner.
   result = await api("/student", "/profile", "PATCH", { careerPositionId: frontendId }, { "x-role": "student" });
-  assert.deepEqual(result, { status: 200, body: { saved: true } });
+  assert.deepEqual(result, { status: 200, body: { saved: true, reassessed: false } });
   let profileRow = (await pool.query("SELECT career_position_id,career_goal,interests FROM student_profiles WHERE user_id=$1", [studentId])).rows[0];
   assert.equal(profileRow.career_position_id, frontendId);
   assert.equal(profileRow.career_goal, "Legacy free-text goal");
@@ -890,7 +865,7 @@ try {
     careerPositionId: null,
     currentSemester: 2,
   }, { "x-role": "student" });
-  assert.deepEqual(result, { status: 200, body: { saved: true } });
+  assert.deepEqual(result, { status: 200, body: { saved: true, reassessed: false } });
   profileRow = (await pool.query("SELECT career_position_id,career_goal FROM student_profiles WHERE user_id=$1", [studentId])).rows[0];
   assert.equal(profileRow.career_position_id, null);
   assert.equal(profileRow.career_goal, "Legacy free-text goal");

@@ -17,21 +17,13 @@ import { createCompetenciesRouter } from "../apps/api/dist/competencies/router.j
 import { createCompetencyWorkerRouter } from "../apps/api/dist/competency-assessment/ai/worker-router.js";
 import { COURSE_AI_PROMPT_VERSIONS } from "../apps/api/dist/competencies/ai/prompt.js";
 import { expireCourseSuggestions } from "../apps/api/dist/competencies/ai/jobs.js";
+import { applyMigrations, inSchema } from "./lib/disposable-schema.mjs";
 
 const env = dotenv.parse(await readFile("apps/api/.env", "utf8"));
 assert(env.DATABASE_URL, "apps/api/.env must define DATABASE_URL");
 assert(["localhost", "127.0.0.1", "[::1]"].includes(new URL(env.DATABASE_URL).hostname), "Integration checks require a LOCAL database");
 const schema = "comp_ai_audit_" + randomBytes(6).toString("hex");
 assert(/^comp_ai_audit_[0-9a-f]{12}$/.test(schema));
-const migrations = ["007_student_transcripts.sql", "010_transcript_jobs.sql", "011_curricula.sql", "012_training_plans.sql", "013_graduation_standards.sql",
-  "014_career_positions.sql", "015_career_fields.sql", "016_career_requirements.sql", "027_remove_career_requirement_level.sql",
-  "019_career_skill_management.sql", "020_career_field_numbers.sql", "021_career_position_codes.sql", "018_data_consents.sql",
-  "026_competency_management.sql", "028_student_specialty.sql", "029_student_competency_assessments.sql", "030_competency_consent.sql",
-  "031_career_ai_suggestions.sql", "032_graduation_ai_advice.sql", "033_competency_cloud_ai.sql", "034_competency_ai_suggestions.sql",
-  "035_competency_ai_skills.sql", "036_cancel_competency_ai_skills.sql", "037_competency_field_groups.sql", "038_competency_shared_courses.sql",
-  "039_competency_newest_revisions.sql", "040_competency_skill_groups.sql",
-  // The worker router also hands out study roadmaps (047) since 2026-10-24: without the table the claim fails.
-  "047_student_roadmaps.sql"];
 const adminPool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 1 });
 // search_path is the audit schema ONLY, so a missing table can never fall through to public.
 const pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 8, options: `-c search_path=${schema}` });
@@ -47,8 +39,6 @@ let schemaCreated = false;
 let server;
 let baseUrl;
 
-const inSchema = (sql) => sql.replaceAll("public.", `${schema}.`).replaceAll("SET search_path=public,pg_temp", `SET search_path=${schema},pg_temp`)
-  .replaceAll("nspname='public'", `nspname='${schema}'`);
 const count = async (sql, params = []) => (await pool.query(`SELECT count(*)::int AS count FROM ${sql}`, params)).rows[0].count;
 const publicCounts = async () => (await adminPool.query(`SELECT
   (SELECT count(*)::int FROM public.career_skills) AS skills,(SELECT count(*)::int FROM public.ad_comp_groups) AS groups,
@@ -66,15 +56,12 @@ async function copy(client, table, { where = "", exclude = [] } = {}) {
 
 async function setupSchema() {
   await adminPool.query(`CREATE SCHEMA ${schema}`); schemaCreated = true;
-  await pool.query(`CREATE TABLE users(id UUID PRIMARY KEY,entra_tenant_id UUID NOT NULL,entra_object_id UUID NOT NULL,
- entra_subject TEXT NOT NULL,display_name TEXT NOT NULL,email TEXT,username TEXT,role TEXT NOT NULL,role_override TEXT,
- is_active BOOLEAN NOT NULL DEFAULT TRUE,auth_version INTEGER NOT NULL DEFAULT 0,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
- CREATE TABLE student_profiles(user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,student_code TEXT,full_name TEXT,cohort_code TEXT,
- class_name TEXT,career_goal TEXT,current_semester SMALLINT,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),updated_at TIMESTAMPTZ NOT NULL DEFAULT now());`);
-  for (const file of migrations) await pool.query(`BEGIN; ${inSchema(await readFile("apps/api/migrations/" + file, "utf8"))} COMMIT;`);
+  // The whole schema of the API: the course list reads the syllabi (073) and the worker router's /claim also hands out
+  // roadmaps and syllabus readings.
+  const files = await applyMigrations(pool, schema);
   for (const user of Object.values(actors)) {
-    await pool.query(`INSERT INTO users(id,entra_tenant_id,entra_object_id,entra_subject,display_name,email,username,role,is_active)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,TRUE)`, [user.userId, tenantId, user.objectId, user.objectId, user.name, user.email, user.username, user.role]);
+    await pool.query(`INSERT INTO users(id,entra_tenant_id,entra_object_id,entra_subject,display_name,email,username,role,is_student,is_active,first_login_at,last_login_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,TRUE,now(),now())`, [user.userId, tenantId, user.objectId, user.objectId, user.name, user.email, user.username, user.role, user.role === "student"]);
   }
   // Replace the rows seeded by the migrations with a read-only copy of the local admin data, in one
   // transaction so the deferred weight checks see each configuration with its links.
@@ -90,6 +77,7 @@ async function setupSchema() {
   for (const table of ["ad_comp_courses", "curriculum_courses", "ad_comp_groups", "ad_comp_skills", "ad_comp_course_configs", "ad_comp_course_links"]) await copy(adminPool, table);
   await adminPool.query("COMMIT");
   await pool.query("ALTER TABLE career_fields ENABLE TRIGGER career_fields_assign_number; ALTER TABLE career_positions ENABLE TRIGGER career_positions_assign_code");
+  return files;
 }
 
 async function call(method, path, { user = "admin", body, headers = {}, base = "/api/admin/competencies" } = {}) {
@@ -115,8 +103,8 @@ function candidates(user) {
 
 try {
   const publicBefore = await publicCounts();
-  await setupSchema();
-  checks.push(`migrations 007-040 and 047 apply in a throwaway schema; copied ${await count("ad_comp_skills WHERE deleted_at IS NULL")} profiles, ${await count("ad_comp_course_configs")} configurations and ${await count("career_requirements WHERE deleted_at IS NULL")} career links read-only from public`);
+  const files = await setupSchema();
+  checks.push(`all ${files.length} migrations apply in a throwaway schema; copied ${await count("ad_comp_skills WHERE deleted_at IS NULL")} profiles, ${await count("ad_comp_course_configs")} configurations and ${await count("career_requirements WHERE deleted_at IS NULL")} career links read-only from public`);
 
   const app = express();
   app.use("/api/worker/competency-assessments", createCompetencyWorkerRouter(pool, workerKey));
@@ -398,7 +386,7 @@ try {
   const leftover = randomUUID();
   await pool.query(`INSERT INTO ad_comp_ai_suggestions(id,revision_id,course_code,mode,status,ai_input,prompt_version)
     VALUES($1,$2,NULL,'skills','queued','{}','comp-skill-v2')`, [leftover, anyRevision.revision_id]);
-  await pool.query(inSchema(await readFile("apps/api/migrations/036_cancel_competency_ai_skills.sql", "utf8")));
+  await pool.query(inSchema(schema, await readFile("apps/api/migrations/036_cancel_competency_ai_skills.sql", "utf8")));
   assert.deepEqual((await pool.query("SELECT status,ai_input FROM ad_comp_ai_suggestions WHERE id=$1", [leftover])).rows[0], { status: "cancelled", ai_input: null });
   checks.push("the removed \"Thêm kỹ năng (AI)\" answers 404 and migration 036 cancels a pending proposal of it");
 

@@ -11,6 +11,7 @@ import { createCurriculaRouter } from "../apps/api/dist/curricula/router.js";
 import { createPlansRouter } from "../apps/api/dist/plans/router.js";
 import { seedCurricula } from "../apps/api/dist/curricula/seed.js";
 import { seedPlans } from "../apps/api/dist/plans/seed.js";
+import { applyMigrations } from "./lib/disposable-schema.mjs";
 
 const env = dotenv.parse(await readFile("apps/api/.env", "utf8"));
 assert(env.DATABASE_URL, "apps/api/.env must define DATABASE_URL for integration checks");
@@ -100,20 +101,13 @@ try {
   const publicBefore = await snapshotPublicPlans();
   await admin.query(`CREATE SCHEMA ${schema}`);
   schemaCreated = true;
-  await pool.query(
-    "CREATE TABLE users(id UUID PRIMARY KEY,entra_tenant_id TEXT,is_active BOOLEAN,role TEXT,role_override TEXT)",
-  );
-  for (const migration of ["011_curricula.sql", "012_training_plans.sql"])
+  // The whole schema of the API: the imports also read the graduation standards and write notifications.
+  await applyMigrations(pool, schema);
+  for (const [key, user] of Object.entries(users))
     await pool.query(
-      (await readFile(`apps/api/migrations/${migration}`, "utf8")).replaceAll(
-        "public.",
-        `${schema}.`,
-      ),
-    );
-  for (const user of Object.values(users))
-    await pool.query(
-      "INSERT INTO users(id,entra_tenant_id,is_active,role,role_override) VALUES($1,$2,true,$3,null)",
-      [user.userId, tenantId, user.role],
+      `INSERT INTO users(id,entra_tenant_id,entra_object_id,entra_subject,display_name,email,username,role,is_active,first_login_at,last_login_at)
+       VALUES($1,$2,$3,$4,$5,$6,$6,$7,true,now(),now())`,
+      [user.userId, tenantId, randomUUID(), `plans-audit:${user.userId}`, user.name, `${key}@example.test`, user.role],
     );
 
   await seedCurricula(pool);

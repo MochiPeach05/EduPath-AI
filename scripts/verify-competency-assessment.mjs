@@ -20,6 +20,7 @@ import { createCompetencyWorkerRouter, expireCompetencyAiJobs } from "../apps/ap
 import { createWorkerClient } from "../apps/api/dist/ai-worker/client.js";
 import { getOllamaModelInfo, ollamaChat } from "../apps/api/dist/ai-worker/ollama.js";
 import { processJob } from "../apps/api/dist/ai-worker/worker.js";
+import { applyMigrations } from "./lib/disposable-schema.mjs";
 
 const withOllama = process.argv.includes("--with-ollama");
 
@@ -28,15 +29,6 @@ assert(env.DATABASE_URL, "apps/api/.env must define DATABASE_URL");
 assert(["localhost", "127.0.0.1", "[::1]"].includes(new URL(env.DATABASE_URL).hostname), "Integration checks require a LOCAL database");
 const schema = "stu_comp_audit_" + randomBytes(6).toString("hex");
 assert(/^stu_comp_audit_[0-9a-f]{12}$/.test(schema));
-const migrations = ["007_student_transcripts.sql", "010_transcript_jobs.sql", "011_curricula.sql", "012_training_plans.sql", "013_graduation_standards.sql",
-  "014_career_positions.sql", "015_career_fields.sql", "016_career_requirements.sql", "027_remove_career_requirement_level.sql",
-  "019_career_skill_management.sql", "020_career_field_numbers.sql", "021_career_position_codes.sql", "018_data_consents.sql",
-  "026_competency_management.sql", "028_student_specialty.sql", "029_student_competency_assessments.sql", "030_competency_consent.sql",
-  // The transcript routes purge graduation advice and the worker router expires it; /claim also runs the
-  // course-proposal housekeeping, so the audit schema needs the tables up to 039 like production.
-  "031_career_ai_suggestions.sql", "032_graduation_ai_advice.sql", "033_competency_cloud_ai.sql", "034_competency_ai_suggestions.sql",
-  "035_competency_ai_skills.sql", "036_cancel_competency_ai_skills.sql", "037_competency_field_groups.sql", "038_competency_shared_courses.sql",
-  "039_competency_newest_revisions.sql", "040_competency_skill_groups.sql"];
 const adminPool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 1 });
 // search_path is the audit schema ONLY, so a missing table can never fall through to public.
 const pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 8, options: `-c search_path=${schema}` });
@@ -52,8 +44,6 @@ let server;
 let aiServer;
 let baseUrl;
 
-const inSchema = (sql) => sql.replaceAll("public.", `${schema}.`).replaceAll("SET search_path=public,pg_temp", `SET search_path=${schema},pg_temp`)
-  .replaceAll("nspname='public'", `nspname='${schema}'`);
 const count = async (sql, params = []) => (await pool.query(`SELECT count(*)::int AS count FROM ${sql}`, params)).rows[0].count;
 
 // Synthetic K29-style curriculum (public course codes; invented skills, weights and grades).
@@ -72,16 +62,12 @@ const transcriptData = (letters) => ({
 
 async function setupSchema() {
   await adminPool.query(`CREATE SCHEMA ${schema}`); schemaCreated = true;
-  await pool.query(`CREATE TABLE users(id UUID PRIMARY KEY,entra_tenant_id UUID NOT NULL,entra_object_id UUID NOT NULL,
- entra_subject TEXT NOT NULL,display_name TEXT NOT NULL,email TEXT,username TEXT,role TEXT NOT NULL,role_override TEXT,
- is_active BOOLEAN NOT NULL DEFAULT TRUE,auth_version INTEGER NOT NULL DEFAULT 0,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
- CREATE TABLE student_profiles(user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,student_code TEXT,full_name TEXT,cohort_code TEXT,
- class_name TEXT,career_goal TEXT,current_semester SMALLINT,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),updated_at TIMESTAMPTZ NOT NULL DEFAULT now());`);
-  for (const file of migrations) await pool.query(`BEGIN; ${inSchema(await readFile("apps/api/migrations/" + file, "utf8"))} COMMIT;`);
+  // The whole schema of the API: the transcript, profile and worker routes read and purge many later tables too.
+  const files = await applyMigrations(pool, schema);
   for (const [key, user] of Object.entries(actors)) {
-    await pool.query(`INSERT INTO users(id,entra_tenant_id,entra_object_id,entra_subject,display_name,email,username,role,is_active)
- VALUES($1,$2,$3,$4,$5,$6,$7,'student',$8)`, [user.userId, tenantId, user.objectId, user.objectId, user.name, user.email, user.username, key !== "inactive"]);
-    // An assessment needs a target career and a specialty as well as the transcript (2026-10-21).
+    await pool.query(`INSERT INTO users(id,entra_tenant_id,entra_object_id,entra_subject,display_name,email,username,role,is_student,is_active,first_login_at,last_login_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,'student',TRUE,$8,now(),now())`, [user.userId, tenantId, user.objectId, user.objectId, user.name, user.email, user.username, key !== "inactive"]);
+    // A specialty and a target career (an assessment needs the specialty and the transcript; the career is optional since 2026-11-14).
     await pool.query(`INSERT INTO student_profiles(user_id,cohort_code,specialty,career_position_id)
  SELECT $1,'K29','CNPM',id FROM career_positions WHERE deleted_at IS NULL ORDER BY code LIMIT 1`, [user.userId]);
   }
@@ -112,7 +98,7 @@ async function setupSchema() {
     await pool.query("UPDATE ad_comp_course_configs SET status='active' WHERE id=$1", [configId]);
   }
   for (const user of [actors.a, actors.b]) await setTranscript(user, transcriptData([["71ITBS10203", "B+", 8], ["71ITSE30103", "A", 9], ["71AV010003", "MT", null]]));
-  return { revisionId, skills };
+  return { revisionId, skills, files };
 }
 
 async function setTranscript(user, data) {
@@ -134,8 +120,8 @@ const assess = (user, headers = { "x-consent-policy-version": TRANSCRIPT_POLICY_
 const ageAssessments = (user) => pool.query("UPDATE stu_comp_assessments SET created_at=created_at-interval '2 minutes' WHERE user_id=$1", [user.userId]);
 
 try {
-  const { revisionId, skills } = await setupSchema();
-  checks.push("migrations 028-040 apply with 007-027 in a throwaway schema");
+  const { revisionId, skills, files } = await setupSchema();
+  checks.push(`all ${files.length} migrations apply in a throwaway schema`);
 
   const app = express();
   app.use("/api/worker/transcripts", createTranscriptWorkerRouter(pool, workerKey));
@@ -186,8 +172,8 @@ try {
  VALUES($1,$2,$3,$4,3.0,'BB','Kiến thức cơ sở ngành','',1,1,$5)`, [k30Revision, code, index + 1, name, JSON.stringify({ code })]);
   }
   const k30Student = actors.k30 = actor("k30");
-  await pool.query(`INSERT INTO users(id,entra_tenant_id,entra_object_id,entra_subject,display_name,email,username,role,is_active)
- VALUES($1,$2,$3,$4,$5,$6,$7,'student',TRUE)`, [k30Student.userId, tenantId, k30Student.objectId, k30Student.objectId, k30Student.name, k30Student.email, k30Student.username]);
+  await pool.query(`INSERT INTO users(id,entra_tenant_id,entra_object_id,entra_subject,display_name,email,username,role,is_student,is_active,first_login_at,last_login_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,'student',TRUE,TRUE,now(),now())`, [k30Student.userId, tenantId, k30Student.objectId, k30Student.objectId, k30Student.name, k30Student.email, k30Student.username]);
   await pool.query(`INSERT INTO student_profiles(user_id,cohort_code,specialty,career_position_id)
  SELECT $1,'K30','CNPM',id FROM career_positions WHERE deleted_at IS NULL ORDER BY code LIMIT 1`, [k30Student.userId]);
   await setTranscript(k30Student, transcriptData([["71ITBS10203", "B", 7]]));
@@ -210,17 +196,21 @@ try {
   await pool.query("UPDATE ad_comp_groups SET is_active=true WHERE id=$1", [secondGroupId]);
   checks.push("the snapshot reader returns a skill's other active groups (ad_comp_skill_groups), never an inactive one");
 
-  // All three of the checklist are required (2026-10-21): without a target career or a specialty, nothing is stored.
+  // The transcript and the specialty are required; the target career is optional since 2026-11-14 ("Một bước để bắt
+  // đầu", competency-assessment/inputs.ts; it was required from 2026-10-21): without a specialty nothing is stored.
   const career = (await pool.query("SELECT career_position_id FROM student_profiles WHERE user_id=$1", [actors.a.userId])).rows[0].career_position_id;
   assert(career, "the audit profiles have a target career");
-  await pool.query("UPDATE student_profiles SET career_position_id=NULL WHERE user_id=$1", [actors.a.userId]);
-  assert.deepEqual((await assess("a")).body, { error: "career_required" });
-  await pool.query("UPDATE student_profiles SET career_position_id=$2,specialty=NULL WHERE user_id=$1", [actors.a.userId, career]);
+  await pool.query("UPDATE student_profiles SET specialty=NULL WHERE user_id=$1", [actors.a.userId]);
   assert.deepEqual((await assess("a")).body, { error: "specialty_required" });
   await pool.query("UPDATE student_profiles SET specialty='CNPM' WHERE user_id=$1", [actors.a.userId]);
   assert.equal(await count("stu_comp_assessments"), 0);
   assert.equal(await count("data_consents WHERE user_id=$1 AND purpose='competency_assessment'", [actors.a.userId]), 0);
-  checks.push("POST needs a target career and a specialty as well as the transcript (career_required / specialty_required, 409) and stores nothing without them");
+  // Without a target career (the K30 student, so that student A's results below start empty) the result has no career part.
+  await pool.query("UPDATE student_profiles SET career_position_id=NULL WHERE user_id=$1", [k30Student.userId]);
+  const noCareer = await assess("k30");
+  assert.equal(noCareer.status, 201, JSON.stringify(noCareer.body));
+  assert.deepEqual([noCareer.body.assessment.meta.career, noCareer.body.assessment.result.career], [null, null]);
+  checks.push("POST needs a specialty as well as the transcript (specialty_required, 409, nothing stored); without a target career (optional since 2026-11-14) it stores a result with no career part");
 
   // Create, consent, cooldown.
   const first = await assess("a");
@@ -327,8 +317,8 @@ try {
   assert.equal((await call("GET", "/api/student/competency-assessments/latest", "a")).body.consentVersion, null, "a withdrawn consent is not reported as active");
   checks.push("withdrawing consent deletes every result and AI job of the student and ends the consent as 'withdrawn'");
 
-  // Specialty on the profile.
-  assert.deepEqual((await call("PATCH", "/api/student/profile", "a", { body: { specialty: "CNDL" } })).body, { saved: true });
+  // Specialty on the profile. reassessed (2026-11-14) is true only after a new target career, never for the specialty.
+  assert.deepEqual((await call("PATCH", "/api/student/profile", "a", { body: { specialty: "CNDL" } })).body, { saved: true, reassessed: false });
   assert.equal((await pool.query("SELECT specialty FROM student_profiles WHERE user_id=$1", [actors.a.userId])).rows[0].specialty, "CNDL");
   await call("PATCH", "/api/student/profile", "a", { body: { interests: "Dữ liệu" } });
   assert.equal((await pool.query("SELECT specialty FROM student_profiles WHERE user_id=$1", [actors.a.userId])).rows[0].specialty, "CNDL");
@@ -353,8 +343,8 @@ try {
 async function runOllamaCheck(skills) {
   const aiKey = randomBytes(32).toString("hex");
   const user = actors.c = actor("c");
-  await pool.query(`INSERT INTO users(id,entra_tenant_id,entra_object_id,entra_subject,display_name,email,username,role,is_active)
- VALUES($1,$2,$3,$4,$5,$6,$7,'student',TRUE)`, [user.userId, tenantId, user.objectId, user.objectId, user.name, user.email, user.username]);
+  await pool.query(`INSERT INTO users(id,entra_tenant_id,entra_object_id,entra_subject,display_name,email,username,role,is_student,is_active,first_login_at,last_login_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,'student',TRUE,TRUE,now(),now())`, [user.userId, tenantId, user.objectId, user.objectId, user.name, user.email, user.username]);
   const position = (await pool.query("SELECT id FROM career_positions WHERE deleted_at IS NULL ORDER BY code LIMIT 1")).rows[0].id;
   await pool.query("UPDATE career_requirements SET deleted_at=now() WHERE career_position_id=$1", [position]);
   for (const [index, skill] of skills.entries()) {
@@ -389,7 +379,7 @@ async function runOllamaCheck(skills) {
 
   const runtime = { ollamaUrl: "http://127.0.0.1:11434", model: process.env.OLLAMA_MODEL || "gemma4:e4b", contextLength: 16384,
     timeoutMs: 600000, numGpu: Number(process.env.OLLAMA_NUM_GPU || 38) };
-  // Competency assessments only (the client's default also advertises the Trợ lý AI kinds, whose tables this schema lacks).
+  // Competency assessments only (the client's default also advertises the Trợ lý AI kinds, which this check leaves alone).
   const client = createWorkerClient({ apiUrl: aiBase, workerKey: aiKey, kinds: ["competency_assessment"] });
   const events = [];
   const deps = { client, model: runtime.model, log: (event, fields = {}) => events.push({ event, ...fields }),

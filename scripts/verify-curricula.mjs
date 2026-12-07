@@ -9,6 +9,7 @@ import express from "express";
 import { createCurriculaRouter } from "../apps/api/dist/curricula/router.js";
 import { seedCurricula } from "../apps/api/dist/curricula/seed.js";
 import { parentGroupIds } from "../apps/api/dist/curricula/course-mutations.js";
+import { applyMigrations } from "./lib/disposable-schema.mjs";
 const env = dotenv.parse(await readFile("apps/api/.env", "utf8"));
 assert(
   ["localhost", "127.0.0.1"].includes(new URL(env.DATABASE_URL).hostname),
@@ -24,20 +25,15 @@ const checks = [];
 let server;
 try {
   await admin.query(`CREATE SCHEMA ${schema}`);
-  await pool.query(
-    "CREATE TABLE users(id UUID PRIMARY KEY,entra_tenant_id TEXT,is_active BOOLEAN,role TEXT,role_override TEXT)",
-  );
-  await pool.query(
-    (
-      await readFile("apps/api/migrations/011_curricula.sql", "utf8")
-    ).replaceAll("public.", schema + "."),
-  );
+  // The whole schema of the API: the import also reads the graduation standards and writes notifications.
+  await applyMigrations(pool, schema);
   const uid = randomUUID(),
     tenant = randomUUID();
-  await pool.query("INSERT INTO users VALUES($1,$2,true,'admin',null)", [
-    uid,
-    tenant,
-  ]);
+  await pool.query(
+    `INSERT INTO users(id,entra_tenant_id,entra_object_id,entra_subject,display_name,email,username,role,is_active,first_login_at,last_login_at)
+     VALUES($1,$2,$3,$4,'Curricula audit admin','curricula-admin@example.test','curricula-admin@example.test','admin',true,now(),now())`,
+    [uid, tenant, randomUUID(), `curricula-audit:${uid}`],
+  );
   const app = express();
   app.use(express.json({ limit: "100kb" }));
   app.use((req, _res, next) => {

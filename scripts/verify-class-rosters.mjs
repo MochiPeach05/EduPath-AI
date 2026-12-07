@@ -19,6 +19,7 @@ import { PostgresAdvisorRepository } from "../apps/api/dist/advisors/repository.
 import { advisedStudent } from "../apps/api/dist/advisors/access.js";
 import { PostgresStudentProfileRepository } from "../apps/api/dist/admin/student-profiles.js";
 import { PostgresUserRepository } from "../apps/api/dist/users/postgres-user-repository.js";
+import { applyMigrations } from "./lib/disposable-schema.mjs";
 
 const env = dotenv.parse(await readFile("apps/api/.env", "utf8"));
 if (!["localhost", "127.0.0.1"].includes(new URL(env.DATABASE_URL).hostname)) throw new Error("Local database required");
@@ -26,9 +27,6 @@ const schema = `verify_rosters_${Date.now()}`;
 // search_path is the throwaway schema ONLY, so a missing table can never fall through to public.
 const pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 4, options: `-c search_path=${schema}` });
 const admin = new pg.Client({ connectionString: env.DATABASE_URL });
-const inSchema = (sql) => sql.replaceAll("public.", `${schema}.`).replaceAll("'public'", `'${schema}'`)
-  .replaceAll("SET search_path=public,pg_temp", `SET search_path=${schema},pg_temp`)
-  .replaceAll("SET search_path = pg_catalog, public", `SET search_path = pg_catalog, ${schema}`);
 const checks = [];
 const check = (name, ok) => { checks.push([name, ok]); console.log(`${ok ? "PASS" : "FAIL"} ${name}`); };
 let created = false;
@@ -60,9 +58,11 @@ await admin.connect();
 try {
   await admin.query(`CREATE SCHEMA ${schema}`);
   created = true;
-  const files = (await readdir("apps/api/migrations")).filter((name) => name.endsWith(".sql")).sort();
-  for (const file of files) await pool.query(`BEGIN; ${inSchema(await readFile(`apps/api/migrations/${file}`, "utf8"))} COMMIT;`);
-  check(`all ${files.length} migrations apply, 065 last`, files.at(-1) === "065_class_students.sql");
+  // Every migration, 065 among them; the later ones (066…) must keep the class lists working.
+  const files = await applyMigrations(pool, schema);
+  const sqlFiles = (await readdir("apps/api/migrations")).filter((name) => name.endsWith(".sql"));
+  check(`all ${files.length} migrations apply (065 included, ${files.at(-1)} last)`,
+    files.length === sqlFiles.length && files.includes("065_class_students.sql"));
   const table = await pool.query(`SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'ad_class_students'`, [schema]);
   check("ad_class_students holds only MSSV, name, class, email and who/when", table.rows[0].n === 8);
   const rls = await pool.query(`SELECT relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = 'ad_class_students'`, [schema]);
