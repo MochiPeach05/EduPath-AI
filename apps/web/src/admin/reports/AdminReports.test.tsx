@@ -1,9 +1,17 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import AdminReports, {
-  AuditView, AveragesTable, CareersView, CoursesView, DashboardView, HeadFilters, PageHead, ProgressView, RiskView, SkillsView, advisorScopeText, auditDays, bandParts, careerShares,
-  creditsText, dataBaseText, dayLabel, fitParts, fitWord, gpaColumnTip, helpLines, meanFit, metaText, progressParts, updatedText, vietnamDay,
-} from "./AdminReports";
+import AdminReports from "./AdminReports";
+import {
+  advisorScopeText, auditDays, bandParts, dataBaseText, dayLabel, fitParts, fitWord, gpaColumnTip, helpLines, progressParts, updatedText, vietnamDay,
+} from "./admin-report-text";
+import { HeadFilters, PageHead, metaText } from "./ReportParts";
+import { AveragesTable, DashboardView } from "./ReportDashboardPage";
+import { ProgressView, creditsText } from "./ReportProgressPage";
+import { RiskView } from "./ReportRiskPage";
+import { SkillsView } from "./ReportSkillsPage";
+import { CareersView, careerShares, meanFit } from "./ReportCareersPage";
+import { CoursesView } from "./ReportCoursesPage";
+import { AuditView } from "./ReportAuditLogPage";
 import { EMPTY_FILTERS, apiFilters, filtersFromSearch, filtersToSearch, reportErrorText, reportUrl, type ReportState } from "./admin-report-api";
 import { ColumnChart, Radar, ShareColumns, StackBar, axisStep, heatColor } from "./admin-report-charts";
 import type {

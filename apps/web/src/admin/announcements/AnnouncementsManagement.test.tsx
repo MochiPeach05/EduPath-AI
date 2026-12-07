@@ -1,11 +1,16 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import AnnouncementsManagement, {
-  ANNOUNCEMENT_ROW, AnnouncementPreview, MAIL_NOTE, AnnouncementRequestError, EmailChannel, EmailPreview, EmailProblemList, FALLBACK_OPTIONS, GmailPanel,
-  PORTAL_PAGES, RecipientList, STUDENT_RESULTS, SentTable, SettingsList, StudentPicker, emailErrorText, emailMinutes, emailReachText,
-  emailStatsText, emailSummary, gmailOutcome, majorText, openLabel, pageLabel, pickedReachText, pickedSummary, reachQuery,
-  reachText, reachedText, readShare, readText, searchStatus, sentTime, settingsSummary, studentLine, targetText, toggleValue, withdrawEmailText, type MailSenderView,
-} from "./AnnouncementsManagement";
+import AnnouncementsManagement from "./AnnouncementsManagement";
+import { AnnouncementRequestError } from "./announcement-api";
+import {
+  FALLBACK_OPTIONS, PORTAL_PAGES, STUDENT_RESULTS, emailErrorText, emailMinutes, emailReachText, emailSummary, majorText, openLabel, pageLabel, pickedReachText, pickedSummary,
+  reachQuery, reachText, reachedText, readShare, readText, searchStatus, sentTime, studentLine, targetText, toggleValue,
+} from "./announcement-text";
+import { EmailChannel, type MailSenderView } from "./AnnouncementEmailChannel";
+import { StudentPicker } from "./AnnouncementStudentPicker";
+import { AnnouncementPreview, MAIL_NOTE, EmailPreview } from "./AnnouncementPreview";
+import { EmailProblemList, RecipientList, SentTable, withdrawEmailText } from "./SentAnnouncements";
+import { ANNOUNCEMENT_ROW, GmailPanel, SettingsList, emailStatsText, gmailOutcome, settingsSummary } from "./NotificationSettings";
 import { useTableSort } from "../common/table-sort";
 import type { Announcement, AnnouncementEmail, AutoMailState, NotificationSetting, RecipientStudent } from "../../shared/notification-types";
 
