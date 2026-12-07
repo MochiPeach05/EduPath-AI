@@ -25,6 +25,7 @@ import { SpecialtyForm, type SpecialtyProfile } from "../common/SpecialtyChoice"
 import { formatVnDateTime } from "../../shared/display-format";
 import { useElapsed } from "../../shared/use-elapsed";
 import { announceSessionExpired } from "../../core/auth-api";
+import { getUncached, postUncached } from "../common/uncached-request";
 import "../curriculum/student-curriculum.css";
 import "./student-graduation.css";
 
@@ -46,11 +47,8 @@ async function readAdviceStatus(response: Response) {
   if (!response.ok) throw new Error(`advice status ${response.status}`);
   return normalizeAdviceStatus(await response.json());
 }
-const getJson = (url: string, signal: AbortSignal) => fetch(url, { credentials: "include", cache: "no-store", signal });
 async function postAdvice(action: "ensure" | "retry") {
-  const response = await fetch(`${ADVICE_API}/${action}`, {
-    method: "POST", credentials: "include", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
-  });
+  const response = await postUncached(`${ADVICE_API}/${action}`);
   const data = await response.json().catch(() => ({})) as { error?: string };
   if (!response.ok) {
     if (response.status === 401) announceSessionExpired();
@@ -112,10 +110,10 @@ function useGraduationAdvice(): AdviceState {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       try {
-        const now = await readAdviceStatus(await getJson(`${ADVICE_API}/status`, pending.signal));
+        const now = await readAdviceStatus(await getUncached(`${ADVICE_API}/status`, pending.signal));
         if (pending.signal.aborted) return;
         if (now.id !== adviceId || now.status !== status) {
-          const fresh = await readAdvice(await getJson(ADVICE_API, pending.signal));
+          const fresh = await readAdvice(await getUncached(ADVICE_API, pending.signal));
           if (pending.signal.aborted) return;
           setCurrent(fresh);
           if (fresh.advice?.id !== adviceId || fresh.advice?.status !== status) return;

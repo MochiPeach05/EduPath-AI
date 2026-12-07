@@ -7,6 +7,7 @@ import type { GraduationData, GraduationDetail } from "./graduation-types";
 import { CheckedForm } from "../common/CheckedForm";
 import { endpoint, request } from "./graduation-api";
 import { thresholdFields } from "./GraduationStandardParts";
+import { jsonWrite } from "../../shared/json-request";
 
 export function EditDialog({
   current,
@@ -59,14 +60,7 @@ export function EditDialog({
           setBusy(true);
           setError("");
           try {
-            await request(`${endpoint}/${current.id}`, {
-              method: "PATCH",
-              headers: {
-                "Content-Type": "application/json",
-                "x-version": current.token,
-              },
-              body: JSON.stringify(form),
-            });
+            await request(`${endpoint}/${current.id}`, jsonWrite("PATCH", form, { "x-version": current.token }));
             saved();
           } catch (e) {
             setError((e as Error).message);

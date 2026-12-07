@@ -5,6 +5,7 @@ import { Modal } from "../common/admin-ui";
 import { Icon } from "../common/admin-account-shared";
 import type { GraduationDetail } from "./graduation-types";
 import { endpoint, request } from "./graduation-api";
+import { jsonWrite } from "../../shared/json-request";
 
 export function StatusDialog({
   current,
@@ -46,14 +47,7 @@ export function StatusDialog({
             onClick={async () => {
               setBusy(true);
               try {
-                await request(`${endpoint}/${current.id}/status`, {
-                  method: "PATCH",
-                  headers: {
-                    "Content-Type": "application/json",
-                    "x-version": current.token,
-                  },
-                  body: JSON.stringify({ isActive: !current.isActive }),
-                });
+                await request(`${endpoint}/${current.id}/status`, jsonWrite("PATCH", { isActive: !current.isActive }, { "x-version": current.token }));
                 saved();
               } catch (e) {
                 setError((e as Error).message);

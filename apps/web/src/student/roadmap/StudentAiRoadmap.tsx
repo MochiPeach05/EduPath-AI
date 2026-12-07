@@ -15,6 +15,7 @@ import { isAdvisorView } from "../common/advisor-view";
 import { ActingConfirmDialog, roadmapConfirm } from "../common/acting-confirm";
 import { SURVEY_PAGE_HREF } from "../survey/profile-survey";
 import { announceSessionExpired } from "../../core/auth-api";
+import { getUncached, postUncached } from "../common/uncached-request";
 import "./student-roadmap.css";
 
 /**
@@ -46,11 +47,8 @@ async function readRoadmap(response: Response): Promise<RoadmapResponse> {
   }
   return normalizeRoadmapResponse(data);
 }
-const getJson = (url: string, signal: AbortSignal) => fetch(url, { credentials: "include", cache: "no-store", signal });
 async function postRoadmap(): Promise<Roadmap | null> {
-  const response = await fetch(ROADMAP_API, {
-    method: "POST", credentials: "include", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
-  });
+  const response = await postUncached(ROADMAP_API);
   const data = await response.json().catch(() => ({})) as { error?: string; roadmap?: unknown };
   if (!response.ok) {
     if (response.status === 401) announceSessionExpired();
@@ -74,10 +72,10 @@ function useRoadmap() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       try {
-        const now = normalizeRoadmapStatus(await (await getJson(`${ROADMAP_API}/status`, pending.signal)).json());
+        const now = normalizeRoadmapStatus(await (await getUncached(`${ROADMAP_API}/status`, pending.signal)).json());
         if (pending.signal.aborted) return;
         if (now.id !== roadmapId || now.status !== status) {
-          const fresh = await readRoadmap(await getJson(ROADMAP_API, pending.signal));
+          const fresh = await readRoadmap(await getUncached(ROADMAP_API, pending.signal));
           if (pending.signal.aborted) return;
           setCurrent(fresh);
           if (fresh.roadmap?.id !== roadmapId || fresh.roadmap?.status !== status) return;

@@ -199,7 +199,7 @@ export default function StudentCompetency({ profile, view = "competency", notice
   const run = async (consented: boolean) => {
     setConsentOpen(false); setBusy("run"); setError(""); setAnnouncement("Đang tính kết quả đánh giá năng lực…");
     try {
-      const response = await send<{ assessment: StoredAssessment }>(`${COMPETENCY_API}`, { method: "POST", headers: { "Content-Type": "application/json", ...(consented ? { "X-Consent-Policy-Version": policyVersion } : {}) }, body: "{}" });
+      const response = await send<{ assessment: StoredAssessment }>(`${COMPETENCY_API}`, jsonWrite("POST", {}, consented ? { "X-Consent-Policy-Version": policyVersion } : {}));
       setBlocked(null);
       previous.current = { id: response.assessment.id, status: response.assessment.ai.status };
       setCurrent((value) => ({ assessment: response.assessment, aiEnabled: value?.aiEnabled ?? data?.aiEnabled ?? false, workerOnline: value?.workerOnline ?? data?.workerOnline ?? false, consentVersion: consented ? policyVersion : value?.consentVersion ?? data?.consentVersion ?? null }));
