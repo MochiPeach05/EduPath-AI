@@ -99,9 +99,7 @@ export function CompetencyBulkAi({ cohort, canManage, revision, onSaved }: Props
   const activateDrafts = async () => {
     setBusy("activate"); setError(""); setNotice(""); setResult(null);
     try {
-      const response = await competencyRequest<Activation>(`${COMPETENCY_API}/courses/activate`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cohort, confirmed: true }),
-      });
+      const response = await competencyRequest<Activation>(`${COMPETENCY_API}/courses/activate`, jsonPost({ cohort, confirmed: true }));
       setActivation(response); setConfirmDrafts(false);
       onSaved();
     } catch (failure) { setError((failure as Error).message); }
@@ -203,9 +201,7 @@ export function ClearCourses({ cohort, linked, close, cleared }: { cohort: strin
       if (!matches || busy) return;
       setBusy(true); setError("");
       try {
-        const response = await competencyRequest<{ cleared: number }>(`${COMPETENCY_API}/courses/clear`, {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cohort, confirm: code.trim() }),
-        });
+        const response = await competencyRequest<{ cleared: number }>(`${COMPETENCY_API}/courses/clear`, jsonPost({ cohort, confirm: code.trim() }));
         cleared(response.cleared);
       } catch (failure) { setError((failure as Error).message); setBusy(false); }
     }}>

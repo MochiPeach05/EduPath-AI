@@ -10,6 +10,7 @@ import {
 import { CheckedForm, DescriptionField } from "../common/CheckedForm";
 import { DESCRIPTION_MAX_WORDS, LONG_DESCRIPTION_MAX_WORDS } from "../common/form-checks";
 import { sortRows, useTableSort, type SortRule } from "../common/table-sort";
+import { confirmedDelete, saveRequest } from "../common/versioned-request";
 
 type TabProps = { canManage: boolean; revision: number; onSaved: () => void };
 type EditorProps<T> = { current: T | null; close: () => void; saved: () => void };
@@ -113,7 +114,7 @@ function GroupDelete({ current, close, saved }: { current: Group; close: () => v
         {empty && <button type="button" className="am-primary am-delete" disabled={busy || !confirmed} onClick={async () => {
           setBusy(true); setError("");
           try {
-            await competencyRequest(`${COMPETENCY_API}/groups/${current.id}`, { method: "DELETE", headers: { "Content-Type": "application/json", "x-version": current.version }, body: JSON.stringify({ confirmed: true }) });
+            await competencyRequest(`${COMPETENCY_API}/groups/${current.id}`, confirmedDelete(current.version));
             saved();
           } catch (failure) { setError((failure as Error).message); }
           finally { setBusy(false); }
@@ -167,11 +168,7 @@ function GroupEditor({ current, close, saved }: EditorProps<Group>) {
       event.preventDefault(); if (submitting.current) return;
       submitting.current = true; setBusy(true); setError("");
       try {
-        await competencyRequest(current ? `${COMPETENCY_API}/groups/${current.id}` : `${COMPETENCY_API}/groups`, {
-          method: current ? "PATCH" : "POST",
-          headers: { "Content-Type": "application/json", ...(current ? { "x-version": current.version } : {}) },
-          body: JSON.stringify(form),
-        }); saved();
+        await competencyRequest(current ? `${COMPETENCY_API}/groups/${current.id}` : `${COMPETENCY_API}/groups`, saveRequest(current, form)); saved();
       } catch (failure) { setError((failure as Error).message); }
       finally { submitting.current = false; setBusy(false); }
     }}>
@@ -288,12 +285,9 @@ export function SkillEditor({ current, revision, groups, close, saved }: EditorP
       if (!canSave) { setError(profiled ? profiledMessage(match?.name ?? form.name.trim()) : "Hãy nhập tên kỹ năng và chọn ít nhất một nhóm năng lực."); return; }
       submitting.current = true; setBusy(true); setError("");
       try {
-        await competencyRequest(current ? `${COMPETENCY_API}/skills/${current.id}` : `${COMPETENCY_API}/skills`, {
-          method: current ? "PATCH" : "POST",
-          headers: { "Content-Type": "application/json", ...(current ? { "x-version": current.version } : {}) },
+        await competencyRequest(current ? `${COMPETENCY_API}/skills/${current.id}` : `${COMPETENCY_API}/skills`,
           // The groups in the order of the list, so the first group is the same whatever the ticking order.
-          body: JSON.stringify({ ...form, groupIds: groupOptions.filter(group => form.groupIds.includes(group.id)).map(group => group.id) }),
-        }); saved();
+          saveRequest(current, { ...form, groupIds: groupOptions.filter(group => form.groupIds.includes(group.id)).map(group => group.id) })); saved();
       } catch (failure) { setError((failure as Error).message); }
       finally { submitting.current = false; setBusy(false); }
     }}>
@@ -406,7 +400,7 @@ function SkillDelete({ current, close, saved }: { current: Skill; close: () => v
       event.preventDefault(); if (!confirmed || submitting.current) return;
       submitting.current = true; setBusy(true); setError("");
       try {
-        await competencyRequest(`${COMPETENCY_API}/skills/${current.id}`, { method: "DELETE", headers: { "Content-Type": "application/json", "x-version": current.version }, body: JSON.stringify({ confirmed: true }) }); saved();
+        await competencyRequest(`${COMPETENCY_API}/skills/${current.id}`, confirmedDelete(current.version)); saved();
       } catch (failure) { setError((failure as Error).message); }
       finally { submitting.current = false; setBusy(false); }
     }}>

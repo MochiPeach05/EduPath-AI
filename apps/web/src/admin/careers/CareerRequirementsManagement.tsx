@@ -8,6 +8,7 @@ import CareerSkillAiSuggestions from "./CareerSkillAiSuggestions";
 import { CheckedForm, DescriptionField } from "../common/CheckedForm";
 import { LONG_DESCRIPTION_MAX_WORDS } from "../common/form-checks";
 import { sortRows, useTableSort, type SortRule } from "../common/table-sort";
+import { confirmedDelete, saveRequest } from "../common/versioned-request";
 
 const endpoint = "/api/admin/careers/requirements";
 const emptyFilters = { q: "", skillId: "", kind: "", priority: "" };
@@ -132,10 +133,8 @@ function RequirementEditor({ current, kind, career, catalog, close, saved }: {
       }
       setBusy(true); setError("");
       try {
-        await careerRequest(current ? `${endpoint}/${current.id}` : endpoint, {
-          method: current ? "PATCH" : "POST", headers: { "Content-Type": "application/json", ...(current ? { "x-version": current.version } : {}) },
-          body: JSON.stringify({ ...form, careerPositionId: career.id, skillId: isSkill && form.skillId !== "new" ? form.skillId : null, skillName: isSkill && form.skillId === "new" ? form.skillName : "" }),
-        }); saved();
+        await careerRequest(current ? `${endpoint}/${current.id}` : endpoint,
+          saveRequest(current, { ...form, careerPositionId: career.id, skillId: isSkill && form.skillId !== "new" ? form.skillId : null, skillName: isSkill && form.skillId === "new" ? form.skillName : "" })); saved();
       } catch (failure) { setError((failure as Error).message); if (isSkill) linked.retry(); }
       finally { setBusy(false); }
     }}>
@@ -182,7 +181,7 @@ function RequirementDelete({ current, close, saved }: { current: CareerRequireme
         <button className="am-outline" disabled={busy} onClick={close}><Icon name="close" /> Hủy</button>
         <button className="am-primary am-delete" disabled={busy} onClick={async () => {
           setBusy(true); setError("");
-          try { await careerRequest(`${endpoint}/${current.id}`, { method: "DELETE", headers: { "Content-Type": "application/json", "x-version": current.version }, body: JSON.stringify({ confirmed: true }) }); saved(); }
+          try { await careerRequest(`${endpoint}/${current.id}`, confirmedDelete(current.version)); saved(); }
           catch (failure) { setError((failure as Error).message); }
           finally { setBusy(false); }
         }}><Icon name="trash" /> {busy ? "Đang xóa…" : "Xác nhận xóa"}</button>

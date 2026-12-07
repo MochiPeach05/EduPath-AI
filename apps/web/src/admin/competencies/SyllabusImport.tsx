@@ -6,6 +6,7 @@ import {
   competencyDate, competencyRequest, SYLLABUS_API, SYLLABUS_MAX_BYTES, syllabusErrorTexts, syllabusFileUrl, syllabusKind, syllabusStateLabels,
   type CompetencyCourse, type SyllabusBatch, type SyllabusDetail, type SyllabusSummary, type SyllabusUploadItem,
 } from "./competency-types";
+import { jsonPost } from "../../shared/json-request";
 
 /*
  * Đề cương chi tiết in "Cấu hình kỹ năng môn học" (AD-SYL-01…07, user 2026-12-03): import one course's or many courses' Word
@@ -95,8 +96,7 @@ export function SyllabusImportDialog({ course, close, saved }: { course?: Compet
     if (busy || !saveable.length) return;
     setPhase("saving"); setError("");
     try {
-      const answer = await competencyRequest<SavedResult>(`${SYLLABUS_API}/uploads/${uploadId}/confirm`,
-        { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const answer = await competencyRequest<SavedResult>(`${SYLLABUS_API}/uploads/${uploadId}/confirm`, jsonPost());
       sent.current = false;
       setResult(answer); setPhase("done");
       saved(answer);

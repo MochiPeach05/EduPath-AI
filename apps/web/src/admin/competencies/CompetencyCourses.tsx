@@ -9,6 +9,7 @@ import CompetencyCourseAi from "./CompetencyCourseAi";
 import { CompetencyBulkAi } from "./CompetencyBulkAi";
 import { sortRows, useTableSort, type SortRule } from "../common/table-sort";
 import { SyllabusCell, SyllabusImportDialog, SyllabusPanel, SyllabusSection } from "./SyllabusImport";
+import { jsonWrite } from "../../shared/json-request";
 
 type Props = { canManage: boolean; revision: number; onSaved: () => void };
 /**
@@ -19,7 +20,7 @@ type Props = { canManage: boolean; revision: number; onSaved: () => void };
 type Mode = "view" | "edit" | "links" | "removeLinks" | "aiLinks" | "syllabus";
 const courseUrl = (id: string) => `${COMPETENCY_API}/courses/${encodeURIComponent(id)}`;
 const putCourse = (detail: CourseDetail, body: { status: "draft" | "active"; links: { skillId: string; weight: number }[]; note: string }) =>
-  competencyRequest(courseUrl(detail.courseId), { method: "PUT", headers: { "Content-Type": "application/json", "x-version": detail.version ?? "new" }, body: JSON.stringify(body) });
+  competencyRequest(courseUrl(detail.courseId), jsonWrite("PUT", body, { "x-version": detail.version ?? "new" }));
 
 // The columns the course list sorts by (table-sort.tsx): Môn học by code, Trạng thái in the order of its states,
 // Kỹ năng / tổng trọng số by the number of skills, Đề cương chi tiết by when it was imported (none last).

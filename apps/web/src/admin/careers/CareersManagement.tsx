@@ -10,6 +10,7 @@ import "./careers.css";
 import { CheckedForm, DescriptionField } from "../common/CheckedForm";
 import { LONG_DESCRIPTION_MAX_WORDS } from "../common/form-checks";
 import { sortRows, useTableSort, type SortRule } from "../common/table-sort";
+import { confirmedDelete, saveRequest } from "../common/versioned-request";
 const endpoint = "/api/admin/careers";
 export default function CareersManagement({
   canManage,
@@ -245,14 +246,7 @@ function Editor({
           try {
             const career = await careerRequest<Career>(
               current ? `${endpoint}/${current.id}` : endpoint,
-              {
-                method: current ? "PATCH" : "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  ...(current ? { "x-version": current.version } : {}),
-                },
-                body: JSON.stringify(form),
-              },
+              saveRequest(current, form),
             );
             saved(career);
           } catch (e) {
@@ -372,14 +366,7 @@ function Delete({
               setBusy(true);
               setError("");
               try {
-                await careerRequest(`${endpoint}/${current.id}`, {
-                  method: "DELETE",
-                  headers: {
-                    "Content-Type": "application/json",
-                    "x-version": current.version,
-                  },
-                  body: JSON.stringify({ confirmed: true }),
-                });
+                await careerRequest(`${endpoint}/${current.id}`, confirmedDelete(current.version));
                 saved();
               } catch (e) {
                 setError((e as Error).message);

@@ -8,6 +8,7 @@ import "./careers.css";
 import { CheckedForm, DescriptionField } from "../common/CheckedForm";
 import { DESCRIPTION_MAX_WORDS } from "../common/form-checks";
 import { sortRows, useTableSort, type SortRule } from "../common/table-sort";
+import { confirmedDelete, saveRequest } from "../common/versioned-request";
 
 const endpoint = "/api/admin/careers/fields";
 // The columns the list sorts by (table-sort.tsx); STT shows the field's number.
@@ -85,11 +86,7 @@ function FieldEditor({ current, close, saved }: { current: CareerField | null; c
     <CheckedForm className="cm-dialog-body cm-form" onSubmit={async event => {
       event.preventDefault(); setBusy(true); setError("");
       try {
-        await careerRequest(current ? `${endpoint}/${current.id}` : endpoint, {
-          method: current ? "PATCH" : "POST",
-          headers: { "Content-Type": "application/json", ...(current ? { "x-version": current.version } : {}) },
-          body: JSON.stringify(form),
-        });
+        await careerRequest(current ? `${endpoint}/${current.id}` : endpoint, saveRequest(current, form));
         saved();
       } catch (failure) { setError((failure as Error).message); }
       finally { setBusy(false); }
@@ -122,7 +119,7 @@ function FieldDelete({ current, close, saved }: { current: CareerField; close: (
         <button className="am-primary am-delete" disabled={busy || inUse} onClick={async () => {
           setBusy(true); setError("");
           try {
-            await careerRequest(`${endpoint}/${current.id}`, { method: "DELETE", headers: { "Content-Type": "application/json", "x-version": current.version }, body: JSON.stringify({ confirmed: true }) });
+            await careerRequest(`${endpoint}/${current.id}`, confirmedDelete(current.version));
             saved();
           } catch (failure) { setError((failure as Error).message); }
           finally { setBusy(false); }
