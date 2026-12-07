@@ -2,8 +2,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ClearCourses, CompetencyBulkAi } from "./CompetencyBulkAi";
-import type { CourseAiBatch, CourseAiStatus } from "./competency-ai";
+import type { CourseAiBatch } from "./competency-ai";
 import type { CompetencyCourse } from "./competency-types";
+import type { AiWorkerStatus } from "../common/ai-jobs";
 
 const liveData = vi.hoisted(() => vi.fn());
 vi.mock("../../shared/use-live-data", () => ({ useLiveData: liveData }));
@@ -11,11 +12,11 @@ vi.mock("../../shared/use-live-data", () => ({ useLiveData: liveData }));
 const course = (code: string, skillCount: number, status?: CompetencyCourse["status"]): CompetencyCourse => ({ id: `id-${code}`, code, name: code, credits: 3, type: "BB",
   block: "", specialty: "", cohorts: ["K30"], status: status ?? (skillCount ? "active" : "missing"), configId: null, version: null, skillCount,
   totalWeight: skillCount ? 1 : 0, mergedFrom: [] });
-const online: CourseAiStatus = { enabled: true, worker: { online: true, supportsSuggestions: true, seenAt: "2026-10-17T05:00:00.000Z" } };
+const online: AiWorkerStatus = { enabled: true, worker: { online: true, supportsSuggestions: true, seenAt: "2026-10-17T05:00:00.000Z" } };
 const pendingBatch: CourseAiBatch = { id: "b1", createdAt: "2026-10-17T05:00:00.000Z", total: 1, queued: 1, processing: 0, completed: 0, failed: 0, cancelled: 0,
   applied: 0, ready: 0, items: [] };
 
-function render(batch: CourseAiBatch | null, items: CompetencyCourse[] = [course("A", 4), course("B", 2), course("C", 0)], status: CourseAiStatus = online, cohort = "K30") {
+function render(batch: CourseAiBatch | null, items: CompetencyCourse[] = [course("A", 4), course("B", 2), course("C", 0)], status: AiWorkerStatus = online, cohort = "K30") {
   liveData.mockImplementation((url: string) => url.includes("/courses?") ? { data: { items }, error: null, loading: false }
     : url.endsWith("/status") ? { data: status, error: null, loading: false }
       : { data: { batch }, error: null, loading: false });

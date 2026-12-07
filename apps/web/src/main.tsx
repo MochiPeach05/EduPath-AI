@@ -1,3 +1,8 @@
+// First on purpose: the production build has always applied the record styles ahead of every other start-up
+// stylesheet (they shipped as their own file, linked before the main one). Rules of the same specificity in the
+// admin and portal sheets therefore win over them, e.g. where "Hồ sơ sinh viên" shows a transcript; importing
+// the sheet here keeps that order whichever way the bundler groups the modules.
+import "./student/common/student-records.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";

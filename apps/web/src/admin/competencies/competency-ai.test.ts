@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyLinkItems, batchProgress, batchPending, failureMessage, linkRows, noMatchCourses, skipReason, validateLinkRows, type CourseAiBatch, type CourseAiItem } from "./competency-ai";
+import { applyLinkItems, batchProgress, batchPending, linkRows, noMatchCourses, skipReason, validateLinkRows, type CourseAiBatch, type CourseAiItem } from "./competency-ai";
 
 const item = (patch: Partial<CourseAiItem>): CourseAiItem => ({
   index: 0, skillId: "s-web", skillName: "Lập trình web", groupId: "g-core", groupName: "Chuyên môn", hasProfile: true,
@@ -80,9 +80,7 @@ describe("whole-program run", () => {
       { key: "course-D", code: "D", name: "Sinh học đại cương" }]);
   });
 
-  it("explains failures and skipped courses in the admin's words", () => {
-    expect(failureMessage("worker_timeout")).toContain("chưa xử lý xong");
-    expect(failureMessage("other")).toBe("Chưa tạo được đề xuất.");
+  it("explains skipped courses in the admin's words", () => {
     expect(skipReason("course_already_linked")).toBe("đã có liên kết kỹ năng");
     expect(skipReason("x")).toBe("không lưu được");
   });

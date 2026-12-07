@@ -10,9 +10,10 @@ import {
   type AutoMailState, type EmailProblem, type EmailStats, type MailSender, type NotificationSetting, type RecipientStudent,
 } from "../../shared/notification-types";
 import { nameInitials } from "../../shared/person-name";
-import { SESSION_EXPIRED_EVENT, adminErrorText } from "../common/admin-errors";
+import { adminErrorText } from "../common/admin-errors";
 import { formatVnDateTime } from "../../shared/display-format";
 import { supportEmail } from "../../public-pages/public-information";
+import { announceSessionExpired } from "../../core/auth-api";
 import "../curricula/curricula.css";
 import "../careers/careers.css";
 import "./announcements.css";
@@ -91,7 +92,7 @@ async function announcementRequest<T>(path: string, init: RequestInit = {}): Pro
     if ((error as { name?: unknown } | null)?.name === "AbortError") throw error;
     throw new AnnouncementRequestError("network", 0);
   }
-  if (response.status === 401) window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  if (response.status === 401) announceSessionExpired();
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: string; code?: unknown };
     throw new AnnouncementRequestError(body.error ?? (response.status === 403 ? "forbidden" : "request_failed"), response.status, plainCode(body.code));

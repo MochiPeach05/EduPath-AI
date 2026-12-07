@@ -1,7 +1,7 @@
 import { canAccessAdmin } from "../core/types";
 import { useCallback, useEffect, useState } from "react";
 import EduPathBrand from "../shared/EduPathBrand";
-import { beginMicrosoftLogin, logout } from "../core/auth-api";
+import { beginMicrosoftLogin, logout, SESSION_EXPIRED_EVENT } from "../core/auth-api";
 import type { AuthenticatedUser } from "../core/types";
 import "./admin.css";
 import AdminWorkspace from "./AdminWorkspace";
@@ -83,11 +83,11 @@ export default function AdminPortal() {
     };
     window.addEventListener("pageshow", onPageShow);
     const onSessionExpired = () => { setBusy(false); setAttempt((value) => value + 1); };
-    window.addEventListener("edupath-session-expired", onSessionExpired);
+    window.addEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
     return () => {
       controller.abort();
       window.removeEventListener("pageshow", onPageShow);
-      window.removeEventListener("edupath-session-expired", onSessionExpired);
+      window.removeEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
     };
   }, [attempt]);
 

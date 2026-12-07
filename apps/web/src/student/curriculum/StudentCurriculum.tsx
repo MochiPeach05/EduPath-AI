@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveFilters } from "../../shared/use-live-filters";
 import {
   courseKind,
@@ -34,6 +34,7 @@ import {
 import { useLiveData } from "../../shared/use-live-data";
 import type { Transcript } from "../transcript/StudentTranscript";
 import { searchTerm } from "../../shared/text";
+import { useModalDialog } from "../../shared/use-modal-dialog";
 import "./student-curriculum.css";
 
 const endpoint = "/api/student/curricula";
@@ -470,29 +471,17 @@ export function CourseDetail({
   onClose: () => void;
   onCourse: (course: StudentCourse) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null),
-    opener = useRef<HTMLElement | null>(null),
+  const modal = useModalDialog(onClose),
     heading = useRef<HTMLHeadingElement>(null);
-  useLayoutEffect(() => {
-    opener.current = document.activeElement as HTMLElement;
-    dialog.current?.showModal();
-    return () => {
-      dialog.current?.close();
-      if (opener.current?.isConnected) opener.current.focus();
-    };
-  }, []);
   useEffect(() => {
     heading.current?.focus();
   }, [course]);
   return (
     <dialog
-      ref={dialog}
+      ref={modal.ref}
       className="sc-dialog"
       aria-labelledby="student-course-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
+      onCancel={modal.onCancel}
     >
       <header>
         <div>

@@ -1,15 +1,15 @@
-import { useLayoutEffect, useRef } from "react";
 import { Icon } from "../common/student-icons";
 import { CAREER_GUIDANCE_API, FIT_SCORE_LABEL, FIT_STEP, fitScoreText, hasFit, reassessedOf, type GuidanceCareer, type GuidanceResponse } from "./career-guidance-data";
 import { meaningClass } from "../../shared/display-format";
 import { fitMeaning } from "../competency/student-competency-data";
+import { announceSessionExpired } from "../../core/auth-api";
 
 // The target vị trí nghề nghiệp, shared by Định hướng nghề nghiệp and the "Đổi vị trí nghề nghiệp mục tiêu" popup of Khoảng trống kỹ năng
 // (user 2026-11-17): reading the fits (and the plain list of the popup), saving the target, and the fit's score, badge and target tag.
 
 export async function readGuidance(): Promise<GuidanceResponse> {
   const response = await fetch(CAREER_GUIDANCE_API, { credentials: "include", cache: "no-store" });
-  if (response.status === 401) window.dispatchEvent(new Event("edupath-session-expired"));
+  if (response.status === 401) announceSessionExpired();
   if (!response.ok) throw new Error("Chưa tải được thông tin định hướng nghề nghiệp. Vui lòng thử lại.");
   return response.json() as Promise<GuidanceResponse>;
 }
@@ -20,7 +20,7 @@ export type CareerListItem = { id: string; nameVi: string; nameEn: string; categ
 /** Every vị trí nghề nghiệp of the catalog, without computing any fit (user 2026-11-17: the fit belongs to Định hướng nghề nghiệp). */
 export async function readCareerList(): Promise<CareerListItem[]> {
   const response = await fetch("/api/student/careers", { credentials: "include", cache: "no-store" });
-  if (response.status === 401) window.dispatchEvent(new Event("edupath-session-expired"));
+  if (response.status === 401) announceSessionExpired();
   if (!response.ok) throw new Error("Chưa tải được danh sách vị trí nghề nghiệp. Vui lòng thử lại.");
   const body = await response.json() as { items?: CareerListItem[] };
   return (body.items ?? []).map(({ id, nameVi, nameEn, categoryName }) => ({ id, nameVi, nameEn, categoryName: categoryName ?? null }));
@@ -33,7 +33,7 @@ export async function saveTarget(careerId: string): Promise<{ reassessed: boolea
   });
   const body = await response.json().catch(() => ({})) as { error?: string };
   if (response.ok) return { reassessed: reassessedOf(body) };
-  if (response.status === 401) window.dispatchEvent(new Event("edupath-session-expired"));
+  if (response.status === 401) announceSessionExpired();
   throw new Error(body.error === "career_unavailable" ? "Vị trí này vừa bị xóa khỏi danh mục. Hãy chọn vị trí nghề nghiệp khác."
     : "Chưa lưu được vị trí nghề nghiệp mục tiêu. Vui lòng thử lại.");
 }
@@ -63,15 +63,3 @@ export function FitScore({ career, named = false }: { career: GuidanceCareer; na
  */
 export const TargetTag = ({ action = false }: { action?: boolean }) =>
   <span className={`cg-target-tag${action ? " cg-target-tag-action" : ""}`}><Icon name="check" />Vị trí nghề nghiệp mục tiêu</span>;
-
-/** A modal that opens over the page, gives focus back to what opened it, and closes with Esc through onClose. */
-export function useModal() {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const element = dialog.current;
-    element?.showModal();
-    return () => { element?.close(); if (opener?.isConnected) opener.focus(); };
-  }, []);
-  return dialog;
-}

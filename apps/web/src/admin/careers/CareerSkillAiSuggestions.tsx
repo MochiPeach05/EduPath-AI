@@ -1,18 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Modal, Status, useData } from "../common/admin-ui";
 import { modelLabel, modelPlace } from "../../shared/ai-model";
 import { Icon, RequiredLabel } from "../common/admin-account-shared";
 import type { Career, CareerRequirement, CareerSkill } from "./career-types";
 import {
-  CAREER_AI_API, CareerAiError, DESCRIPTION_MAX, POLL_STATUS_MS, POLL_SUGGESTION_MS, SKILL_NAME_MAX, TITLE_MAX,
-  applyItems, careerAiRequest, failureMessage, hasEdits, isPending, jsonPost,
-  rowSkillName, rowsFromSuggestion, similarLinkedSkillOf, validateRows, workerLine,
-  type CareerAiStatus, type CareerAiSuggestion, type LinkedSkill, type SuggestionRow,
+  CAREER_AI_API, CareerAiError, DESCRIPTION_MAX, SKILL_NAME_MAX, TITLE_MAX,
+  applyItems, careerAiErrorCode, careerAiRequest, hasEdits,
+  rowSkillName, rowsFromSuggestion, similarLinkedSkillOf, validateRows,
+  type CareerAiSuggestion, type LinkedSkill, type SuggestionRow,
 } from "./career-ai-suggestions";
-import { formatElapsed, formatVnDateTime } from "../../shared/display-format";
+import { failureMessage, type AiWorkerStatus } from "../common/ai-jobs";
+import { Elapsed, WorkerLine } from "../common/AiJobParts";
+import { useAiSuggestion, type SuggestionBusy as Busy } from "../common/use-ai-suggestion";
+import { formatVnDateTime } from "../../shared/display-format";
+import { jsonPost } from "../../shared/json-request";
 
 const requirementsEndpoint = "/api/admin/careers/requirements";
-type Busy = "create" | "cancel" | "apply" | null;
 
 /** "Tạo liên kết kỹ năng (AI)": ask the local AI for skills of one career, review them, save only what is kept. */
 export default function CareerSkillAiSuggestions({ career, catalog, close, saved }: {
@@ -20,89 +23,26 @@ export default function CareerSkillAiSuggestions({ career, catalog, close, saved
   catalog: ReturnType<typeof useData<{ items: CareerSkill[] }>>;
   close: () => void; saved: () => void;
 }) {
-  const liveStatus = useData<CareerAiStatus>(`${CAREER_AI_API}/status`);
+  const liveStatus = useData<AiWorkerStatus>(`${CAREER_AI_API}/status`);
   const latest = useData<{ suggestion: CareerAiSuggestion | null }>(`${CAREER_AI_API}/latest?${new URLSearchParams({ careerPositionId: career.id })}`);
   const linkedUrl = `${requirementsEndpoint}?${new URLSearchParams({ careerPositionId: career.id, kind: "skill" })}`;
   const liveLinked = useData<{ items: CareerRequirement[] }>(linkedUrl);
-  // Values polled or returned by a write replace the first loads.
-  const [polledStatus, setPolledStatus] = useState<CareerAiStatus | null>(null);
-  const [current, setCurrent] = useState<CareerAiSuggestion | null | undefined>(undefined);
+  const { latestFailed, statusLoading, worker, suggestion, view, busy, setBusy, error, create, cancel } = useAiSuggestion({
+    api: CAREER_AI_API, liveStatus, latest, createBody: { careerPositionId: career.id }, request: careerAiRequest, codeOf: careerAiErrorCode,
+  });
+  // The links read again before a save replace the first load.
   const [freshLinked, setFreshLinked] = useState<CareerRequirement[] | null>(null);
-  const [busy, setBusy] = useState<Busy>(null);
-  const [error, setError] = useState("");
-  const status = polledStatus ?? liveStatus.data;
-  const suggestion = current !== undefined ? current : latest.data?.suggestion ?? null;
   const linkedItems = freshLinked ?? liveLinked.data?.items ?? null;
-  const pending = isPending(suggestion?.status);
-  const suggestionId = suggestion?.id ?? null;
-  const suggestionStatus = suggestion?.status ?? null;
-  const view = latest.loading && current === undefined ? "loading"
-    : !suggestion || suggestion.status === "cancelled" ? "intro"
-      : pending ? "waiting" : suggestion.status === "failed" ? "failed" : "completed";
-
-  useEffect(() => {
-    if (!suggestionId || !isPending(suggestionStatus)) return;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      try {
-        const next = await careerAiRequest<{ suggestion: CareerAiSuggestion }>(`${CAREER_AI_API}/${encodeURIComponent(suggestionId)}`, { signal: controller.signal });
-        if (controller.signal.aborted) return;
-        if (next.suggestion.status !== suggestionStatus) { setCurrent(next.suggestion); return; }
-      } catch (failure) {
-        // A suggestion that no longer exists is never polled again; any other failure keeps the last state.
-        if (!controller.signal.aborted && failure instanceof CareerAiError && failure.code === "suggestion_not_found") { setCurrent(null); return; }
-      }
-      if (!controller.signal.aborted) timer = setTimeout(() => void poll(), POLL_SUGGESTION_MS);
-    };
-    timer = setTimeout(() => void poll(), POLL_SUGGESTION_MS);
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, [suggestionId, suggestionStatus]);
-
-  useEffect(() => {
-    if (view === "completed") return;
-    const controller = new AbortController();
-    const timer = setInterval(() => {
-      careerAiRequest<CareerAiStatus>(`${CAREER_AI_API}/status`, { signal: controller.signal })
-        .then((next) => { if (!controller.signal.aborted) setPolledStatus(next); })
-        .catch(() => { /* keep the last known worker state */ });
-    }, POLL_STATUS_MS);
-    return () => { controller.abort(); clearInterval(timer); };
-  }, [view]);
-
-  const create = async () => {
-    setBusy("create"); setError("");
-    try {
-      const response = await careerAiRequest<{ suggestion: CareerAiSuggestion }>(CAREER_AI_API, jsonPost({ careerPositionId: career.id }));
-      setCurrent(response.suggestion);
-    } catch (failure) { setError((failure as Error).message); }
-    finally { setBusy(null); }
-  };
-  const cancel = async () => {
-    if (!suggestion) return;
-    setBusy("cancel"); setError("");
-    try {
-      const response = await careerAiRequest<{ suggestion: CareerAiSuggestion }>(`${CAREER_AI_API}/${encodeURIComponent(suggestion.id)}/cancel`, jsonPost({}));
-      setCurrent(response.suggestion);
-    } catch (failure) {
-      setError((failure as Error).message);
-      // Finished meanwhile: show what the job ended with.
-      if (failure instanceof CareerAiError && failure.code === "suggestion_not_active") {
-        careerAiRequest<{ suggestion: CareerAiSuggestion }>(`${CAREER_AI_API}/${encodeURIComponent(suggestion.id)}`).then((next) => setCurrent(next.suggestion)).catch(() => {});
-      }
-    } finally { setBusy(null); }
-  };
   const refreshLinked = async () => {
     const response = await careerAiRequest<{ items: CareerRequirement[] }>(linkedUrl);
     setFreshLinked(response.items);
     return response.items;
   };
 
-  const worker = workerLine(status);
   return <Modal title="Tạo liên kết kỹ năng (AI)" onClose={close} busy={busy !== null}>
     <div className="cm-dialog-body cm-form cai-body">
       {view === "loading" && <Status {...latest} />}
-      {latest.error && current === undefined && <Status {...latest} />}
+      {latestFailed && <Status {...latest} />}
       {view === "intro" && !latest.error && <>
         <div className="cai-intro">
           <span className="cai-intro-icon" aria-hidden="true"><Icon name="spark" /></span>
@@ -111,7 +51,7 @@ export default function CareerSkillAiSuggestions({ career, catalog, close, saved
             <p>AI đọc tên, mô tả vị trí nghề nghiệp, lĩnh vực và danh mục kỹ năng để gợi ý kỹ năng còn thiếu. AI không nhận dữ liệu sinh viên. Kết quả chỉ là gợi ý: bạn chọn, sửa rồi mới lưu.</p>
           </div>
         </div>
-        <WorkerLine line={worker} loading={liveStatus.loading && !status} />
+        <WorkerLine line={worker} loading={statusLoading} />
         {error && <p className="admin-error" role="alert">{error}</p>}
         <div className="cm-actions cm-dialog-actions">
           <button type="button" className="am-outline" disabled={busy !== null} onClick={close}><Icon name="close" /> Hủy</button>
@@ -154,16 +94,6 @@ export default function CareerSkillAiSuggestions({ career, catalog, close, saved
       />}
     </div>
   </Modal>;
-}
-
-function WorkerLine({ line, loading }: { line: ReturnType<typeof workerLine>; loading: boolean }) {
-  return <p className={`cai-worker cai-worker-${line.tone}`}><span aria-hidden="true" />{loading ? "Đang kiểm tra máy AI…" : line.text}</p>;
-}
-
-function Elapsed({ since }: { since: string }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
-  return <span className="cai-elapsed" aria-label={`Đã chạy ${formatElapsed(since, now)}`}>{formatElapsed(since, now)}</span>;
 }
 
 function Review({ suggestion, career, catalog, linked, linkedState, refreshLinked, busy, setBusy, createError, canCreate, regenerate, close, saved }: {

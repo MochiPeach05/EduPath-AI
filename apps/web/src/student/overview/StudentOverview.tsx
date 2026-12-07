@@ -9,6 +9,8 @@ import { failedRoadmapText, previousRoadmapNote } from "../roadmap/student-roadm
 import { Icon } from "../common/student-icons";
 import StudentTranscript from "../transcript/StudentTranscript";
 import { SpecialtyForm, specialtyOptions } from "../common/SpecialtyChoice";
+import { announceSessionExpired } from "../../core/auth-api";
+import { useFrameWidth } from "../../shared/use-frame-width";
 import "./student-overview.css";
 
 // Tổng quan (STU-PROG-01…03, 2026-10-30; user: "Ok triển khai đi" on the approved preview
@@ -402,26 +404,6 @@ function SkillsCard({ data, navigate }: { data: OverviewResponse; navigate: Navi
 }
 
 const CHART = { width: 560, height: 230, left: 36, right: 82, top: 14, bottom: 44 };
-/**
- * The width a chart frame has on screen (ResizeObserver), so the SVG is drawn at that width and its text keeps the
- * page's sizes: scaled from a fixed 560-wide drawing, the axis read about 7 px in a narrow column (user 2026-10-30:
- * "chú thích tối thiểu 12px"). null before the first measure and where nothing can measure (server rendering, tests).
- */
-function useFrameWidth(): [(element: HTMLDivElement | null) => void, number | null] {
-  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
-  const [width, setWidth] = useState<number | null>(null);
-  useEffect(() => {
-    if (!frame || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver((entries) => {
-      const next = Math.round(entries[0]?.contentRect.width ?? 0);
-      if (next > 0) setWidth(next);
-    });
-    observer.observe(frame);
-    return () => observer.disconnect();
-  }, [frame]);
-  return [setFrame, width];
-}
-
 function GpaChart({ data, openTranscript }: { data: OverviewResponse; openTranscript: () => void }) {
   const [hover, setHover] = useState<number | null>(null);
   const [frameRef, frameWidth] = useFrameWidth();
@@ -664,7 +646,7 @@ export function OverviewDashboard({ data, navigate, openTranscript }: { data: Ov
 async function readOverview(signal: AbortSignal): Promise<OverviewResponse> {
   const response = await fetch(OVERVIEW_API, { credentials: "include", cache: "no-store", signal });
   if (response.status === 401) {
-    window.dispatchEvent(new Event("edupath-session-expired"));
+    announceSessionExpired();
     throw new Error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
   }
   if (!response.ok) throw new Error("Chưa tải được trang Tổng quan. Vui lòng thử lại.");

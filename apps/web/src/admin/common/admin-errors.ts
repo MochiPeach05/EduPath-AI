@@ -4,8 +4,7 @@
 // it, nothing was found, the data changed meanwhile, or the server failed. A 401 also tells the portal, which checks the
 // session again (AdminPortal, StudentWorkspace).
 
-/** Sent on window when a request finds the session ended (HTTP 401). */
-export const SESSION_EXPIRED_EVENT = "edupath-session-expired";
+import { announceSessionExpired } from "../../core/auth-api";
 
 /** The texts by what happened, for responses without a code the screen knows. */
 export const ADMIN_ERROR_TEXTS = {
@@ -92,7 +91,7 @@ export async function readAdminResponse<T>(response: Response, texts: Readonly<R
     // A page instead of data (a proxy's error page): the server did not answer as it should.
     catch { throw new AdminRequestError(ADMIN_ERROR_TEXTS.server, response.status); }
   }
-  if (response.status === 401 && typeof window !== "undefined") window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  if (response.status === 401 && typeof window !== "undefined") announceSessionExpired();
   const body = asBody(await response.json().catch(() => ({}))) as Record<string, unknown>;
   throw new AdminRequestError(adminErrorText(response.status, body, texts, options), response.status, errorCodeOf(body), body);
 }

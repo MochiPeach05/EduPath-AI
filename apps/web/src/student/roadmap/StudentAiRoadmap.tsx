@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { decimalText, formatVnDateTime } from "../../shared/display-format";
+import { useElapsed } from "../../shared/use-elapsed";
 import { Icon } from "../common/student-icons";
 import { useLiveData } from "../../shared/use-live-data";
 import {
@@ -12,6 +13,7 @@ import { nextTermOffer, type StudyPlanContext } from "./study-plan-data";
 import { isAdvisorView } from "../common/advisor-view";
 import { ActingConfirmDialog, roadmapConfirm } from "../common/acting-confirm";
 import { SURVEY_PAGE_HREF } from "../survey/profile-survey";
+import { announceSessionExpired } from "../../core/auth-api";
 import "./student-roadmap.css";
 
 /**
@@ -38,7 +40,7 @@ function OfferLine({ code, planContext }: { code: string; planContext: PlanConte
 async function readRoadmap(response: Response): Promise<RoadmapResponse> {
   const data = await response.json().catch(() => null) as { error?: string } | null;
   if (!response.ok) {
-    if (response.status === 401) window.dispatchEvent(new Event("edupath-session-expired"));
+    if (response.status === 401) announceSessionExpired();
     throw new Error(requestErrorMessage(data?.error));
   }
   return normalizeRoadmapResponse(data);
@@ -50,7 +52,7 @@ async function postRoadmap(): Promise<Roadmap | null> {
   });
   const data = await response.json().catch(() => ({})) as { error?: string; roadmap?: unknown };
   if (!response.ok) {
-    if (response.status === 401) window.dispatchEvent(new Event("edupath-session-expired"));
+    if (response.status === 401) announceSessionExpired();
     throw new Error(requestErrorMessage(data.error));
   }
   return normalizeRoadmap(data.roadmap);
@@ -122,10 +124,7 @@ function useRoadmap() {
 }
 
 function Elapsed({ since }: { since: string }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
-  const seconds = Math.max(0, Math.floor((now - new Date(since).getTime()) / 1000)) || 0;
-  return <span className="rm-elapsed"><span className="sr-only">Đã chạy </span>{String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}</span>;
+  return <span className="rm-elapsed"><span className="sr-only">Đã chạy </span>{useElapsed(since)}</span>;
 }
 
 /* ---------------------------------------------------------------- sections */

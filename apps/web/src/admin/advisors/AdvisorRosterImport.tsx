@@ -3,7 +3,7 @@ import { Modal } from "../common/admin-ui";
 import { Icon } from "../common/admin-account-shared";
 import { sortRows, useTableSort, type SortRule } from "../common/table-sort";
 import {
-  IMPORT_STATUS_TEXT, advisorFileProblem, advisorRequest, forgetChosenFile, importNothingText, readWorkbook, uploadWorkbook, type ChosenWorkbook,
+  IMPORT_STATUS_TEXT, advisorFileProblem, advisorRequest, forgetChosenFile, importNothingText, readWorkbook, rowsText, uploadWorkbook, type ChosenWorkbook,
 } from "./advisor-admin";
 import {
   rosterImportUrl, rosterImportableCount, rosterStudentUrl, rosterSummaryText, rosterTemplateUrl, type RosterImportItem, type RosterImportPreview,
@@ -18,18 +18,6 @@ import "./advisors.css";
 // tệp Excel → 2. Xem trước và rà soát (each student: add, update, unchanged or error, with the row and the column of each
 // problem) → 3. Xác nhận import. The tệp is read once and the same bytes are previewed and imported (advisor-admin.ts
 // readWorkbook); choosing the edited tệp again previews it again. Contract: advisor-roster-types.ts.
-
-/** "6–9, 12": three rows or more in a row are written as a range. */
-export function rowsText(rows: readonly number[]): string {
-  const parts: string[] = [];
-  for (let start = 0; start < rows.length;) {
-    let end = start;
-    while (end + 1 < rows.length && rows[end + 1] === rows[end]! + 1) end++;
-    parts.push(end - start >= 2 ? `${rows[start]}–${rows[end]}` : rows.slice(start, end + 1).join(", "));
-    start = end + 1;
-  }
-  return parts.join(", ");
-}
 
 // A preview is read for its errors first: Lỗi, then what changes, then what stays.
 const previewSort: Record<string, SortRule<RosterImportItem>> = {

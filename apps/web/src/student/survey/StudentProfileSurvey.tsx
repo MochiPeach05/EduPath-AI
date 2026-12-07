@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { Icon } from "../common/student-icons";
 import { isValidConsent, policyVersion, surveyPolicyHref } from "../../public-pages/public-information";
 import {
@@ -10,6 +10,8 @@ import { interestLabels } from "./profile-interests";
 import { formatUpdatedAt } from "../transcript/student-overview-data";
 import { isAdvisorView } from "../common/advisor-view";
 import { ActingConfirmDialog, surveyConfirm } from "../common/acting-confirm";
+import { DeleteConfirmDialog } from "../common/DeleteConfirmDialog";
+import { announceSessionExpired } from "../../core/auth-api";
 import "./profile-survey.css";
 
 // "Khảo sát nhanh" on Định hướng nghề nghiệp (2026-11-14, plan "Một bước để bắt đầu"; the advisor: the old survey was too
@@ -33,29 +35,14 @@ async function send<T>(action: SurveyAction, init: RequestInit & { consent?: boo
   }
   const body = await response.json().catch(() => ({})) as { error?: string };
   if (!response.ok) {
-    if (response.status === 401) window.dispatchEvent(new Event("edupath-session-expired"));
+    if (response.status === 401) announceSessionExpired();
     throw new Error(surveyErrorMessage(body.error, response.status, action));
   }
   return body as T;
 }
 
-function DeleteSurveyDialog({ busy, error, onClose, onConfirm }: { busy: boolean; error: string; onClose: () => void; onConfirm: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const element = dialog.current;
-    element?.showModal();
-    return () => { element?.close(); if (opener?.isConnected) opener.focus(); };
-  }, []);
-  return <dialog ref={dialog} className="sr-confirm-dialog" aria-labelledby="delete-survey-title" aria-busy={busy} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
-    <h2 id="delete-survey-title">Xóa câu trả lời khảo sát</h2>
-    <p>Xóa toàn bộ câu trả lời Khảo sát nhanh? Các lộ trình AI đã tạo cũng sẽ bị xóa. Bạn vẫn dùng được mọi trang và vẫn tạo được lộ trình mới khi không có khảo sát.</p>
-    {error && <p className="sr-error" role="alert">{error}</p>}
-    <div className="sr-actions sr-form-actions">
-      <button type="button" className="sr-secondary" disabled={busy} onClick={onClose} autoFocus>Hủy</button>
-      <button type="button" className="sw-primary sr-delete-confirm" disabled={busy} onClick={onConfirm}>{busy ? "Đang xóa…" : "Xác nhận xóa"}</button>
-    </div>
-  </dialog>;
+function DeleteSurveyDialog(props: { busy: boolean; error: string; onClose: () => void; onConfirm: () => void }) {
+  return <DeleteConfirmDialog id="delete-survey-title" title="Xóa câu trả lời khảo sát" {...props}>Xóa toàn bộ câu trả lời Khảo sát nhanh? Các lộ trình AI đã tạo cũng sẽ bị xóa. Bạn vẫn dùng được mọi trang và vẫn tạo được lộ trình mới khi không có khảo sát.</DeleteConfirmDialog>;
 }
 
 /** What the card shows besides the stored answers: the form or the summary, and the form's draft and messages. */

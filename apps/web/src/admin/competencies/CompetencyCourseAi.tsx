@@ -7,11 +7,15 @@ import {
 } from "./competency-types";
 import {
   AI_COMPUTING_MESSAGE, COMPETENCY_AI_API, SKILL_NAME_MAX,
-  aiRequest, applyLinkItems, failureMessage, jsonPost, linkRows, validateLinkRows,
+  aiErrorCode, aiRequest, applyLinkItems, linkRows, validateLinkRows,
   type CourseAiSuggestion, type LinkRow,
 } from "./competency-ai";
-import { Elapsed, ReviewHead, WorkerLine } from "./CompetencyAiParts";
-import { useCompetencySuggestion, type SuggestionBusy as Busy } from "./use-competency-suggestion";
+import { failureMessage, type AiWorkerStatus } from "../common/ai-jobs";
+import { Elapsed, WorkerLine } from "../common/AiJobParts";
+import { useAiSuggestion, type SuggestionBusy as Busy } from "../common/use-ai-suggestion";
+import { modelLabel, modelPlace } from "../../shared/ai-model";
+import { formatVnDateTime } from "../../shared/display-format";
+import { jsonPost } from "../../shared/json-request";
 import "../careers/careers.css";
 
 type Props = { course: CompetencyCourse; close: () => void; saved: () => void };
@@ -24,8 +28,11 @@ type Props = { course: CompetencyCourse; close: () => void; saved: () => void };
 export default function CompetencyCourseAi({ course, close, saved }: Props) {
   const mode = "links";
   const query = new URLSearchParams({ courseId: course.id, mode });
-  const { latest, latestFailed, statusLoading, worker, suggestion, view, busy, setBusy, error, create, cancel } =
-    useCompetencySuggestion(`${COMPETENCY_AI_API}/latest?${query}`, COMPETENCY_AI_API, { courseId: course.id, mode });
+  const liveStatus = useCompetencyData<AiWorkerStatus>(`${COMPETENCY_AI_API}/status`);
+  const latest = useCompetencyData<{ suggestion: CourseAiSuggestion | null }>(`${COMPETENCY_AI_API}/latest?${query}`);
+  const { latestFailed, statusLoading, worker, suggestion, view, busy, setBusy, error, create, cancel } = useAiSuggestion({
+    api: COMPETENCY_AI_API, liveStatus, latest, createBody: { courseId: course.id, mode }, request: aiRequest, codeOf: aiErrorCode,
+  });
 
   return <Modal title={`Tạo liên kết kỹ năng (AI) · ${course.code}`} onClose={close} busy={busy !== null}>
     <div className="cm-dialog-body cm-form cai-body">
@@ -147,4 +154,12 @@ function LinksReview({ suggestion, course, busy, setBusy, createError, canCreate
       </div>
     </div>
   </>;
+}
+
+function ReviewHead({ suggestion, heading, text }: { suggestion: CourseAiSuggestion; heading: string; text: string }) {
+  return <div className="cai-review-head">
+    <h3>{heading}</h3>
+    <p className="cai-muted">{text}</p>
+    <p className="cai-meta">Gợi ý bởi {suggestion.model ? modelLabel(suggestion.model) : "mô hình AI"} {modelPlace(suggestion.model)} · {formatVnDateTime(suggestion.completedAt)}</p>
+  </div>;
 }

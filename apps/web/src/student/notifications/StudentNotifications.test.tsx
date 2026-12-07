@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   NotificationDetail, NotificationItem, NotificationsPanel, NOTIFICATION_FILTERS, badgeText, bellLabel, emptyNotificationsText,
-  notificationErrorText, notificationExcerpt, notificationTime, notificationsApi, portalLink,
+  notificationErrorText, notificationExcerpt, notificationTime, notificationsApi,
 } from "./StudentNotifications";
 import type { StudentNotification } from "../../shared/notification-types";
 
@@ -34,10 +34,7 @@ describe("bell texts", () => {
     expect(notificationTime("không phải ngày", now)).toBe("");
   });
 
-  it("follows only portal pages and lists the filters in the user's order", () => {
-    expect(portalLink("#roadmap")).toBe("#roadmap");
-    expect(portalLink("https://example.com")).toBeNull();
-    expect(portalLink(null)).toBeNull();
+  it("lists the filters in the user's order", () => {
     expect(NOTIFICATION_FILTERS.map((item) => item.label)).toEqual(["Tất cả", "Chưa đọc", "Cảnh báo", "Kết quả AI", "Từ Khoa", "Hệ thống"]);
   });
 

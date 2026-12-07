@@ -2,22 +2,23 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import CompetencyCourseAi from "./CompetencyCourseAi";
-import type { CourseAiItem, CourseAiStatus, CourseAiSuggestion } from "./competency-ai";
+import type { CourseAiItem, CourseAiSuggestion } from "./competency-ai";
 import type { CompetencyCourse } from "./competency-types";
+import type { AiWorkerStatus } from "../common/ai-jobs";
 
 const liveData = vi.hoisted(() => vi.fn());
 vi.mock("../../shared/use-live-data", () => ({ useLiveData: liveData }));
 
 const course: CompetencyCourse = { id: "c-web2", code: "71ITSE40103", name: "Lập trình web nâng cao", credits: 3, type: "BB", block: "Chuyên ngành", specialty: "",
   cohorts: ["K99"], status: "draft", configId: "cfg", version: "v1", skillCount: 2, totalWeight: 0, mergedFrom: [] };
-const online: CourseAiStatus = { enabled: true, worker: { online: true, supportsSuggestions: true, seenAt: "2026-10-16T05:00:00.000Z" } };
+const online: AiWorkerStatus = { enabled: true, worker: { online: true, supportsSuggestions: true, seenAt: "2026-10-16T05:00:00.000Z" } };
 const item = (patch: Partial<CourseAiItem>): CourseAiItem => ({ index: 0, skillId: "s-web", skillName: "Lập trình web", groupId: "g1", groupName: "Chuyên môn",
   hasProfile: true, isNewSkill: false, alreadyLinked: false, percent: null, reason: "Học phần dạy trực tiếp.", ...patch });
 const suggestion = (patch: Partial<CourseAiSuggestion>): CourseAiSuggestion => ({ id: "sug-1", courseId: course.id, courseCode: course.code, mode: "links", batchId: null,
   status: "completed", errorCode: null, createdAt: "2026-10-16T05:00:00.000Z", updatedAt: "2026-10-16T05:00:40.000Z", completedAt: "2026-10-16T05:00:40.000Z",
   appliedAt: null, model: "gemma4:e4b", promptVersion: "comp-link-v1", items: [], stale: false, ...patch });
 
-function render(latest: CourseAiSuggestion | null, status: CourseAiStatus = online) {
+function render(latest: CourseAiSuggestion | null, status: AiWorkerStatus = online) {
   liveData.mockImplementation((url: string) => url.endsWith("/status") ? { data: status, error: null, loading: false }
     : url.includes("/latest?") ? { data: { suggestion: latest }, error: null, loading: false }
       : { data: { items: [{ id: "g1", name: "Chuyên môn", description: "", isActive: true, version: "v", skillCount: 3 }] }, error: null, loading: false });

@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AdvisorImport, ImportPreview, rowsText } from "./AdvisorsManagement";
+import { AdvisorImport, ImportPreview } from "./AdvisorsManagement";
+import { rowsText } from "./advisor-admin";
 import { IMPORT_AGAIN_TEXT } from "./advisor-admin";
 import { ownCancel } from "../common/admin-ui";
 import type { AdvisorImportItem } from "../../shared/advisor-types";

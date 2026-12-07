@@ -4,6 +4,7 @@
 // No DOM here — unit tested.
 import { COMPETENCY_API, readCompetencyResponse, WEIGHT_TOLERANCE } from "./competency-types";
 import { ADMIN_ERROR_TEXTS } from "../common/admin-errors";
+import type { AiJobStatus } from "../common/ai-jobs";
 import { foldName } from "../../shared/text";
 
 /** A failed request with the API error code kept (the message is the competency page's own). */
@@ -21,20 +22,17 @@ export async function aiRequest<T>(url: string, init?: RequestInit): Promise<T> 
     throw new CompetencyAiError((failure as Error).message, typeof body.error === "string" ? body.error : null);
   }
 }
-export const jsonPost = (body: unknown): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+/** The API code of a failed aiRequest; null for any other failure. */
+export const aiErrorCode = (failure: unknown) => (failure instanceof CompetencyAiError ? failure.code : null);
 
 export const COMPETENCY_AI_API = `${COMPETENCY_API}/ai`;
-export const POLL_SUGGESTION_MS = 3_000;
 export const POLL_BATCH_MS = 5_000;
-export const POLL_STATUS_MS = 15_000;
 export const SKILL_NAME_MAX = 100;
 /** Shown while the AI works on a run or a proposal (wording from the function list, 2026-10-19). */
 export const AI_COMPUTING_MESSAGE = "AI đang trong quá trình tính toán... Bạn có thể thực hiện các thao tác khác trên hệ thống và quay lại nhận kết quả sau ít phút nữa.";
 
 /** "weights" is the former "Thêm trọng số (AI)": no button since 2026-10-20. */
 export type CourseAiMode = "links" | "weights";
-export type CourseAiStatusCode = "queued" | "processing" | "completed" | "failed" | "cancelled";
-export type CourseAiStatus = { enabled: boolean; worker: { online: boolean; supportsSuggestions: boolean; seenAt: string | null } };
 export type CourseAiItem = {
   index: number;
   /** null = a new skill that is not in the catalog yet. */
@@ -56,7 +54,7 @@ export type CourseAiSuggestion = {
   courseCode: string;
   mode: CourseAiMode | "full";
   batchId: string | null;
-  status: CourseAiStatusCode;
+  status: AiJobStatus;
   errorCode: string | null;
   createdAt: string;
   updatedAt: string;
@@ -84,27 +82,12 @@ export type CourseAiBatch = {
   /** Finished with no usable skill: no skill of the catalog fits the course (absent before 2026-10-19). */
   noMatch?: number;
   /** linked: the course has links by now (saved from this run or by hand). */
-  items: { id: string; courseId: string; courseCode: string; courseName: string | null; status: CourseAiStatusCode; errorCode: string | null; applied: boolean;
+  items: { id: string; courseId: string; courseCode: string; courseName: string | null; status: AiJobStatus; errorCode: string | null; applied: boolean;
     itemCount: number; noMatch?: boolean; linked: boolean }[];
 };
 export type BatchApplyResult = { activated: number; drafted: number; empty: number; skipped: { courseCode: string; reason: string }[]; batch: CourseAiBatch };
 
-/** Only these statuses change on their own, so only they are polled. */
-export const isPending = (status: CourseAiStatusCode | null | undefined) => status === "queued" || status === "processing";
 export const batchPending = (batch: CourseAiBatch | null | undefined) => Boolean(batch && batch.queued + batch.processing > 0);
-
-const FAILURE_MESSAGES: Record<string, string> = {
-  ai_timeout: "Máy AI xử lý quá thời gian cho phép.",
-  ai_output_truncated: "Kết quả của AI bị cắt giữa chừng nên chưa dùng được.",
-  invalid_ai_output: "Kết quả của AI không đúng định dạng hoặc không có kỹ năng hợp lệ nên hệ thống không hiển thị.",
-  ollama_unavailable: "Máy AI tạm thời không phản hồi.",
-  ai_failed: "Máy AI gặp lỗi khi tạo đề xuất.",
-  worker_timeout: "Máy AI chưa xử lý xong trong thời gian cho phép. Có thể máy AI đã tắt giữa chừng.",
-};
-/** Why a proposal failed, in the admin's words. */
-export function failureMessage(code: string | null | undefined): string {
-  return FAILURE_MESSAGES[code ?? ""] ?? "Chưa tạo được đề xuất.";
-}
 
 /** Why a course was not saved by "Lưu … đề xuất" or "Áp dụng … bản nháp". */
 const SKIP_REASONS: Record<string, string> = {

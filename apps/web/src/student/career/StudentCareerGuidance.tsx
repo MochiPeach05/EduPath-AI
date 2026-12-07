@@ -11,7 +11,8 @@ import { SURVEY_SECTION_ID } from "../survey/profile-survey";
 import { fitMeaning } from "../competency/student-competency-data";
 import { isAdvisorView } from "../common/advisor-view";
 import { ActingConfirmDialog, goalsConfirm } from "../common/acting-confirm";
-import { FitBadge, FitScore, TargetTag, readGuidance, saveTarget, useModal } from "./career-target";
+import { FitBadge, FitScore, TargetTag, readGuidance, saveTarget } from "./career-target";
+import { useModalDialog } from "../../shared/use-modal-dialog";
 import "./career-guidance.css";
 
 // "Định hướng nghề nghiệp" (#career, user 2026-10-24: "làm theo ý bạn muốn nhưng vẫn phải phù hợp với đề tài"): the
@@ -126,9 +127,9 @@ const PickBasis = ({ basis, order }: { basis: ReactNode; order: ReactNode }) =>
 function DetailDialog({ career, saving, compared, compareFull, onCompare, onChoose, onClose }: {
   career: GuidanceCareer; saving: boolean; compared: boolean; compareFull: boolean; onCompare: () => void; onChoose: () => void; onClose: () => void;
 }) {
-  const dialog = useModal();
+  const modal = useModalDialog(onClose);
   const missing = missingSkills(career);
-  return <dialog ref={dialog} className="cg-dialog" aria-labelledby="cg-detail-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
+  return <dialog ref={modal.ref} className="cg-dialog" aria-labelledby="cg-detail-title" onCancel={modal.onCancel}>
     <header>
       <div><h2 id="cg-detail-title">{career.nameVi}</h2><p className="cg-en">{career.nameEn} · {career.categoryName}</p></div>
       <button type="button" className="sr-secondary" onClick={onClose} aria-label="Đóng chi tiết vị trí nghề nghiệp"><Icon name="close" />Đóng</button>
@@ -200,9 +201,9 @@ function CompareBar({ chosen, onRemove, onClear, onOpen }: { chosen: GuidanceCar
 
 /** Where "Xem so sánh" leads: the comparison over the page; closing it comes back to the list as it was. */
 function CompareDialog({ careers, onRemove, onClear, onClose }: { careers: GuidanceCareer[]; onRemove: (id: string) => void; onClear: () => void; onClose: () => void }) {
-  const dialog = useModal();
+  const modal = useModalDialog(onClose);
   const rows = compareRows(careers);
-  return <dialog ref={dialog} className="cg-dialog cg-compare-dialog" aria-labelledby="cg-compare-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
+  return <dialog ref={modal.ref} className="cg-dialog cg-compare-dialog" aria-labelledby="cg-compare-title" onCancel={modal.onCancel}>
     <header>
       <div><h2 id="cg-compare-title">So sánh {careers.length} vị trí nghề nghiệp</h2>
         <p className="cg-en">{FIT_SCORE_LABEL} và từng kỹ năng của các vị trí bạn chọn, tính từ năng lực hiện tại của bạn.</p></div>

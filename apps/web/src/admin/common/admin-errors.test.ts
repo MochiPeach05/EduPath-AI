@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ADMIN_ERROR_TEXTS, AdminRequestError, SESSION_EXPIRED_EVENT, adminErrorText, adminFailureText, adminRequest, readAdminResponse } from "./admin-errors";
+import { ADMIN_ERROR_TEXTS, AdminRequestError, adminErrorText, adminFailureText, adminRequest, readAdminResponse } from "./admin-errors";
+import { SESSION_EXPIRED_EVENT } from "../../core/auth-api";
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const screenTexts = { plan_changed: "Kế hoạch đã thay đổi. Đóng hộp thoại và tải lại trước khi sửa tiếp." };

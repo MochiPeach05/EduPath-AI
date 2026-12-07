@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { specialtiesFor, specialtyLabel } from "../../shared/competency-assessment-types";
 import { isAdvisorView } from "./advisor-view";
 import { ActingConfirmDialog, goalsConfirm } from "./acting-confirm";
+import { announceSessionExpired } from "../../core/auth-api";
 import "./specialty-choice.css";
 
 // Chuyên ngành is chosen where the transcript is imported (GVHD 2026-11-13: "chọn chuyên ngành trong giao diện import bảng
@@ -68,7 +69,7 @@ export async function saveSpecialty(specialty: string | null, advisorView = isAd
   }
   if (response.ok) return;
   const body = await response.json().catch(() => ({})) as { error?: string };
-  if (response.status === 401) window.dispatchEvent(new Event("edupath-session-expired"));
+  if (response.status === 401) announceSessionExpired();
   throw new SpecialtySaveError(specialtyErrorMessage(body.error, response.status, advisorView));
 }
 /** The confirmation a cố vấn học tập or a Khoa admin sees before the specialty changes for the student. */

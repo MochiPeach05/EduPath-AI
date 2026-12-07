@@ -2,21 +2,14 @@
 // or choices and tells the student in the bell (QA 2026-11-07: "Đánh giá lại chạy ngay khi bấm … bấm nhầm là có hậu
 // quả"; the specialty and the target vị trí nghề nghiệp, Kế hoạch học kỳ and Khảo sát nhanh since 2026-11-10). The
 // student, in their own page, is not asked.
-import { useLayoutEffect, useRef, type SyntheticEvent } from "react";
+import { useModalDialog } from "../../shared/use-modal-dialog";
 import "./student-records.css";
 
 export function ActingConfirmDialog({ title, text, confirm, onClose, onConfirm }: {
   title: string; text: string; confirm: string; onClose: () => void; onConfirm: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const element = dialog.current;
-    if (element && !element.open) element.showModal?.();
-    return () => { element?.close?.(); if (opener?.isConnected) opener.focus(); };
-  }, []);
-  return <dialog ref={dialog} className="sr-confirm-dialog" aria-labelledby="acting-confirm-title" aria-describedby="acting-confirm-text"
-    onCancel={(event: SyntheticEvent) => { event.preventDefault(); onClose(); }}>
+  const modal = useModalDialog(onClose);
+  return <dialog ref={modal.ref} className="sr-confirm-dialog" aria-labelledby="acting-confirm-title" aria-describedby="acting-confirm-text" onCancel={modal.onCancel}>
     <h2 id="acting-confirm-title">{title}</h2>
     <p id="acting-confirm-text">{text}</p>
     <div className="sr-actions sr-form-actions">

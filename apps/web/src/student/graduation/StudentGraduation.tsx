@@ -18,7 +18,9 @@ import type {
 import { convertibleText, countedText } from "./convertible-courses";
 import StudentTranscript from "../transcript/StudentTranscript";
 import { SpecialtyForm, type SpecialtyProfile } from "../common/SpecialtyChoice";
-import { formatElapsed, formatVnDateTime } from "../../shared/display-format";
+import { formatVnDateTime } from "../../shared/display-format";
+import { useElapsed } from "../../shared/use-elapsed";
+import { announceSessionExpired } from "../../core/auth-api";
 import "../curriculum/student-curriculum.css";
 import "./student-graduation.css";
 
@@ -47,7 +49,7 @@ async function postAdvice(action: "ensure" | "retry") {
   });
   const data = await response.json().catch(() => ({})) as { error?: string };
   if (!response.ok) {
-    if (response.status === 401) window.dispatchEvent(new Event("edupath-session-expired"));
+    if (response.status === 401) announceSessionExpired();
     const error: ApiError = new Error(requestErrorMessage(data.error));
     error.code = data.error; error.status = response.status;
     throw error;
@@ -146,9 +148,7 @@ function useGraduationAdvice(): AdviceState {
 }
 
 function Elapsed({ since }: { since: string | null }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
-  return <span className="sg-ai-elapsed"><span className="sr-only">Đã chạy </span>{formatElapsed(since, now)}</span>;
+  return <span className="sg-ai-elapsed"><span className="sr-only">Đã chạy </span>{useElapsed(since)}</span>;
 }
 
 function AdviceContent({ advice, note }: { advice: StoredAdvice & { output: AdviceOutput }; note?: string }) {

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReportFilters } from "./admin-report-types";
+import { fileNameFrom, saveFile } from "../common/download-file";
+import { announceSessionExpired } from "../../core/auth-api";
 
 // Requests of the admin reports (AD-REPORT-01…11, 2026-10-31). Contract: admin-report-types.ts. Every report takes the
 // shared filters (cohort, major, specialty, q); the student lists add status/level, sort, dir, page and pageSize, the
@@ -64,7 +66,7 @@ export function reportErrorText(status: number, code: string | undefined): strin
 }
 
 async function readReport<T>(response: Response): Promise<T> {
-  if (response.status === 401) window.dispatchEvent(new Event("edupath-session-expired"));
+  if (response.status === 401) announceSessionExpired();
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: string };
     throw new Error(reportErrorText(response.status, body.error));
@@ -96,37 +98,16 @@ export function useReport<T>(url: string | null): ReportState<T> {
   return { ...state, retry: () => setAttempt((n) => n + 1) };
 }
 
-/**
- * The file name a download is saved under: RFC 5987 filename* first (UTF-8, percent-encoded), then filename, then the
- * fallback. Path separators are dropped so the name cannot point anywhere else.
- */
-export function fileNameFrom(disposition: string | null, fallback: string): string {
-  if (!disposition) return fallback;
-  let name: string | null = null;
-  const star = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(disposition);
-  if (star) { try { name = decodeURIComponent(star[1]!.trim().replace(/^"|"$/g, "")); } catch { name = null; } }
-  if (!name) { const plain = /filename\s*=\s*"([^"]*)"|filename\s*=\s*([^;]+)/i.exec(disposition); name = (plain?.[1] ?? plain?.[2] ?? "").trim() || null; }
-  const safe = name?.replace(/[\\/]/g, "-").trim();
-  return safe || fallback;
-}
-
 /** Downloads an Excel export with the session cookie and saves it under the server's file name. Throws a Vietnamese message. */
 export async function downloadExcel(url: string, fallbackName: string): Promise<string> {
   const response = await fetch(url, { credentials: "include", cache: "no-store" });
-  if (response.status === 401) window.dispatchEvent(new Event("edupath-session-expired"));
+  if (response.status === 401) announceSessionExpired();
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: string };
     throw new Error(response.status === 404 && !body.error ? "Chưa xuất được file: chức năng xuất Excel chưa sẵn sàng trên máy chủ." : reportErrorText(response.status, body.error));
   }
   const name = fileNameFrom(response.headers.get("Content-Disposition"), fallbackName);
-  const blob = await response.blob();
-  const href = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = href; link.download = name; link.rel = "noopener";
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(href), 30_000);
+  saveFile(await response.blob(), name);
   return name;
 }
 

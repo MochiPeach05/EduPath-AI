@@ -1,23 +1,32 @@
 import { useEffect, useState } from "react";
-import { workerLine } from "../careers/career-ai-suggestions";
-import { useCompetencyData } from "./competency-types";
-import {
-  COMPETENCY_AI_API, CompetencyAiError, POLL_STATUS_MS, POLL_SUGGESTION_MS,
-  aiRequest, isPending, jsonPost, type CourseAiStatus, type CourseAiSuggestion,
-} from "./competency-ai";
+import { jsonPost } from "../../shared/json-request";
+import { POLL_STATUS_MS, POLL_SUGGESTION_MS, isPending, workerLine, type AiJobStatus, type AiWorkerStatus } from "./ai-jobs";
 
 export type SuggestionBusy = "create" | "cancel" | "apply" | null;
 type SuggestionView = "loading" | "intro" | "waiting" | "failed" | "completed";
+/** What a page's data hook (useData, useCompetencyData) holds for one URL. */
+type Loaded<T> = { data: T | null; error: string | null; loading: boolean };
 
 /**
- * One AI proposal shown in a dialog: the latest one (latestUrl), polled while it is queued or
- * processing, the worker state (polled until there is a result), and creating or cancelling it.
+ * One AI proposal shown in a dialog: the latest one, read again while it is queued or being processed, the state of the
+ * AI worker (read again until there is a result), and creating or cancelling a proposal.
+ *
+ * The dialog reads `liveStatus` (GET `${api}/status`) and `latest` (GET `${api}/latest?…`) with its own data hook.
+ * `api` is the base URL of the proposals (POST creates one from createBody; `/:id` reads one, `/:id/cancel` cancels it),
+ * `request` the page's fetch and `codeOf` the API code of what it throws. Pass `request` and `codeOf` declared outside
+ * the component, so every render hands over the same ones.
  */
-export function useCompetencySuggestion(latestUrl: string, createUrl: string, createBody: unknown) {
-  const liveStatus = useCompetencyData<CourseAiStatus>(`${COMPETENCY_AI_API}/status`);
-  const latest = useCompetencyData<{ suggestion: CourseAiSuggestion | null }>(latestUrl);
-  const [polledStatus, setPolledStatus] = useState<CourseAiStatus | null>(null);
-  const [current, setCurrent] = useState<CourseAiSuggestion | null | undefined>(undefined);
+export function useAiSuggestion<S extends { id: string; status: AiJobStatus }>({ api, liveStatus, latest, createBody, request, codeOf }: {
+  api: string;
+  liveStatus: Loaded<AiWorkerStatus>;
+  latest: Loaded<{ suggestion: S | null }>;
+  createBody: unknown;
+  request: <T>(url: string, init?: RequestInit) => Promise<T>;
+  codeOf: (failure: unknown) => string | null;
+}) {
+  // Values polled or returned by a write replace the first loads.
+  const [polledStatus, setPolledStatus] = useState<AiWorkerStatus | null>(null);
+  const [current, setCurrent] = useState<S | null | undefined>(undefined);
   const [busy, setBusy] = useState<SuggestionBusy>(null);
   const [error, setError] = useState("");
   const status = polledStatus ?? liveStatus.data;
@@ -35,33 +44,34 @@ export function useCompetencySuggestion(latestUrl: string, createUrl: string, cr
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
-        const next = await aiRequest<{ suggestion: CourseAiSuggestion }>(`${COMPETENCY_AI_API}/${encodeURIComponent(suggestionId)}`, { signal: controller.signal });
+        const next = await request<{ suggestion: S }>(`${api}/${encodeURIComponent(suggestionId)}`, { signal: controller.signal });
         if (controller.signal.aborted) return;
         if (next.suggestion.status !== suggestionStatus) { setCurrent(next.suggestion); return; }
       } catch (failure) {
-        if (!controller.signal.aborted && failure instanceof CompetencyAiError && failure.code === "suggestion_not_found") { setCurrent(null); return; }
+        // A suggestion that no longer exists is never polled again; any other failure keeps the last state.
+        if (!controller.signal.aborted && codeOf(failure) === "suggestion_not_found") { setCurrent(null); return; }
       }
       if (!controller.signal.aborted) timer = setTimeout(() => void poll(), POLL_SUGGESTION_MS);
     };
     timer = setTimeout(() => void poll(), POLL_SUGGESTION_MS);
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [suggestionId, suggestionStatus]);
+  }, [api, request, codeOf, suggestionId, suggestionStatus]);
 
   useEffect(() => {
     if (view === "completed") return;
     const controller = new AbortController();
     const timer = setInterval(() => {
-      aiRequest<CourseAiStatus>(`${COMPETENCY_AI_API}/status`, { signal: controller.signal })
+      request<AiWorkerStatus>(`${api}/status`, { signal: controller.signal })
         .then((next) => { if (!controller.signal.aborted) setPolledStatus(next); })
         .catch(() => { /* keep the last known worker state */ });
     }, POLL_STATUS_MS);
     return () => { controller.abort(); clearInterval(timer); };
-  }, [view]);
+  }, [api, request, view]);
 
   const create = async () => {
     setBusy("create"); setError("");
     try {
-      const response = await aiRequest<{ suggestion: CourseAiSuggestion }>(createUrl, jsonPost(createBody));
+      const response = await request<{ suggestion: S }>(api, jsonPost(createBody));
       setCurrent(response.suggestion);
     } catch (failure) { setError((failure as Error).message); }
     finally { setBusy(null); }
@@ -70,18 +80,18 @@ export function useCompetencySuggestion(latestUrl: string, createUrl: string, cr
     if (!suggestion) return;
     setBusy("cancel"); setError("");
     try {
-      const response = await aiRequest<{ suggestion: CourseAiSuggestion }>(`${COMPETENCY_AI_API}/${encodeURIComponent(suggestion.id)}/cancel`, jsonPost({}));
+      const response = await request<{ suggestion: S }>(`${api}/${encodeURIComponent(suggestion.id)}/cancel`, jsonPost({}));
       setCurrent(response.suggestion);
     } catch (failure) {
       setError((failure as Error).message);
-      if (failure instanceof CompetencyAiError && failure.code === "suggestion_not_active") {
-        aiRequest<{ suggestion: CourseAiSuggestion }>(`${COMPETENCY_AI_API}/${encodeURIComponent(suggestion.id)}`).then((next) => setCurrent(next.suggestion)).catch(() => {});
+      // Finished meanwhile: show what the job ended with.
+      if (codeOf(failure) === "suggestion_not_active") {
+        request<{ suggestion: S }>(`${api}/${encodeURIComponent(suggestion.id)}`).then((next) => setCurrent(next.suggestion)).catch(() => {});
       }
     } finally { setBusy(null); }
   };
 
   return {
-    latest,
     /** The first load of the latest proposal failed and nothing was created since. */
     latestFailed: Boolean(latest.error) && current === undefined,
     statusLoading: liveStatus.loading && !status,

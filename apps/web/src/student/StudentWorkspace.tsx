@@ -8,7 +8,7 @@ import StudentCurriculum from "./curriculum/StudentCurriculum";
 import StudentOverview, { type StudentProfile } from "./overview/StudentOverview";
 import { onTranscriptUpdated } from "./transcript/student-overview-data";
 import { majorLabel } from "../shared/majors";
-import { logout } from "../core/auth-api";
+import { logout, SESSION_EXPIRED_EVENT } from "../core/auth-api";
 import { publicInformationLinks, supportEmail } from "../public-pages/public-information";
 import { Icon } from "./common/student-icons";
 import { NotificationsPanel, NOTIFICATION_RECOUNT_MS, badgeText, bellLabel, useUnreadNotifications } from "./notifications/StudentNotifications";
@@ -276,8 +276,8 @@ export default function StudentWorkspace({ user, advisor = null }: { user: Authe
   // The student pages announce a 401 with this event (the admin portal listens for it too).
   useEffect(() => {
     const expired = () => setError(sessionExpired);
-    window.addEventListener("edupath-session-expired", expired);
-    return () => window.removeEventListener("edupath-session-expired", expired);
+    window.addEventListener(SESSION_EXPIRED_EVENT, expired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
   }, []);
   // StudentTranscript announces an import that finished and a deleted transcript: the profile is read again, so the pages
   // follow profile.hasTranscript.

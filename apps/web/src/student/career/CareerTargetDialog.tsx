@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../common/student-icons";
 import { gapTargetSavedText } from "./career-guidance-data";
-import { TargetTag, readCareerList, saveTarget, useModal, type CareerListItem } from "./career-target";
+import { TargetTag, readCareerList, saveTarget, type CareerListItem } from "./career-target";
 import { isAdvisorView } from "../common/advisor-view";
 import { ActingConfirmDialog, goalsConfirm } from "../common/acting-confirm";
 import { foldText } from "../../shared/text";
+import { useModalDialog } from "../../shared/use-modal-dialog";
 import "./career-guidance.css";
 
 // "Đổi vị trí nghề nghiệp mục tiêu" without leaving Khoảng trống kỹ năng (user 2026-11-17: "có thể hiện 1 popup đổi ở trang này luôn được
@@ -40,7 +41,6 @@ export function CareerTargetList({ careers, currentId, query, saving, onPick }: 
 export default function CareerTargetDialog({ currentId, onClose, onSaved }: {
   currentId: string | null; onClose: () => void; onSaved: (text: string, reassessed: boolean) => void;
 }) {
-  const dialog = useModal();
   const search = useRef<HTMLInputElement>(null);
   const [careers, setCareers] = useState<CareerListItem[] | null>(null);
   const [error, setError] = useState("");
@@ -74,9 +74,10 @@ export default function CareerTargetDialog({ currentId, onClose, onSaved }: {
   // Working for the student, the choice is confirmed first; the student chooses at once.
   const pick = (career: CareerListItem) => { if (isAdvisorView()) setConfirming(career); else void choose(career); };
   const close = () => { if (saving === null) onClose(); };
+  const modal = useModalDialog(close);
 
   return <>
-    <dialog ref={dialog} className="cg-dialog ctd-dialog" aria-labelledby="ctd-title" onCancel={(event) => { event.preventDefault(); close(); }}>
+    <dialog ref={modal.ref} className="cg-dialog ctd-dialog" aria-labelledby="ctd-title" onCancel={modal.onCancel}>
       <header>
         <div><h2 id="ctd-title">Đổi vị trí nghề nghiệp mục tiêu</h2>
           <p className="cg-en">Khoảng trống kỹ năng so kỹ năng của bạn với yêu cầu của vị trí bạn chọn.</p></div>

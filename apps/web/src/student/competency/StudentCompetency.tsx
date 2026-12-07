@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../common/student-icons";
 import { useLiveData } from "../../shared/use-live-data";
 import { competencyPolicyHref, isValidConsent, policyVersion } from "../../public-pages/public-information";
@@ -22,6 +22,10 @@ import "../common/student-records.css";
 import { isAdvisorView } from "../common/advisor-view";
 import CareerTargetDialog from "../career/CareerTargetDialog";
 import { ActingConfirmDialog, assessmentConfirm } from "../common/acting-confirm";
+import { DeleteConfirmDialog } from "../common/DeleteConfirmDialog";
+import { useModalDialog } from "../../shared/use-modal-dialog";
+import { jsonWrite } from "../../shared/json-request";
+import { announceSessionExpired } from "../../core/auth-api";
 import "./student-competency.css";
 
 // Two student pages share this module and one stored assessment:
@@ -38,7 +42,7 @@ async function send<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { credentials: "include", cache: "no-store", ...init });
   const data = await response.json().catch(() => ({})) as T & { error?: string };
   if (!response.ok) {
-    if (response.status === 401) window.dispatchEvent(new Event("edupath-session-expired"));
+    if (response.status === 401) announceSessionExpired();
     const error: ApiError = new Error(errorMessage(data.error ?? (response.status === 404 ? "not_found" : null)));
     error.code = data.error; error.status = response.status;
     throw error;
@@ -59,7 +63,6 @@ async function readTranscriptPresence(response: Response): Promise<boolean> {
   const data = await response.json().catch(() => ({})) as { transcript?: unknown };
   return Boolean(data.transcript);
 }
-const jsonWrite = (method: string, body: unknown = {}): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const scrollToSection = (id: string) => {
   const target = document.getElementById(id);
   if (!target) return;
@@ -113,19 +116,8 @@ function Section({ id, title, children, className = "", description, aside }: { 
   </section>;
 }
 
-function useModal(onCancel: () => void, busy: boolean) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const element = dialog.current;
-    if (element && !element.open) element.showModal?.();
-    return () => { element?.close?.(); if (opener?.isConnected) opener.focus(); };
-  }, []);
-  return { ref: dialog, onCancel: (event: SyntheticEvent) => { event.preventDefault(); if (!busy) onCancel(); } };
-}
-
 function ConsentDialog({ busy, onClose, onConfirm }: { busy: boolean; onClose: () => void; onConfirm: () => void }) {
-  const modal = useModal(onClose, busy);
+  const modal = useModalDialog(onClose, busy);
   const [checked, setChecked] = useState(false);
   return <dialog ref={modal.ref} className="sr-confirm-dialog scomp-dialog" aria-labelledby="scomp-consent-title" aria-describedby="scomp-consent-text" onCancel={modal.onCancel}>
     <h2 id="scomp-consent-title">Đồng ý đánh giá năng lực</h2>
@@ -141,17 +133,8 @@ function ConsentDialog({ busy, onClose, onConfirm }: { busy: boolean; onClose: (
   </dialog>;
 }
 
-function DeleteDialog({ busy, error, onClose, onConfirm }: { busy: boolean; error: string; onClose: () => void; onConfirm: () => void }) {
-  const modal = useModal(onClose, busy);
-  return <dialog ref={modal.ref} className="sr-confirm-dialog scomp-dialog" aria-labelledby="scomp-delete-title" aria-busy={busy} onCancel={modal.onCancel}>
-    <h2 id="scomp-delete-title">Xóa kết quả đánh giá</h2>
-    <p>Xóa toàn bộ kết quả đánh giá năng lực và nhận xét AI đã lưu, đồng thời rút lại sự đồng ý cho việc đánh giá? Bảng điểm và hồ sơ của bạn vẫn được giữ nguyên. Bạn có thể đánh giá lại bất cứ lúc nào.</p>
-    {error && <p className="sr-error" role="alert">{error}</p>}
-    <div className="sr-actions sr-form-actions">
-      <button type="button" className="sr-secondary" disabled={busy} onClick={onClose} autoFocus>Hủy</button>
-      <button type="button" className="sw-primary sr-delete-confirm" disabled={busy} onClick={onConfirm}>{busy ? "Đang xóa…" : "Xác nhận xóa"}</button>
-    </div>
-  </dialog>;
+function DeleteDialog(props: { busy: boolean; error: string; onClose: () => void; onConfirm: () => void }) {
+  return <DeleteConfirmDialog id="scomp-delete-title" title="Xóa kết quả đánh giá" className="scomp-dialog" {...props}>Xóa toàn bộ kết quả đánh giá năng lực và nhận xét AI đã lưu, đồng thời rút lại sự đồng ý cho việc đánh giá? Bảng điểm và hồ sơ của bạn vẫn được giữ nguyên. Bạn có thể đánh giá lại bất cứ lúc nào.</DeleteConfirmDialog>;
 }
 
 /* ------------------------------------------------- "Đánh giá năng lực" page */

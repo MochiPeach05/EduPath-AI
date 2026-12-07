@@ -1,7 +1,8 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { Icon } from "../../shared/ui-icon";
-import { fileNameFrom } from "../reports/admin-report-api";
-import { SESSION_EXPIRED_EVENT, adminErrorText, adminFailureText, errorCodeOf } from "./admin-errors";
+import { fileNameFrom, saveFile } from "./download-file";
+import { adminErrorText, adminFailureText, errorCodeOf } from "./admin-errors";
+import { announceSessionExpired } from "../../core/auth-api";
 
 // "Tải xuống Excel CTĐT / KHĐT / tiêu chuẩn" (user 2026-11-14: "Không ghi là tải xuống excel nguồn phải ghi là tải xuống excel
 // CTĐT") of the CTĐT, KHĐT and Tiêu chuẩn xét tốt nghiệp pages: GET /api/admin/{curricula|plans|
@@ -30,17 +31,6 @@ export function sourceDownloadError(status: number, body: unknown = {}): string 
   return adminErrorText(status, body, SOURCE_TEXTS);
 }
 
-/** Saves a downloaded file under its name, as the report exports do. */
-function saveFile(blob: Blob, name: string) {
-  const href = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = href; link.download = name; link.rel = "noopener";
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(href), 30_000);
-}
-
 export type SourceDownloadDeps = {
   fetch?: typeof fetch;
   wait?: (ms: number) => Promise<void>;
@@ -66,7 +56,7 @@ export async function downloadSource(url: string, fallbackName: string, deps: So
     if (!TRANSIENT.has(response.status)) break;
   }
   if (!response) throw new Error(sourceDownloadError(0));
-  if (response.status === 401 && typeof window !== "undefined") window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  if (response.status === 401 && typeof window !== "undefined") announceSessionExpired();
   if (!response.ok) throw new Error(sourceDownloadError(response.status, await response.json().catch(() => ({}))));
   const name = fileNameFrom(response.headers.get("Content-Disposition"), fallbackName);
   (deps.save ?? saveFile)(await response.blob(), name);

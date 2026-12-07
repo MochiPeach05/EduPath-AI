@@ -2,9 +2,10 @@
 // Cố vấn and Quản lý sinh viên share (AdvisorsManagement.tsx, AdvisorPortal.tsx). Shapes: advisor-types.ts.
 import { ADVISOR_ERRORS, type AdvisedStudentStatus, type AdvisorAccountStatus, type AdvisorImportItem, type AdvisorImportPreview } from "../../shared/advisor-types";
 import { searchTerm } from "../../shared/text";
-import { ADMIN_ERROR_TEXTS, SESSION_EXPIRED_EVENT, adminErrorText } from "../common/admin-errors";
+import { ADMIN_ERROR_TEXTS, adminErrorText } from "../common/admin-errors";
 import { formatVnDateTime } from "../../shared/display-format";
 import { IMPORT_MAX_BYTES, importFileProblem } from "../common/import-file";
+import { announceSessionExpired } from "../../core/auth-api";
 
 /** A failed advisor request: the code the API answered and its message in Vietnamese. */
 export class AdvisorRequestError extends Error {
@@ -59,7 +60,7 @@ export async function advisorRequest<T>(url: string, init: RequestInit = {}): Pr
     if ((error as { name?: unknown } | null)?.name === "AbortError") throw error;
     throw new AdvisorRequestError("network", 0, ADMIN_ERROR_TEXTS.network);
   }
-  if (response.status === 401) window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  if (response.status === 401) announceSessionExpired();
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: string; classes?: unknown; message?: unknown };
     const code = body.error ?? (response.status === 403 ? "insufficient_role" : "request_failed");
@@ -196,4 +197,16 @@ export async function openStudentPage(open: () => Promise<{ url: string }>, win:
     tab?.close();
     throw error;
   }
+}
+
+/** "6–9, 12" for the rows 6, 7, 8, 9 and 12: three rows or more in a row are written as a range. */
+export function rowsText(rows: readonly number[]): string {
+  const parts: string[] = [];
+  for (let start = 0; start < rows.length;) {
+    let end = start;
+    while (end + 1 < rows.length && rows[end + 1] === rows[end]! + 1) end++;
+    parts.push(end - start >= 2 ? `${rows[start]}–${rows[end]}` : rows.slice(start, end + 1).join(", "));
+    start = end + 1;
+  }
+  return parts.join(", ");
 }

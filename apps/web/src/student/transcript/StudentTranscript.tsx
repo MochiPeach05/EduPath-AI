@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type DragEvent as ReactDragEvent, type ReactNode, type RefObject } from "react";
 import { Icon } from "../common/student-icons";
 import TranscriptProgress from "./TranscriptProgress";
 import { policyVersion } from "../../public-pages/public-information";
@@ -8,6 +8,7 @@ import { PROFILE_SECTIONS, TRANSCRIPT_UPDATED_EVENT, formatUpdatedAt } from "./s
 import { isAdvisorView } from "../common/advisor-view";
 import { decimalText } from "../../shared/display-format";
 import { ActingConfirmDialog } from "../common/acting-confirm";
+import { DeleteConfirmDialog } from "../common/DeleteConfirmDialog";
 import SpecialtyChoice, {
   SpecialtyForm, SpecialtySaveError, initialPick, pickChanges, pickedSpecialty, saveSpecialty, specialtyConfirm, specialtyHint, specialtyText,
   type SpecialtyPick, type SpecialtyProfile,
@@ -220,25 +221,8 @@ function ImportJobBox({ job, workerOnline, busy, onCancel }: { job: ImportJob; w
   return <div className="sr-job"><div role="status" aria-live="polite" aria-atomic="true"><strong>{job.status === "queued" ? "Đã nhận PDF · Đang chờ xử lý" : "Đang đọc bảng điểm"}</strong><p>{job.filename}</p><p>{workerOnline ? "Hệ thống đọc chữ trong PDF trước, tự nhận dạng khi cần. Bạn có thể rời trang và quay lại sau." : "Máy xử lý hiện chưa kết nối. PDF đã được giữ trong hàng đợi và sẽ được xử lý khi máy kết nối lại."}</p></div><ol className="sr-job-steps" aria-label="Tiến trình import"><li>1. Đã tải PDF</li><li aria-current="step">2. {job.status === "queued" ? "Chờ đọc bảng điểm" : "Đọc chữ / nhận dạng"}</li><li>3. Lưu kết quả</li></ol><button className="sr-secondary" disabled={busy} onClick={onCancel}>Hủy xử lý</button></div>;
 }
 
-function DeleteTranscriptDialog({ busy, error, onClose, onConfirm }: {
-  busy: boolean; error: string; onClose: () => void; onConfirm: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const element = dialog.current;
-    element?.showModal();
-    return () => { element?.close(); if (opener?.isConnected) opener.focus(); };
-  }, []);
-  return <dialog ref={dialog} className="sr-confirm-dialog" aria-labelledby="delete-transcript-title" aria-busy={busy} onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-    <h2 id="delete-transcript-title">Xóa bảng điểm</h2>
-    <p>Xóa PDF và toàn bộ dữ liệu bảng điểm đã import? Kết quả Đánh giá năng lực, các nhận xét của AI và Lộ trình AI tính từ bảng điểm này cũng sẽ bị xóa. Thông tin cá nhân của bạn vẫn được giữ lại.</p>
-    {error && <p className="sr-error" role="alert">{error}</p>}
-    <div className="sr-actions sr-form-actions">
-      <button type="button" className="sr-secondary" disabled={busy} onClick={onClose} autoFocus>Hủy</button>
-      <button type="button" className="sw-primary sr-delete-confirm" disabled={busy} onClick={onConfirm}>{busy ? "Đang xóa…" : "Xác nhận xóa"}</button>
-    </div>
-  </dialog>;
+function DeleteTranscriptDialog(props: { busy: boolean; error: string; onClose: () => void; onConfirm: () => void }) {
+  return <DeleteConfirmDialog id="delete-transcript-title" title="Xóa bảng điểm" {...props}>Xóa PDF và toàn bộ dữ liệu bảng điểm đã import? Kết quả Đánh giá năng lực, các nhận xét của AI và Lộ trình AI tính từ bảng điểm này cũng sẽ bị xóa. Thông tin cá nhân của bạn vẫn được giữ lại.</DeleteConfirmDialog>;
 }
 
 /**

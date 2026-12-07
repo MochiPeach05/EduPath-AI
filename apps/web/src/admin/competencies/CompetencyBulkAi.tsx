@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Modal, Status } from "../common/admin-ui";
 import { Icon, RequiredLabel } from "../common/admin-account-shared";
-import { workerLine } from "../careers/career-ai-suggestions";
+import { workerLine, type AiWorkerStatus } from "../common/ai-jobs";
+import { jsonPost } from "../../shared/json-request";
 import { searchTerm } from "../../shared/text";
 import {
   ADD_SKILLS_PATH, ALL_COURSES_CONFIRMATION, COMPETENCY_API, NO_MATCHING_SKILL_MESSAGE, WEIGHT_TOLERANCE, competencyRequest, useCompetencyData,
   type CompetencyCourse,
 } from "./competency-types";
 import {
-  AI_COMPUTING_MESSAGE, COMPETENCY_AI_API, POLL_BATCH_MS, aiRequest, batchPending, batchProgress, jsonPost, noMatchCourses, skipReason,
-  type BatchApplyResult, type CourseAiBatch, type CourseAiStatus,
+  AI_COMPUTING_MESSAGE, COMPETENCY_AI_API, POLL_BATCH_MS, aiRequest, batchPending, batchProgress, noMatchCourses, skipReason,
+  type BatchApplyResult, type CourseAiBatch,
 } from "./competency-ai";
 import { CheckedForm } from "../common/CheckedForm";
 import { formatVnDateTime } from "../../shared/display-format";
@@ -30,7 +31,7 @@ const sameText = (left: string, right: string) => searchTerm(left.replace(/\s+/g
  */
 export function CompetencyBulkAi({ cohort, canManage, revision, onSaved }: Props) {
   const courses = useCompetencyData<{ items: CompetencyCourse[] }>(`${COMPETENCY_API}/courses?${new URLSearchParams({ cohort })}`, revision);
-  const status = useCompetencyData<CourseAiStatus>(`${COMPETENCY_AI_API}/status`);
+  const status = useCompetencyData<AiWorkerStatus>(`${COMPETENCY_AI_API}/status`);
   const latest = useCompetencyData<{ batch: CourseAiBatch | null }>(LATEST_BATCH_URL, revision);
   const [polled, setPolled] = useState<CourseAiBatch | null | undefined>(undefined);
   const [busy, setBusy] = useState<Busy>(null);

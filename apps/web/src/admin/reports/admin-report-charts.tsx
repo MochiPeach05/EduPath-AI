@@ -2,6 +2,7 @@ import { fitAxisLabels, yearAxisLabels } from "../../shared/chart-labels";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { decimalText, scoreText } from "../../shared/display-format";
 import { layoutZoom } from "../../core/page-scale";
+import { useFrameWidth } from "../../shared/use-frame-width";
 
 // Charts of the admin reports (AD-REPORT-01…12), drawn without a library. Since the redesign of 2026-11-22 (preview the
 // user approved: "Triển khai đi") every page has its own composition, so the set is wider: line chart, donuts, gauges,
@@ -199,25 +200,6 @@ export function Donut({ parts, center, sub, label, size = 150, unit = "sinh viê
 }
 
 /* ------------------------------------------------------------------ measured frames */
-
-/**
- * The width a chart frame has in CSS px, so the SVG is drawn at that width and keeps its 12 px text at every card
- * width; null before measuring.
- */
-export function useFrameWidth(): [(element: HTMLElement | null) => void, number | null] {
-  const [frame, setFrame] = useState<HTMLElement | null>(null);
-  const [width, setWidth] = useState<number | null>(null);
-  useEffect(() => {
-    if (!frame || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver((entries) => {
-      const next = Math.round(entries[0]?.contentRect.width ?? 0);
-      if (next > 0) setWidth(next);
-    });
-    observer.observe(frame);
-    return () => observer.disconnect();
-  }, [frame]);
-  return [setFrame, width];
-}
 
 /* ------------------------------------------------------------------ line chart (SVG) */
 

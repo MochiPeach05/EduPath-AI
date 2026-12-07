@@ -4,7 +4,7 @@ import AdminReports, {
   AuditView, AveragesTable, CareersView, CoursesView, DashboardView, HeadFilters, PageHead, ProgressView, RiskView, SkillsView, advisorScopeText, auditDays, bandParts, careerShares,
   creditsText, dataBaseText, dayLabel, fitParts, fitWord, gpaColumnTip, helpLines, meanFit, metaText, progressParts, updatedText, vietnamDay,
 } from "./AdminReports";
-import { EMPTY_FILTERS, apiFilters, fileNameFrom, filtersFromSearch, filtersToSearch, reportErrorText, reportUrl, type ReportState } from "./admin-report-api";
+import { EMPTY_FILTERS, apiFilters, filtersFromSearch, filtersToSearch, reportErrorText, reportUrl, type ReportState } from "./admin-report-api";
 import { ColumnChart, Radar, ShareColumns, StackBar, axisStep, heatColor } from "./admin-report-charts";
 import type {
   AuditEntry, AuditPage, AverageRow, CareerRow, CareersReport, CohortSplit, CoursesReport, DashboardKpis, DashboardReport, FitSummary, GpaBands, GpaPoint, ProgressCounts, ProgressReport, ReportHead,
@@ -130,11 +130,7 @@ describe("report requests", () => {
     expect(reportUrl("/options", EMPTY_FILTERS)).toBe("/api/admin/reports/options");
   });
 
-  it("name a download after the server's file and explain failures in Vietnamese", () => {
-    expect(fileNameFrom("attachment; filename=\"tien-do.xlsx\"; filename*=UTF-8''B%C3%A1o-c%C3%A1o%20ti%E1%BA%BFn%20%C4%91%E1%BB%99.xlsx", "x.xlsx")).toBe("Báo-cáo tiến độ.xlsx");
-    expect(fileNameFrom("attachment; filename=\"nguy-co.xlsx\"", "x.xlsx")).toBe("nguy-co.xlsx");
-    expect(fileNameFrom("attachment; filename=\"../../etc/a.xlsx\"", "x.xlsx")).toBe("..-..-etc-a.xlsx");
-    expect(fileNameFrom(null, "bao-cao.xlsx")).toBe("bao-cao.xlsx");
+  it("explain failures in Vietnamese", () => {
     expect(reportErrorText(403, "insufficient_role")).toBe("Bạn không có quyền xem thống kê này.");
     expect(reportErrorText(500, undefined)).toBe("Không tải được thống kê. Vui lòng thử lại.");
   });

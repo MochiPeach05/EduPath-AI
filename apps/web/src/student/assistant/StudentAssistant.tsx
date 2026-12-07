@@ -8,7 +8,9 @@ import {
 } from "./assistant-types";
 import { Icon } from "../common/student-icons";
 import { isAdvisorView } from "../common/advisor-view";
+import { portalLink } from "../common/portal-link";
 import { MAX_SEARCH_CHARS, matchRanges, searchWords, titleHas } from "./assistant-search";
+import { announceSessionExpired } from "../../core/auth-api";
 import "./student-assistant.css";
 
 // "Trợ lý AI" (STU-CHAT-01..05, 2026-10-28): a chat with EduPath AI about the student's skill gaps, roadmap, recommended
@@ -91,7 +93,7 @@ async function call<T>(path: string, init: RequestInit = {}, valid?: (body: T) =
   if (response.status === 204) return undefined as T;
   const body = await response.json().catch(() => null) as (T & { error?: string }) | null;
   if (!response.ok) {
-    if (response.status === 401) window.dispatchEvent(new Event("edupath-session-expired"));
+    if (response.status === 401) announceSessionExpired();
     throw new AssistantRequestError(body?.error ?? (response.status === 401 ? "authentication_required" : "unknown"), response.status);
   }
   // A body of another shape is not this API's answer (e.g. an older server): say so instead of breaking the page.
@@ -218,9 +220,6 @@ export function lastQuestion(messages: readonly AssistantMessage[]): string | nu
   for (let i = messages.length - 1; i >= 0; i -= 1) if (messages[i].role === "user") return messages[i].content;
   return null;
 }
-
-/** A page of the portal ("#skill-gap"), opened in place like the nav; anything else is not a portal link. */
-const portalLink = (link: string | null) => (link && /^#[a-z][a-z-]*$/.test(link) ? link : null);
 
 function storedThread(): string | null {
   try { return window.sessionStorage.getItem(OPEN_THREAD_KEY); } catch { return null; }

@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import AdvisorRosterImport, { RosterPreview, RosterRemoveDialog, rowsText } from "./AdvisorRosterImport";
+import AdvisorRosterImport, { RosterPreview, RosterRemoveDialog } from "./AdvisorRosterImport";
+import { rowsText } from "./advisor-admin";
 import { StudentTable } from "./AdvisorPortal";
 import { useTableSort } from "../common/table-sort";
 import type { AdvisedStudentRow } from "../../shared/advisor-types";

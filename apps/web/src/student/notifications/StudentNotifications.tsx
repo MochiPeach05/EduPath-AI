@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../common/student-icons";
+import { portalLink } from "../common/portal-link";
 import { NOTIFICATIONS_API, NOTIFICATION_POLL_MS, type NotificationType, type StudentNotification } from "../../shared/notification-types";
+import { announceSessionExpired } from "../../core/auth-api";
 import "./student-notifications.css";
 
 // Thông báo (STU-PROG-04…09, 2026-10-30): the bell of the student header. The badge shows the unread count, read again
@@ -50,7 +52,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     credentials: "include", cache: "no-store", ...init,
     headers: init.body === undefined ? init.headers : { "Content-Type": "application/json", ...init.headers },
   });
-  if (response.status === 401) window.dispatchEvent(new Event("edupath-session-expired"));
+  if (response.status === 401) announceSessionExpired();
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: string };
     throw new NotificationRequestError(body.error ?? "request_failed", response.status);
@@ -79,8 +81,6 @@ export const bellLabel = (unread: number) => (unread > 0 ? `Thông báo, ${unrea
 export const badgeText = (unread: number) => (unread > 99 ? "99+" : String(unread));
 /** The first line of a notification's text, shown under its title so two notifications of one kind never look alike. */
 export const notificationExcerpt = (body: string) => body.split("\n").map((line) => line.trim()).find(Boolean) ?? "";
-/** A page of the portal ("#roadmap") a notification may open; anything else is not followed. */
-export const portalLink = (link: string | null) => (link && /^#[a-z][a-z-]*$/.test(link) ? link : null);
 
 const VIETNAM = "Asia/Ho_Chi_Minh";
 const dayKey = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: VIETNAM, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);

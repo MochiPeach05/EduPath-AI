@@ -2,15 +2,16 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import CareerSkillAiSuggestions from "./CareerSkillAiSuggestions";
-import type { CareerAiStatus, CareerAiSuggestion, CareerAiSuggestionItem } from "./career-ai-suggestions";
+import type { CareerAiSuggestion, CareerAiSuggestionItem } from "./career-ai-suggestions";
 import type { Career } from "./career-types";
+import type { AiWorkerStatus } from "../common/ai-jobs";
 
 const liveData = vi.hoisted(() => vi.fn());
 vi.mock("../../shared/use-live-data", () => ({ useLiveData: liveData }));
 
 const career: Career = { id: "career-1", code: "DA01", nameVi: "Chuyên viên phân tích dữ liệu", nameEn: "Data Analyst", category: "1", description: "", skills: [], version: "v1", deletedAt: null };
 const catalog = { data: { items: [{ id: "s-sql", name: "SQL" }, { id: "s-py", name: "Lập trình Python" }, { id: "s-viz", name: "Trực quan hóa dữ liệu" }] }, error: null, loading: false, retry: () => {} };
-const online: CareerAiStatus = { enabled: true, worker: { online: true, supportsSuggestions: true, seenAt: "2026-10-11T05:00:00.000Z" } };
+const online: AiWorkerStatus = { enabled: true, worker: { online: true, supportsSuggestions: true, seenAt: "2026-10-11T05:00:00.000Z" } };
 const item = (patch: Partial<CareerAiSuggestionItem>): CareerAiSuggestionItem => ({
   index: 0, skillId: "s-sql", skillName: "SQL", isNewSkill: false, alreadyLinked: false, similarLinkedSkill: null, isRequired: true,
   title: "Viết truy vấn SQL để trích xuất và tổng hợp dữ liệu", description: "Truy vấn kho dữ liệu hằng ngày.", reason: "Công việc cốt lõi của vị trí.", ...patch,
@@ -27,7 +28,7 @@ const completed = suggestion({ items: [
   item({ index: 3, skillId: null, skillName: "Kể chuyện bằng dữ liệu", isNewSkill: true, isRequired: false, title: "Trình bày kết quả phân tích cho người không chuyên" }),
 ] });
 
-function render(latest: CareerAiSuggestion | null, options: { status?: CareerAiStatus; linked?: { skillId: string; skillName: string }[] } = {}) {
+function render(latest: CareerAiSuggestion | null, options: { status?: AiWorkerStatus; linked?: { skillId: string; skillName: string }[] } = {}) {
   liveData.mockImplementation((url: string) => url.endsWith("/status") ? { data: options.status ?? online, error: null, loading: false }
     : url.includes("/latest?") ? { data: { suggestion: latest }, error: null, loading: false }
       : { data: { items: (options.linked ?? [{ skillId: "s-viz", skillName: "Trực quan hóa dữ liệu" }]).map((link, at) => ({ id: `r${at}`, ...link })) }, error: null, loading: false });

@@ -9,7 +9,7 @@ import {
 } from "../../shared/advisor-types";
 import {
   ACCOUNT_TEXT, IMPORT_AGAIN_TEXT, IMPORT_STATUS_TEXT, advisorFileProblem, advisorRequest, advisorTime, classPreview, forgetChosenFile, importNothingText,
-  importResultText, importSummaryText, importableCount, matchesSearch, readWorkbook, splitClasses, uploadWorkbook, type ChosenWorkbook,
+  importResultText, importSummaryText, importableCount, matchesSearch, readWorkbook, rowsText, splitClasses, uploadWorkbook, type ChosenWorkbook,
 } from "./advisor-admin";
 import type { AppRole } from "../../core/types";
 import "../curricula/curricula.css";
@@ -44,18 +44,6 @@ const classSort: Record<string, SortRule<AdvisorClassDetail>> = {
 type ImportNote = { text: string; tone: "info" | "warn" };
 type PreviewItem = AdvisorImportItem & { sheet?: string };
 type SheetPreview = AdvisorImportPreview & { items: PreviewItem[]; sheets?: string[]; notes?: ImportNote[] };
-
-/** "6–9, 12" for the rows 6, 7, 8, 9 and 12: three rows or more in a row are written as a range. */
-export function rowsText(rows: readonly number[]): string {
-  const parts: string[] = [];
-  for (let start = 0; start < rows.length;) {
-    let end = start;
-    while (end + 1 < rows.length && rows[end + 1] === rows[end]! + 1) end++;
-    parts.push(end - start >= 2 ? `${rows[start]}–${rows[end]}` : rows.slice(start, end + 1).join(", "));
-    start = end + 1;
-  }
-  return parts.join(", ");
-}
 
 // A preview is read for its errors first: Lỗi, then what changes, then what stays.
 const importSort: Record<string, SortRule<PreviewItem>> = {

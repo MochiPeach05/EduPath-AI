@@ -8,6 +8,7 @@ import {
 } from "./study-plan-data";
 import { isAdvisorView } from "../common/advisor-view";
 import { ActingConfirmDialog, planConfirm } from "../common/acting-confirm";
+import { announceSessionExpired } from "../../core/auth-api";
 import "./student-roadmap.css";
 
 // #roadmap "Lộ trình học tập" (user 2026-10-24: "Gần như áp dụng theo trang này làm nè cả giao diện luôn", OU's Stellic
@@ -67,7 +68,7 @@ async function call<T>(init: RequestInit = {}): Promise<T> {
     headers: init.body ? { "Content-Type": "application/json" } : undefined });
   const body = await response.json().catch(() => ({})) as { error?: string };
   if (!response.ok) {
-    if (response.status === 401) window.dispatchEvent(new Event("edupath-session-expired"));
+    if (response.status === 401) announceSessionExpired();
     throw new PlanRequestError(body.error);
   }
   return body as T;

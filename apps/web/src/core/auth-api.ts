@@ -30,3 +30,10 @@ export async function logout(portal?: "admin"): Promise<void> {
   const data = await parseJson<{ logoutUrl: string }>(response);
   window.location.assign(data.logoutUrl);
 }
+
+/** Sent on window when a request finds the session ended (HTTP 401): the portal then asks to sign in again. */
+export const SESSION_EXPIRED_EVENT = "edupath-session-expired";
+/** Tells the portal that the session has ended. */
+export function announceSessionExpired(): void {
+  window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+}

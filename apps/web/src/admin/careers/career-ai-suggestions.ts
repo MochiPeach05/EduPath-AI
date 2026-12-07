@@ -2,12 +2,13 @@
 // the local AI suggests skills for a career position, the admin keeps, edits or
 // drops each row, and only the kept rows are saved. No DOM here — unit tested.
 import { careerFailures, type CareerSkill } from "./career-types";
-import { SESSION_EXPIRED_EVENT, adminErrorText } from "../common/admin-errors";
+import type { AiJobStatus } from "../common/ai-jobs";
+import { adminErrorText } from "../common/admin-errors";
 import { foldName } from "../../shared/text";
+import { announceSessionExpired } from "../../core/auth-api";
 
 export const CAREER_AI_API = "/api/admin/careers/requirements/ai-suggestions";
 
-export type CareerAiSuggestionStatus = "queued" | "processing" | "completed" | "failed" | "cancelled";
 export type CareerAiSuggestionItem = {
   /** Position in the stored result; ApplyItem.sourceIndex refers to it. */
   index: number;
@@ -30,7 +31,7 @@ export type CareerAiSuggestionItem = {
 export type CareerAiSuggestion = {
   id: string;
   careerPositionId: string;
-  status: CareerAiSuggestionStatus;
+  status: AiJobStatus;
   errorCode: string | null;
   createdAt: string;
   updatedAt: string;
@@ -40,7 +41,6 @@ export type CareerAiSuggestion = {
   promptVersion: string | null;
   items: CareerAiSuggestionItem[];
 };
-export type CareerAiStatus = { enabled: boolean; worker: { online: boolean; supportsSuggestions: boolean; seenAt: string | null } };
 type ApplyItem = { skillId: string | null; skillName: string; title: string; description: string; isRequired: boolean; sourceIndex: number | null };
 /** A skill already linked to the career (from the requirement list with kind=skill). */
 export type LinkedSkill = { skillId: string | null; skillName: string | null };
@@ -63,11 +63,6 @@ export type SuggestionRow = {
 export const TITLE_MAX = 160;
 export const DESCRIPTION_MAX = 4000;
 export const SKILL_NAME_MAX = 100;
-export const POLL_SUGGESTION_MS = 3_000;
-export const POLL_STATUS_MS = 15_000;
-
-/** Only these statuses change on their own, so only they are polled. */
-export const isPending = (status: CareerAiSuggestionStatus | null | undefined) => status === "queued" || status === "processing";
 
 /* ----------------------------------------------------------------- errors */
 
@@ -91,19 +86,6 @@ export function requestErrorMessage(code: string | null | undefined, skills: str
   return adminErrorText(status, { error: code ?? undefined }, REQUEST_ERRORS);
 }
 
-/** Why a suggestion job failed, in the admin's words. */
-const FAILURE_MESSAGES: Record<string, string> = {
-  ai_timeout: "Máy AI xử lý quá thời gian cho phép.",
-  ai_output_truncated: "Kết quả của AI bị cắt giữa chừng nên chưa dùng được.",
-  invalid_ai_output: "Kết quả của AI không đúng định dạng hoặc không có kỹ năng hợp lệ nên hệ thống không hiển thị.",
-  ollama_unavailable: "Máy AI tạm thời không phản hồi.",
-  ai_failed: "Máy AI gặp lỗi khi tạo đề xuất.",
-  worker_timeout: "Máy AI chưa xử lý xong trong thời gian cho phép. Có thể máy AI đã tắt giữa chừng.",
-};
-export function failureMessage(code: string | null | undefined): string {
-  return FAILURE_MESSAGES[code ?? ""] ?? "Chưa tạo được đề xuất.";
-}
-
 export class CareerAiError extends Error {
   constructor(readonly code: string | null, readonly skills: string[] = [], readonly status = 500) { super(requestErrorMessage(code, skills, status)); }
 }
@@ -117,25 +99,13 @@ export async function careerAiRequest<T>(url: string, init?: RequestInit): Promi
   }
   const body = await response.json().catch(() => ({})) as { error?: string; skills?: unknown };
   if (!response.ok) {
-    if (response.status === 401) window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    if (response.status === 401) announceSessionExpired();
     throw new CareerAiError(body.error ?? null, Array.isArray(body.skills) ? body.skills.filter((name): name is string => typeof name === "string") : [], response.status);
   }
   return body as T;
 }
-export const jsonPost = (body: unknown): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-
-/* ------------------------------------------------------------- formatting */
-
-type WorkerTone = "ok" | "warn" | "off";
-/** The worker line under the intro and the waiting state, and whether creating is allowed. */
-export function workerLine(status: CareerAiStatus | null | undefined): { text: string; tone: WorkerTone; canCreate: boolean } {
-  if (!status) return { text: "Đang kiểm tra máy AI…", tone: "off", canCreate: false };
-  if (!status.enabled) return { text: "Máy chủ chưa bật tính năng AI.", tone: "off", canCreate: false };
-  if (status.worker.online && status.worker.supportsSuggestions) return { text: "Máy AI đang hoạt động", tone: "ok", canCreate: true };
-  if (status.worker.online) return { text: "Máy AI đang chạy phiên bản cũ. Khởi động lại máy AI để dùng tính năng này.", tone: "warn", canCreate: true };
-  return { text: "Máy AI đang tắt. Đề xuất sẽ được xử lý khi máy AI bật lại.", tone: "warn", canCreate: true };
-}
-
+/** The API code of a failed careerAiRequest; null for any other failure. */
+export const careerAiErrorCode = (failure: unknown) => (failure instanceof CareerAiError ? failure.code : null);
 
 /* ------------------------------------------------------------ review rows */
 
