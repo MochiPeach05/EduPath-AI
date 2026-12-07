@@ -1,5 +1,3 @@
-export { competencyPolicyHref, publicInformationLinks, supportEmail, surveyPolicyHref } from "./public-links";
-
 // Students consent to this policy version when importing a transcript, requesting a competency
 // assessment or saving the profile survey; the API rejects any other version. Must equal
 // TRANSCRIPT_POLICY_VERSION in apps/api/src/student/consent.ts. 2026-10-28: Trợ lý AI (no one is asked again).

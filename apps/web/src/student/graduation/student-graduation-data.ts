@@ -6,11 +6,6 @@ import { searchTerm } from "../../shared/text";
 import type { GradCourseState, GraduationCourseRow, GraduationEvaluation, GraduationGroupEvaluation, StudentGraduationResponse } from "./student-graduation-types";
 import { COURSE_STATES, formatNumber, groupTitle, isPassedState } from "./student-graduation-format";
 import { standardGroupLabels } from "./student-graduation-standard";
-export { COURSE_STATES } from "./student-graduation-format";
-export type { Tone } from "./student-graduation-format";
-export { standardElectiveQuotas, unresolvedCopy } from "./student-graduation-standard";
-export type { StandardElectiveQuota } from "./student-graduation-standard";
-export { verdictHeadline } from "./student-graduation-conditions";
 
 export const GRADUATION_API = "/api/student/graduation";
 export const ADVICE_API = "/api/student/graduation/advice";

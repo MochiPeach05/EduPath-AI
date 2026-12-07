@@ -5,9 +5,6 @@ import { formatVnDateTime, termName } from "../../shared/display-format";
 import { ADVISOR_ERRORS } from "../../shared/advisor-types";
 import { joinWords, upcomingText } from "./competency-format";
 import { countsFromStudyTerm } from "./competency-calc-versions";
-export { formatScore } from "./competency-format";
-export { careerSummaryText, careerDataText, gapStatusDisplay, sortRequirements, fitMeaning, gradedCourseText, scoreSourcesText } from "./competency-career";
-export type { StatusTone } from "./competency-career";
 
 export const COMPETENCY_API = "/api/student/competency-assessments";
 

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../common/student-icons";
 import { useLiveData } from "../../shared/use-live-data";
-import { competencyPolicyHref, isValidConsent, policyVersion } from "../../public-pages/public-information";
+import { isValidConsent, policyVersion } from "../../public-pages/public-information";
+import { competencyPolicyHref } from "../../public-pages/public-links";
 import type { StudentProfile } from "../overview/StudentOverview";
 import {
   specialtyLabel, type AiStatus, type AssessmentStatusResponse, type LatestAssessmentResponse, type PreviousAiComment, type StoredAssessment,

@@ -7,7 +7,7 @@ import { installAdvisorFetch, stopActing } from "../common/advisor-view";
 import { fixtureAssessment, fixtureResult } from "./student-competency.fixture";
 import type { AiStatus, LatestAssessmentResponse, PreviousAiComment } from "../../shared/competency-assessment-types";
 import type { GraduationCourseRow, GraduationEvaluation, StudentGraduationResponse } from "../graduation/student-graduation-types";
-import { unresolvedCopy } from "../graduation/student-graduation-data";
+import { unresolvedCopy } from "../graduation/student-graduation-standard";
 
 const liveData = vi.hoisted(() => vi.fn());
 vi.mock("../../shared/use-live-data", () => ({ useLiveData: liveData }));

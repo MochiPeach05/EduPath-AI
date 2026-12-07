@@ -20,7 +20,8 @@ import {
 import { decimalText } from "../../shared/display-format";
 import { MissingProgram, OwnProgramNote, ownItem, type OwnProgramFacts } from "./own-program";
 import { readGraduation } from "../graduation/student-graduation-api";
-import { GRADUATION_API, standardElectiveQuotas, type StandardElectiveQuota } from "../graduation/student-graduation-data";
+import { GRADUATION_API } from "../graduation/student-graduation-data";
+import { standardElectiveQuotas, type StandardElectiveQuota } from "../graduation/student-graduation-standard";
 import { Icon } from "../common/student-icons";
 import {
   courseResult,

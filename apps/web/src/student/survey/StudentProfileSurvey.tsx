@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { Icon } from "../common/student-icons";
-import { isValidConsent, policyVersion, surveyPolicyHref } from "../../public-pages/public-information";
+import { isValidConsent, policyVersion } from "../../public-pages/public-information";
+import { surveyPolicyHref } from "../../public-pages/public-links";
 import {
   SURVEY_API, SURVEY_SECTION_ID, answerLabel, draftOf, problemSummary, surveyBody, surveyErrorMessage, surveyGaps, surveyItems, surveyProblems,
   type StudentSurvey, type SurveyAction, type SurveyDraft, type SurveyField, type SurveyResponse,

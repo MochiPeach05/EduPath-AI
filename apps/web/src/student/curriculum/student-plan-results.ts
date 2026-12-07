@@ -3,7 +3,8 @@
 // counted through on #graduation (a retake with a later cohort, "⇄ Đã học trả nợ … cần chuyển điểm"),
 // the plans' GDTC placeholder rows and the credits of a plan term. Pure; unit tested.
 import { isConditionOnlyCourse } from "./student-curriculum-types";
-import { COURSE_STATES, type GraduationEvaluationExtras, type Tone } from "../graduation/student-graduation-data";
+import type { GraduationEvaluationExtras } from "../graduation/student-graduation-data";
+import { COURSE_STATES, type Tone } from "../graduation/student-graduation-format";
 import type { GradCourseState, GraduationEvaluation } from "../graduation/student-graduation-types";
 import { attemptOutcome } from "../transcript/transcript-results";
 import { codeKey } from "../../shared/text";

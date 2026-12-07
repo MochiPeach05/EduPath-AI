@@ -1,7 +1,8 @@
 // "Định hướng nghề nghiệp" (#career): every career of the catalog against the student's competencies (the same fit as
 // Khoảng trống kỹ năng shows for the target career) and against Khảo sát nhanh (the survey, not required since the plan
 // "Một bước để bắt đầu", 2026-11-14). Computed by the API (apps/api/src/career-guidance), shown here; no AI.
-import { careerDataText, careerSummaryText, formatScore, gapStatusDisplay, gradedCourseText, scoreSourcesText, sortRequirements, type StatusTone } from "../competency/student-competency-data";
+import { careerDataText, careerSummaryText, gapStatusDisplay, gradedCourseText, scoreSourcesText, sortRequirements, type StatusTone } from "../competency/competency-career";
+import { formatScore } from "../competency/competency-format";
 import { formatVnDateTime } from "../../shared/display-format";
 import { foldText } from "../../shared/text";
 

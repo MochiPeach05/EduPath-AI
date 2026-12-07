@@ -8,7 +8,7 @@ import {
 } from "./career-guidance-data";
 import StudentProfileSurvey from "../survey/StudentProfileSurvey";
 import { SURVEY_SECTION_ID } from "../survey/profile-survey";
-import { fitMeaning } from "../competency/student-competency-data";
+import { fitMeaning } from "../competency/competency-career";
 import { isAdvisorView } from "../common/advisor-view";
 import { ActingConfirmDialog, goalsConfirm } from "../common/acting-confirm";
 import { FitBadge, FitScore, TargetTag, readGuidance, saveTarget } from "./career-target";

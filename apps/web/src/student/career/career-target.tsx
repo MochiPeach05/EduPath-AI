@@ -1,7 +1,7 @@
 import { Icon } from "../common/student-icons";
 import { CAREER_GUIDANCE_API, FIT_SCORE_LABEL, FIT_STEP, fitScoreText, hasFit, reassessedOf, type GuidanceCareer, type GuidanceResponse } from "./career-guidance-data";
 import { meaningClass } from "../../shared/display-format";
-import { fitMeaning } from "../competency/student-competency-data";
+import { fitMeaning } from "../competency/competency-career";
 import { announceSessionExpired } from "../../core/auth-api";
 
 // The target vị trí nghề nghiệp, shared by Định hướng nghề nghiệp and the "Đổi vị trí nghề nghiệp mục tiêu" popup of Khoảng trống kỹ năng

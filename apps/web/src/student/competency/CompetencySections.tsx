@@ -13,7 +13,9 @@ import { historySentence, historyYears, historyTermName } from "./competency-his
 import { nextCourseCount, overallIsPooled, countsFromStudyTerm } from "./competency-calc-versions";
 import { termName } from "../../shared/display-format";
 import { readGraduation } from "../graduation/student-graduation-api";
-import { GRADUATION_API, unresolvedCopy, verdictHeadline } from "../graduation/student-graduation-data";
+import { GRADUATION_API } from "../graduation/student-graduation-data";
+import { unresolvedCopy } from "../graduation/student-graduation-standard";
+import { verdictHeadline } from "../graduation/student-graduation-conditions";
 import type { GraduationEvaluation } from "../graduation/student-graduation-types";
 import { LEVEL_TICKS, SKILL_TICKS, LevelBadge, FitBadge, ScoreBar, Section } from "./CompetencyParts";
 

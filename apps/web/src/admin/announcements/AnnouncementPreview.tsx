@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Icon } from "../common/admin-account-shared";
 import type { AnnouncementSender } from "../../shared/notification-types";
-import { supportEmail } from "../../public-pages/public-information";
+import { supportEmail } from "../../public-pages/public-links";
 import { SENDERS, openLabel } from "./announcement-text";
 
 /** The grey line under the email's button (ANNOUNCEMENT_NOTE of mail/messages.ts). */

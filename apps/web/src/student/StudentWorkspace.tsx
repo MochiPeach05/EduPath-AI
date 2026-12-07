@@ -9,7 +9,7 @@ import StudentOverview, { type StudentProfile } from "./overview/StudentOverview
 import { onTranscriptUpdated } from "./transcript/student-overview-data";
 import { majorLabel } from "../shared/majors";
 import { logout, SESSION_EXPIRED_EVENT } from "../core/auth-api";
-import { publicInformationLinks, supportEmail } from "../public-pages/public-information";
+import { publicInformationLinks, supportEmail } from "../public-pages/public-links";
 import { Icon } from "./common/student-icons";
 import { NotificationsPanel, NOTIFICATION_RECOUNT_MS, badgeText, bellLabel, useUnreadNotifications } from "./notifications/StudentNotifications";
 import type { AuthenticatedUser } from "../core/types";
