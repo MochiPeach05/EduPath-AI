@@ -20,7 +20,7 @@ import { inTransaction } from "../db/transaction.js";
 import { readOwnPlannedCodes } from "../study-plan/own-plan.js";
 import { readSurvey, surveyFacts, surveyUsable, type SurveyFacts } from "../student/survey.js";
 import { buildRoadmapFacts, type RoadmapFacts, type RoadmapRelation } from "./facts.js";
-import { sanitizeText } from "../competency-assessment/ai/prompt.js";
+import { sanitizeText } from "../competency-assessment/ai/prompt-text.js";
 import { buildRoadmapInput } from "./prompt.js";
 import { roadmapContextFromAiInput, validateRoadmapOutput, type RoadmapOutput } from "./validate.js";
 import { notifyInTransaction, roadmapFailed, roadmapReady } from "../notifications/notify.js";

@@ -4,7 +4,7 @@
 // file name. Every standard/admin string is sanitized because Ollama/llama.cpp parses
 // special-token strings inside message content.
 import { courseKey, isPassedState } from "../../competency-assessment/course-state.js";
-import { formatGpa, formatGpaShortfall, formatNumber, GPA_NAMES, namedScoreList, sanitizeText, shownGpa, termText } from "../../competency-assessment/ai/prompt.js";
+import { formatGpa, formatGpaShortfall, formatNumber, GPA_NAMES, namedScoreList, sanitizeText, shownGpa, termText } from "../../competency-assessment/ai/prompt-text.js";
 import type { JsonSchema } from "../../competency-assessment/ai/schema.js";
 import { numberFactsOf, type NamedScore } from "../../competency-assessment/ai/validate.js";
 import { specialtyLabel } from "../../competency-assessment/specialty.js";

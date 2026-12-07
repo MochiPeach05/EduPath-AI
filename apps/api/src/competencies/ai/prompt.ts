@@ -35,7 +35,7 @@
 // skill the syllabus does not support gets 0% (user's choice "Đề cương là chính, có xem"). It runs with thinking off
 // (user: "tắt thinking"), picks only catalog skills (the batch's catalog step has added the missing ones) and its answer is
 // applied at once (../syllabus/jobs.ts).
-import { sanitizeText } from "../../competency-assessment/ai/prompt.js";
+import { sanitizeText } from "../../competency-assessment/ai/prompt-text.js";
 import { object, text, type JsonSchema } from "../../competency-assessment/ai/schema.js";
 import type { SyllabusOutcomes } from "../syllabus/prompt.js";
 

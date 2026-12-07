@@ -7,7 +7,7 @@
 // summary is unusable or no advice item or no next step remains. grad-advice-v5 (review 2026-11-04): a number of the data
 // written without its decimals ("2,8" or "3" for 2,85) drops its item like an invented one.
 import { z } from "zod";
-import { sanitizeText } from "../../competency-assessment/ai/prompt.js";
+import { sanitizeText } from "../../competency-assessment/ai/prompt-text.js";
 import {
   courseCodesIn, hasForbiddenContent, namedScoresOf, numberFactsOf, numbersIn, termCodeNumbers, truncatedNamedScore, truncatedNumber, type NamedScore, type NumberFacts,
 } from "../../competency-assessment/ai/validate.js";

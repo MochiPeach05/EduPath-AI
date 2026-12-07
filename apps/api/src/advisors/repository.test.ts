@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AuthenticatedUser } from "../auth/types.js";
 import type { DatabasePool } from "../db/pool.js";
-import { readAdvisorGrid } from "./import.js";
+import { readAdvisorGrid } from "./import-sheets.js";
 import { PostgresAdvisorRepository } from "./repository.js";
 
 // Invented accounts only.

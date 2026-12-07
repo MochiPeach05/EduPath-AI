@@ -4,7 +4,7 @@
 // anything is saved. Percentages are clamped to 0–100, rounded and scaled to a total of exactly 100
 // (the grammar cannot enforce a sum), and a weights proposal always covers every linked skill.
 import { z } from "zod";
-import { sanitizeText } from "../../competency-assessment/ai/prompt.js";
+import { sanitizeText } from "../../competency-assessment/ai/prompt-text.js";
 import { cleanKeyText } from "../../competency-assessment/ai/key-cleanup.js";
 import { hasForbiddenContent } from "../../competency-assessment/ai/validate.js";
 import { fold } from "../../careers/shared.js";

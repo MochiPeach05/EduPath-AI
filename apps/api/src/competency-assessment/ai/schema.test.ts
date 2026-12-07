@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPromptContext } from "./prompt.js";
+import { buildPromptContext } from "./prompt-context.js";
 import { buildOutputSchema, schemaContext, type JsonSchema } from "./schema.js";
 import { syntheticResult, withCompV3Improvements } from "./test-fixture.js";
 

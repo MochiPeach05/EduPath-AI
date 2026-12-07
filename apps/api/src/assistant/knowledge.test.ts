@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { portalGuides } from "./guides.js";
-import {
-  buildKnowledgeChunks, chunkHash, createKnowledgeRefresh, KNOWLEDGE_SOURCE_KINDS, knowledgeChunksFrom, MAX_CHUNK_CHARS, packParts,
-  planKnowledgeRefresh, readLearningResources, refreshKnowledge, resourceKey, type CurriculumRow, type KnowledgeCatalog, type KnowledgeChunkInput,
-} from "./knowledge.js";
+import { buildKnowledgeChunks, chunkHash, createKnowledgeRefresh, knowledgeChunksFrom, planKnowledgeRefresh, refreshKnowledge } from "./knowledge.js";
+import { readLearningResources, type CurriculumRow, type KnowledgeCatalog } from "./knowledge-catalog.js";
+import { KNOWLEDGE_SOURCE_KINDS, MAX_CHUNK_CHARS, packParts, type KnowledgeChunkInput } from "./knowledge-chunks.js";
+import { resourceKey } from "./knowledge-resources.js";
 
 // Synthetic catalog rows shaped like the local database (CTĐT, KHĐT and a standard of Công nghệ thông tin); no student
 // record, name or score.

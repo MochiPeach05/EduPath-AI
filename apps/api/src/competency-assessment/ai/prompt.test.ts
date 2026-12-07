@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   AI_OPTIONS,
-  GEMMA_SPECIAL_TOKENS,
   PROMPT_VERSION,
   SYSTEM_PROMPT,
-  buildAiInput,
-  buildPromptContext,
+  buildAiInput
+} from "./prompt.js";
+import { buildPromptContext } from "./prompt-context.js";
+import {
+  GEMMA_SPECIAL_TOKENS,
   formatDeficit,
   formatGpa,
   formatGpaShortfall,
@@ -17,7 +19,7 @@ import {
   termAfter,
   termNameOf,
   termText
-} from "./prompt.js";
+} from "./prompt-text.js";
 import { numbersIn } from "./validate.js";
 import { syntheticResult } from "./test-fixture.js";
 

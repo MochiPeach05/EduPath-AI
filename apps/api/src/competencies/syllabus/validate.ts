@@ -2,7 +2,7 @@
 // job with invalid_ai_output), lenient per item: a bad item is dropped and the rest kept. Texts are cleaned like the other
 // AI answers (control tokens, links and HTML out, lengths capped).
 import { z } from "zod";
-import { sanitizeText } from "../../competency-assessment/ai/prompt.js";
+import { sanitizeText } from "../../competency-assessment/ai/prompt-text.js";
 import { hasForbiddenContent } from "../../competency-assessment/ai/validate.js";
 import { fold } from "../../careers/shared.js";
 import { cleanNewSkillName } from "../../careers/ai-suggestions/validate.js";

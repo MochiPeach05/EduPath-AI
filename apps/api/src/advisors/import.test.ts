@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  advisorDomainText, advisorTemplate, headerField, isAdvisorEmail, planImport, readAdvisorGrid, readAdvisorSheets, readAdvisorWorkbook, splitClasses, type AdvisorSheet,
-  type ImportLookups,
-} from "./import.js";
+import { advisorDomainText, isAdvisorEmail, planImport, type ImportLookups } from "./import.js";
+import { headerField, readAdvisorGrid, readAdvisorSheets, splitClasses, type AdvisorSheet } from "./import-sheets.js";
+import { advisorTemplate, readAdvisorWorkbook } from "./import-workbook.js";
 import { AdvisorError } from "./model.js";
 
 const domains = new Set(["vlu.edu.vn"]);

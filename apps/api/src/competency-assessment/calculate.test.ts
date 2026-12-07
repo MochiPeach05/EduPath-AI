@@ -5,7 +5,7 @@ import {
 } from "./calculate.js";
 import { CALC_VERSION, fitCodeOf, fitDataShareOf, fitScoreOf, MAX_SKILL_PLANS } from "./constants.js";
 import { physicalEducationGroupsFor } from "./plan-progress.js";
-import { registeredCourses } from "../overview/overview.js";
+import { registeredCourses } from "../overview/overview-progress.js";
 import {
   SKILL, syntheticCareer, syntheticInputs, syntheticStudentTerms, syntheticTranscript, type SyntheticOptions, type TranscriptRow, type TranscriptTerm,
 } from "./fixtures/synthetic-k29.js";

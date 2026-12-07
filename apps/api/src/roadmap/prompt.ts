@@ -4,7 +4,7 @@
 // class, the profile's free-text interests, PDF or file name. Every
 // course, skill, career and achievement string is sanitized because Ollama/llama.cpp parses special-token strings in
 // message content.
-import { formatGpa, formatNumber, formatScore, formatScoreOf100, GPA_NAMES, namedScoreList, sanitizeText, shownGpa } from "../competency-assessment/ai/prompt.js";
+import { formatGpa, formatNumber, formatScore, formatScoreOf100, GPA_NAMES, namedScoreList, sanitizeText, shownGpa } from "../competency-assessment/ai/prompt-text.js";
 import type { JsonSchema } from "../competency-assessment/ai/schema.js";
 import { numberFactsOf, type NamedScore } from "../competency-assessment/ai/validate.js";
 import type { SurveyFacts } from "../student/survey.js";

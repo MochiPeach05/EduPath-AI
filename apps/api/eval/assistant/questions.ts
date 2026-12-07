@@ -11,10 +11,11 @@
 // expectSources: chunks of the knowledge index (source_kind, source_key) that hold the answer; any one of them in the top
 // k counts as a hit of the search.
 import { portalGuides } from "../../src/assistant/guides.js";
-import {
-  knowledgeChunksFrom, readKnowledgeCatalog, resourceKey, type KnowledgeCatalog, type KnowledgeChunkInput, type LearningResource, type LearningResources,
-} from "../../src/assistant/knowledge.js";
-import { formatGpa, formatNumber, formatScore } from "../../src/competency-assessment/ai/prompt.js";
+import { knowledgeChunksFrom } from "../../src/assistant/knowledge.js";
+import { readKnowledgeCatalog, type KnowledgeCatalog, type LearningResource, type LearningResources } from "../../src/assistant/knowledge-catalog.js";
+import type { KnowledgeChunkInput } from "../../src/assistant/knowledge-chunks.js";
+import { resourceKey } from "../../src/assistant/knowledge-resources.js";
+import { formatGpa, formatNumber, formatScore } from "../../src/competency-assessment/ai/prompt-text.js";
 import { levelOf } from "../../src/competency-assessment/calculate.js";
 import { fold } from "../../src/competency-assessment/specialty.js";
 import type { LevelCode, SpecialtyCode } from "../../src/competency-assessment/types.js";

@@ -10,7 +10,7 @@
 // said in the survey is dropped and reported as an issue; jobs.ts asks the model once more with the issues.
 // roadmap-v14 (review 2026-11-04: "64" for 64,8): so is a sentence with a number of the data whose decimals were dropped.
 import { z } from "zod";
-import { sanitizeText } from "../competency-assessment/ai/prompt.js";
+import { sanitizeText } from "../competency-assessment/ai/prompt-text.js";
 import { cleanKeyText } from "../competency-assessment/ai/key-cleanup.js";
 import {
   courseCodesIn, hasForbiddenContent, namedScoresOf, numberFactsOf, numbersIn, termCodeNumbers, truncatedNamedScore, truncatedNumber, type NamedScore, type NumberFacts,

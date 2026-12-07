@@ -8,7 +8,7 @@
 //   name each, shared by every course that trains it (user: "tên kỹ năng phải đúng với thực tế và đồng bộ với các môn với
 //   nhau chứ không thể mỗi môn 1 kỹ năng riêng").
 // The skills and weights of each course (AD-SYL-07) are the course proposal prompt in mode "syllabus" (../ai/prompt.ts).
-import { sanitizeText } from "../../competency-assessment/ai/prompt.js";
+import { sanitizeText } from "../../competency-assessment/ai/prompt-text.js";
 import { object, text, type JsonSchema } from "../../competency-assessment/ai/schema.js";
 import type { AiOptions } from "../ai/prompt.js";
 

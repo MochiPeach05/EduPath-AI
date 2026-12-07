@@ -13,7 +13,8 @@ import { byGivenName, byOrder, byText, orderBy, type OwnOrder, type SortDirectio
 import { SPECIALTIES, specialtyLabel } from "../competency-assessment/specialty.js";
 import type { SpecialtyCode } from "../competency-assessment/types.js";
 import { advisedStudent, studentLabel, studentViews } from "./access.js";
-import { isAdvisorEmail, planImport, type AdvisorSheet, type ImportLookups, type PlannedAdvisor } from "./import.js";
+import { isAdvisorEmail, planImport, type ImportLookups, type PlannedAdvisor } from "./import.js";
+import type { AdvisorSheet } from "./import-sheets.js";
 import {
   AdvisorError, CLASS_OF, type AdvisedStudentRow, type AdvisedStudentStatus, type AdvisorClass, type AdvisorDetail, type AdvisorImportPreview,
   type AdvisorImportResult, type AdvisorInput, type AdvisorMe, type AdvisorRow,

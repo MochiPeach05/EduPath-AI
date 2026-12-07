@@ -2,7 +2,7 @@
 // The model picks skills from the existing catalog by short keys (S001…), so it can never
 // link a skill that does not exist; only up to 3 clearly missing skills may be proposed by name.
 // No student or personal data is sent.
-import { sanitizeText } from "../../competency-assessment/ai/prompt.js";
+import { sanitizeText } from "../../competency-assessment/ai/prompt-text.js";
 import { object, text, type JsonSchema } from "../../competency-assessment/ai/schema.js";
 
 export const CAREER_SUGGESTION_PROMPT_VERSION = "career-skill-v2";

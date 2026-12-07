@@ -10,9 +10,10 @@ import type { RoadmapRow } from "../roadmap/jobs.js";
 import { ROADMAP_ASSESSMENT, syntheticRoadmapFacts } from "../roadmap/test-fixture.js";
 import type { StudyPlanCourse } from "../study-plan/context.js";
 import {
-  competencyOverview, graduationOverview, nextTermOverview, planTermCredits, planTermsView, plannedTermLoad, previousRoadmapCard, progressOverview, roadmapOverview, runningOverview,
-  termRef, transcriptOverview, transcriptRunning, type PlannerFacts,
+  competencyOverview, graduationOverview, plannedTermLoad, previousRoadmapCard, roadmapOverview, runningOverview, transcriptOverview, transcriptRunning, type PlannerFacts,
 } from "./overview.js";
+import { planTermCredits, planTermsView, progressOverview } from "./overview-progress.js";
+import { nextTermOverview, termRef } from "./overview-terms.js";
 
 // The builders of Tổng quan on the synthetic K29 fixture (synthetic students only).
 

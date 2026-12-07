@@ -7,7 +7,7 @@
 // khóa trên advising a younger student: the answer first, prose rather than lists, no stock phrases, each source cited
 // once per paragraph (validate.ts compacts the rest), a follow-up question only when useful, and contrast examples with
 // invented names and no numbers, so nothing of an example leaks into an answer.
-import { sanitizeText } from "../competency-assessment/ai/prompt.js";
+import { sanitizeText } from "../competency-assessment/ai/prompt-text.js";
 import { ASSISTANT_PROMPT_VERSION, type RewriteSpec } from "./protocol.js";
 import type { ContextSource } from "./facts.js";
 

@@ -3,7 +3,7 @@
 // React score and the internship course was not studied yet; "Nên tách riêng phần 'bạn tự đánh giá' với 'hệ thống ghi
 // nhận'"). The prompt gives both halves to the model, the validator holds the output to them and the AI tab shows them.
 // Pure: built from the roadmap facts (recorded) and the survey answers.
-import { formatScore } from "../competency-assessment/ai/prompt.js";
+import { formatScore } from "../competency-assessment/ai/prompt-text.js";
 import { LEVEL_THRESHOLDS } from "../competency-assessment/constants.js";
 import { fold } from "../competency-assessment/specialty.js";
 import type { CourseState } from "../competency-assessment/types.js";

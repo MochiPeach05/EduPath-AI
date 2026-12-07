@@ -18,7 +18,7 @@ import {
   ASSISTANT_LEASE_MINUTES, ASSISTANT_PROMPT_VERSION, EMBEDDING_MODEL, MAX_QUESTION_CHARS, queryEmbeddingText, standaloneQuestion,
   type EmbedSpec, type RewriteSpec,
 } from "./protocol.js";
-import { resourceKey } from "./knowledge.js";
+import { resourceKey } from "./knowledge-resources.js";
 import { READINESS_ANSWER_VERSION, readinessAnswer, readReadiness } from "./readiness.js";
 import { loadKnowledgeIndex } from "./search.js";
 import { addressesIn, checkAnswer, codesIn, type AnswerContext } from "./validate.js";

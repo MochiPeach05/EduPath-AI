@@ -9,7 +9,7 @@ import type { DatabasePool } from "../db/pool.js";
 import { canManageAdvisors } from "../auth/types.js";
 import { requireAdminAccess } from "../middleware/authorization.js";
 import { classCode, needsCohort } from "./class-code.js";
-import { advisorTemplate, readAdvisorWorkbook } from "./import.js";
+import { advisorTemplate, readAdvisorWorkbook } from "./import-workbook.js";
 import { AdvisorError, CLASS_PATTERN } from "./model.js";
 import { PostgresAdvisorRepository, type AdvisorRepository } from "./repository.js";
 

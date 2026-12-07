@@ -6,7 +6,7 @@
 // always Ưu tiên (they have no course mapping yet), a leading "Kỹ năng" is dropped from new
 // names, and at most CAREER_SUGGESTION_LIMITS.required catalog skills stay Bắt buộc.
 import { z } from "zod";
-import { sanitizeText } from "../../competency-assessment/ai/prompt.js";
+import { sanitizeText } from "../../competency-assessment/ai/prompt-text.js";
 import { cleanKeyText } from "../../competency-assessment/ai/key-cleanup.js";
 import { hasForbiddenContent } from "../../competency-assessment/ai/validate.js";
 import { fold } from "../shared.js";

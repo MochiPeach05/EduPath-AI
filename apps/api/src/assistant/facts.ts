@@ -6,7 +6,7 @@
 // Since assistant-v4 (2026-10-29) the stored transcript is a source too (transcript.ts): its scores and printed
 // summaries are copied as printed, so a student can look up a grade, the GPA or the credits in the chat.
 import { levelOf } from "../competency-assessment/calculate.js";
-import { formatScoreOf100, sanitizeText } from "../competency-assessment/ai/prompt.js";
+import { formatScoreOf100, sanitizeText } from "../competency-assessment/ai/prompt-text.js";
 import { fold, specialtyLabel } from "../competency-assessment/specialty.js";
 import type { AssessmentResult, LevelCode, SkillResult, SpecialtyCode } from "../competency-assessment/types.js";
 import type { DatabasePool } from "../db/pool.js";

@@ -11,7 +11,7 @@
 // result decides Đạt/Không đạt (course-state.ts attemptOutcome, the rule of the student pages: MT passes, VT and CT fail
 // without a score, a blank result cell follows the letter). A course is passed once any attempt passes, also an attempt
 // under another code with the same name (a retake with a later cohort, which comp-calc-v17 counts the same way).
-import { formatNumber, sanitizeText } from "../competency-assessment/ai/prompt.js";
+import { formatNumber, sanitizeText } from "../competency-assessment/ai/prompt-text.js";
 import { termName as calendarTerm } from "../term-name.js";
 import { academicSections, attemptOutcome, courseKey, latestResultSection, termCode } from "../competency-assessment/course-state.js";
 import { fold } from "../competency-assessment/specialty.js";
