@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fold } from "../text.js";
 export { CurriculumError as GraduationError } from "../curricula/model.js";
 const text = z.string().trim().max(12000);
 const short = z.string().trim().max(500);
@@ -63,14 +64,6 @@ export const graduationSchema = z
     path: ["minimumGpa"],
   });
 export type GraduationData = z.infer<typeof graduationSchema>;
-export const fold = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/gi, "d")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
 export const identity = (data: GraduationData) =>
   fold(`${data.standardCode}|${data.classBlock}`);
 export function validateData(input: unknown) {

@@ -1,10 +1,10 @@
 import { Worker } from "node:worker_threads";
 import {
   GraduationError,
-  fold,
   validateData,
   type GraduationData,
 } from "./model.js";
+import { fold } from "../text.js";
 type Sheet = { workbook: string; sheet: string; rows: unknown[][] };
 const clean = (v: unknown) =>
   String(v ?? "")

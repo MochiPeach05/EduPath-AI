@@ -1,15 +1,8 @@
 import { z } from "zod";
 import type { CurriculumData } from "../curricula/model.js";
 import { CurriculumError } from "../curricula/model.js";
+import { fold } from "../text.js";
 export { CurriculumError as PlanError } from "../curricula/model.js";
-export const fold = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/gi, "d")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
 const text = z.string().trim().max(12000);
 const short = z.string().trim().max(500);
 export const itemSchema = z.object({

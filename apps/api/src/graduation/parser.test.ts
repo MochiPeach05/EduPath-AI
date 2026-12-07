@@ -3,8 +3,9 @@ import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { fold, graduationSchema, validateData, warnings, type GraduationData } from "./model.js";
+import { graduationSchema, validateData, warnings, type GraduationData } from "./model.js";
 import { courseCodes, parseGraduation, parseSheet } from "./parser.js";
+import { fold } from "../text.js";
 
 const sourceDirectory = fileURLToPath(
   new URL("../../../../output/graduation-audit/files/", import.meta.url),

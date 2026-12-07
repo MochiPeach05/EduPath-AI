@@ -15,3 +15,13 @@ export const capitalize = (value: string) => value.charAt(0).toLocaleUpperCase("
 
 /** Runs of white space as one space and none at the ends: a typed name as it is compared and stored. */
 export const collapse = (value: string) => value.replace(/\s+/g, " ").trim();
+
+/** Lower-case, accent-free, single-spaced text (đ as d): how headings, names and identity keys are compared. */
+export const fold = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();

@@ -3,7 +3,8 @@ import { MIN_COHORT, isCourseCode, visibleSheets } from "../curricula/legacy.js"
 import { fullMajorName } from "../curricula/majors.js";
 import { checkArchive } from "../curricula/parser.js";
 import { readLegacyPlan } from "./legacy.js";
-import { PlanError, fold, reviewPlan, type PlanData } from "./model.js";
+import { PlanError, reviewPlan, type PlanData } from "./model.js";
+import { fold } from "../text.js";
 
 type Column = "semester" | "year" | "code" | "name" | "credits" | "lecture" | "practice" | "project" | "internship"
   | "type" | "prerequisite" | "prior" | "termCredits" | "notes";

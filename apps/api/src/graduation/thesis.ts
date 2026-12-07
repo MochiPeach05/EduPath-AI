@@ -5,7 +5,7 @@
 // The Khoa's eligibility rule for doing the thesis is not in our data.
 import type { GradCourseState, GraduationCourseRow, GraduationGroupEvaluation } from "./evaluation.js";
 import { courseKey } from "../competency-assessment/course-state.js";
-import { fold } from "./model.js";
+import { fold } from "../text.js";
 
 /**
  * not_started: neither the thesis nor a replacement course is under way; replacement: another
