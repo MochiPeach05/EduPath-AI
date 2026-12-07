@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  aiAddedText, aiCleanedText, applyProposal, auditGroups, auditNote, classesText, cleanAiAdded, cleanThesisWay, creditProgress, declineProposal, followedThesisWay, groupCountText,
-  moveCourse, neededTone, nextTermOffer, offering, orderAiAdded, ownPlanned, ownRelations, planChoiceText, planIssues, planProposal, poolSections, proposalAddedText,
-  proposalSummaryText, searchCourses, termLabel, termLoad, termLoadText, thesisChoice, thesisCleanedText, thesisHint, thesisLeftOut, withTerms, type AiProposal,
-  type StudyPlanContext, type StudyPlanCourse, type StudyPlanData, type StudyPlanThesis,
-} from "./study-plan-data";
+  classesText, creditProgress, moveCourse, nextTermOffer, offering, ownRelations, planIssues, termLabel, termLoad, termLoadText, withTerms,
+} from "./study-plan-courses";
+import { aiAddedText, aiCleanedText, auditGroups, auditNote, groupCountText, neededTone, planChoiceText, poolSections, searchCourses } from "./study-plan-data";
+import { applyProposal, cleanAiAdded, declineProposal, orderAiAdded, planProposal, proposalAddedText, proposalSummaryText } from "./study-plan-proposal";
+import { cleanThesisWay, followedThesisWay, ownPlanned, thesisChoice, thesisCleanedText, thesisHint, thesisLeftOut } from "./study-plan-thesis";
+import type { AiProposal, StudyPlanContext, StudyPlanCourse, StudyPlanData, StudyPlanThesis } from "./study-plan-types";
 
 // Synthetic courses only (no student data).
 const course = (code: string, extra: Partial<StudyPlanCourse> = {}): StudyPlanCourse => ({

@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { RoadmapTrack } from "./RoadmapProgress";
-import { filledByText, type StudyPlanContext, type StudyPlanCourse, type StudyPlanData } from "./study-plan-data";
+import { filledByText } from "./study-plan-data";
+import type { StudyPlanContext, StudyPlanCourse, StudyPlanData } from "./study-plan-types";
 
 // Synthetic courses only (no student data): a CTĐT like ngành HTTT K29, "Giáo dục thể chất (1)", "(2)" and no PE elective.
 const course = (code: string, extra: Partial<StudyPlanCourse> = {}): StudyPlanCourse => ({

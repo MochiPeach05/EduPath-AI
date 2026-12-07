@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { programName } from "../../shared/display-format";
+import { courseList, creditProgress, formatNumber, termLabel } from "./study-plan-courses";
 import {
-  auditGroups, auditNote, courseList, creditProgress, filledByText, formatNumber, groupCountText, neededTone, otherSpecialtyRowNote, planChoiceText, proposalSummaryText, termLabel, unmatchedNote,
-  type AuditMark, type AuditView, type NeededTone, type PlanOrigin, type PlanProposal, type StudyPlanContext, type StudyPlanData, type StudyPlanProjection,
+  auditGroups, auditNote, filledByText, groupCountText, neededTone, otherSpecialtyRowNote, planChoiceText, unmatchedNote, type AuditMark, type AuditView,
+  type NeededTone,
 } from "./study-plan-data";
+import { proposalSummaryText, type PlanProposal } from "./study-plan-proposal";
+import type { PlanOrigin, StudyPlanContext, StudyPlanData, StudyPlanProjection } from "./study-plan-types";
 
 // "Theo dõi tiến độ" of #roadmap (user 2026-10-24, after Stellic's "Track your progress" and "Symbols overview", the
 // symbols folded in as "Ý nghĩa các ký hiệu"): the program's requirements with every course's state, official or with the plan.

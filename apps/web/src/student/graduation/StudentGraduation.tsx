@@ -3,15 +3,19 @@ import { Icon } from "../common/student-icons";
 import { useLiveData } from "../../shared/use-live-data";
 import { readGraduation } from "./student-graduation-api";
 import {
-  ADVICE_API, ADVICE_POLL_MS, COURSE_FILTERS, COURSE_STATES, GRADUATION_API, INLINE_COURSES, IN_PLACE_OF_NOTE, OUTSIDE_STANDARD_NOTE,
-  OUTSIDE_STANDARD_TITLE, STATUS_DISPLAY,
-  adviceAnnouncement, adviceFocusLabel, adviceStateCopy, adviceView, asOfLine, conditionItems, courseStateText, filterCourses, formatNumber, groupFacts, groupShortfall, groupViews, methodNotes, modelLabel, modelPlace,
-  normalizeAdviceResponse, normalizeAdviceStatus, normalizeAdviceWrite, outsideStandardViews, previousAdviceNote, profileLineParts, requestErrorMessage, scoreParts,
-  shouldPollAdvice, standardDocumentName, standardMetaParts, standardNameParts, standardNotesText, standardThresholds, suggestionItems, toneClass,
-  unresolvedCopy, verdictHeadline, warningNotes,
-  type AdviceKind, type AdviceView, type ConditionItem, type CourseFilter, type CourseView, type EnsureState, type GroupView, type MetaPart,
-  type SuggestionCourse, type SuggestionItem, type Tone,
+  adviceAnnouncement, adviceFocusLabel, adviceStateCopy, adviceView, normalizeAdviceResponse, normalizeAdviceStatus, normalizeAdviceWrite, previousAdviceNote,
+  requestErrorMessage, shouldPollAdvice, type AdviceKind, type AdviceView, type EnsureState,
+} from "./student-graduation-advice";
+import { asOfLine, conditionItems, methodNotes, verdictHeadline, warningNotes, type ConditionItem } from "./student-graduation-conditions";
+import {
+  ADVICE_API, ADVICE_POLL_MS, COURSE_FILTERS, GRADUATION_API, INLINE_COURSES, IN_PLACE_OF_NOTE, OUTSIDE_STANDARD_NOTE, OUTSIDE_STANDARD_TITLE, filterCourses,
+  groupFacts, groupShortfall, groupViews, modelLabel, modelPlace, outsideStandardViews, scoreParts, type CourseFilter, type CourseView, type GroupView,
 } from "./student-graduation-data";
+import { COURSE_STATES, STATUS_DISPLAY, courseStateText, formatNumber, toneClass, type Tone } from "./student-graduation-format";
+import {
+  profileLineParts, standardDocumentName, standardMetaParts, standardNameParts, standardNotesText, standardThresholds, unresolvedCopy, type MetaPart,
+} from "./student-graduation-standard";
+import { suggestionItems, type SuggestionCourse, type SuggestionItem } from "./student-graduation-suggestions";
 import type {
   AdviceOutput, GradStatus, GraduationAdviceResponse, GraduationEvaluation, StoredAdvice, StudentGraduationResponse,
 } from "./student-graduation-types";

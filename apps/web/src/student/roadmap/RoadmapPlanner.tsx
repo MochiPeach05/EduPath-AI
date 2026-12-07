@@ -2,10 +2,13 @@ import { useMemo, useRef, useState, type DragEvent } from "react";
 import { Icon } from "../common/student-icons";
 import { Mark } from "./RoadmapProgress";
 import {
-  MAX_TERMS, aiAddedText, aiCleanedText, classesText, formatNumber, moveCourse, nextTerm, nextTermOffer, offeredSemesters, ownRelations, planIssues,
-  plannedTerms, poolSections, proposalAddedText, runningIn, searchCourses, termLabel, termLoad, termLoadText, thesisCleanedText, thesisHint, type AiSuggestion,
-  type PlanIssue, type PlanOrigin, type PlanProposal, type StudyPlanContext, type StudyPlanCourse, type StudyPlanData,
-} from "./study-plan-data";
+  MAX_TERMS, classesText, formatNumber, moveCourse, nextTerm, nextTermOffer, offeredSemesters, ownRelations, planIssues, plannedTerms, runningIn, termLabel,
+  termLoad, termLoadText, type PlanIssue,
+} from "./study-plan-courses";
+import { aiAddedText, aiCleanedText, poolSections, searchCourses } from "./study-plan-data";
+import { proposalAddedText, type PlanProposal } from "./study-plan-proposal";
+import { thesisCleanedText, thesisHint } from "./study-plan-thesis";
+import type { AiSuggestion, PlanOrigin, StudyPlanContext, StudyPlanCourse, StudyPlanData } from "./study-plan-types";
 
 // "Kế hoạch học kỳ" of #roadmap (user 2026-10-24, after Stellic's planner; it starts from the training plan, and the AI
 // roadmap's proposal once the student applies it, study-plan/prefill.ts): the terms ahead,

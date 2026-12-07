@@ -6,7 +6,8 @@ import { RoadmapTrack } from "./RoadmapProgress";
 import StudentAiRoadmap from "./StudentAiRoadmap";
 import { tabFromHash, tabHash } from "./StudentRoadmap";
 import type { Roadmap, RoadmapResponse } from "./student-roadmap-data";
-import { planProposal, type PlanProposal, type StudyPlanContext, type StudyPlanCourse, type StudyPlanData } from "./study-plan-data";
+import { planProposal, type PlanProposal } from "./study-plan-proposal";
+import type { StudyPlanContext, StudyPlanCourse, StudyPlanData } from "./study-plan-types";
 
 const liveData = vi.hoisted(() => vi.fn());
 vi.mock("../../shared/use-live-data", () => ({ useLiveData: liveData }));

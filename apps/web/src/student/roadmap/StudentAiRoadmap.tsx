@@ -9,7 +9,8 @@ import {
   hasMonthPlan, previousRoadmap, previousRoadmapNote, failedRoadmapText, shouldPollRoadmap, DEFERRED_ROADMAP_COPY,
   type Roadmap, type RoadmapBasis, type RoadmapImprove, type RoadmapResponse, type RoadmapSkill, type RoadmapStatus, type RoadmapStudy,
 } from "./student-roadmap-data";
-import { nextTermOffer, type StudyPlanContext } from "./study-plan-data";
+import { nextTermOffer } from "./study-plan-courses";
+import type { StudyPlanContext } from "./study-plan-types";
 import { isAdvisorView } from "../common/advisor-view";
 import { ActingConfirmDialog, roadmapConfirm } from "../common/acting-confirm";
 import { SURVEY_PAGE_HREF } from "../survey/profile-survey";

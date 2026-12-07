@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
-  COURSE_FILTERS, adviceAnnouncement, previousAdviceNote, adviceErrorMessage, adviceFocusLabel, adviceStateCopy, adviceView, asOfLine, conditionItems,
-  courseStateText, criteriaRows, failingGroupCredits, filterCourses, formatGpa, formatGpaShortfall, formatNumber,
-  groupFacts, groupInSentence, groupShortfall, groupTitle, groupViews, loadErrorMessage, lowerFirst, methodNotes, modelLabel,
-  normalizeAdviceOutput, normalizeAdviceResponse, normalizeAdviceStatus, normalizeAdviceWrite, normalizeStoredAdvice, outsideStandardViews,
-  profileLine, readableGroupName, requestErrorMessage, scoreParts, shouldPollAdvice, shownGpa, standardDocumentName, standardElectiveQuotas,
-  standardGroupLabels, standardMeta, standardNameParts, standardNotesText, standardThresholds, suggestionItems, termText, thesisOption, thesisWay, toneClass,
-  unresolvedCopy, verdictHeadline, warningNotes,
+  adviceAnnouncement, previousAdviceNote, adviceErrorMessage, adviceFocusLabel, adviceStateCopy, adviceView, normalizeAdviceOutput, normalizeAdviceResponse,
+  normalizeAdviceStatus, normalizeAdviceWrite, normalizeStoredAdvice, requestErrorMessage, shouldPollAdvice,
+} from "./student-graduation-advice";
+import { asOfLine, conditionItems, criteriaRows, failingGroupCredits, methodNotes, verdictHeadline, warningNotes } from "./student-graduation-conditions";
+import {
+  COURSE_FILTERS, filterCourses, groupFacts, groupShortfall, groupViews, loadErrorMessage, modelLabel, outsideStandardViews, scoreParts,
 } from "./student-graduation-data";
+import {
+  courseStateText, formatGpa, formatGpaShortfall, formatNumber, groupInSentence, groupTitle, lowerFirst, shownGpa, termText, toneClass,
+} from "./student-graduation-format";
+import {
+  profileLine, readableGroupName, standardDocumentName, standardElectiveQuotas, standardGroupLabels, standardMeta, standardNameParts, standardNotesText,
+  standardThresholds, unresolvedCopy,
+} from "./student-graduation-standard";
+import { suggestionItems, thesisOption, thesisWay } from "./student-graduation-suggestions";
 import type {
   GraduationAdviceResponse, GraduationCourseRow, GraduationEvaluation, GraduationGroupEvaluation, StoredAdvice,
   StudentGraduationResponse, StudentGraduationStandard,

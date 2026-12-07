@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { getCurrentUser } from "../core/auth-api";
 import EduPathBrand from "../shared/EduPathBrand";
-import { publicInformationLinks } from "./public-information";
+import { publicInformationLinks } from "./public-links";
 import { canAccessAdmin } from "../core/types";
 import { Icon } from "../shared/ui-icon";
 

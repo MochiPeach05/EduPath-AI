@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import StudentAiRoadmap, { type ShownRoadmap } from "./StudentAiRoadmap";
 import { RoadmapTrack } from "./RoadmapProgress";
 import { RoadmapPlanner, type SaveState } from "./RoadmapPlanner";
-import {
-  STUDY_PLAN_API, declineProposal, planErrorMessage, planProposal, withTerms, type PlanOrigin, type StudyPlanData, type StudyPlanProjection,
-  type StudyPlanResponse,
-} from "./study-plan-data";
+import { withTerms } from "./study-plan-courses";
+import { STUDY_PLAN_API, planErrorMessage } from "./study-plan-data";
+import { declineProposal, planProposal } from "./study-plan-proposal";
+import type { PlanOrigin, StudyPlanData, StudyPlanProjection, StudyPlanResponse } from "./study-plan-types";
 import { isAdvisorView } from "../common/advisor-view";
 import { ActingConfirmDialog, planConfirm } from "../common/acting-confirm";
 import { announceSessionExpired } from "../../core/auth-api";

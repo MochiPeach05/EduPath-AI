@@ -3,7 +3,7 @@ import "./landing.css";
 import EduPathBrand from "../shared/EduPathBrand";
 import { Icon as SharedIcon } from "../shared/ui-icon";
 import PublicFooter, { portalLabel, usePortalLink } from "./PublicFooter";
-import { frequentlyAskedQuestions } from "./public-information";
+import { frequentlyAskedQuestions } from "./frequently-asked-questions";
 import FaqAnswer from "./FaqAnswer";
 
 type IconName =

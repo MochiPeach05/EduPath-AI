@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import type { FrequentlyAskedQuestion } from "./public-information";
+import type { FrequentlyAskedQuestion } from "./frequently-asked-questions";
 
 // Renders e-mail addresses inside plain FAQ/policy text as mailto links.
 export function withEmailLinks(text: string) {

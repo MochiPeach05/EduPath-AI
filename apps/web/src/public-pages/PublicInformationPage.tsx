@@ -3,7 +3,10 @@ import EduPathBrand from "../shared/EduPathBrand";
 import PublicFooter, { portalLabel, usePortalLink } from "./PublicFooter";
 import FaqAnswer, { withEmailLinks } from "./FaqAnswer";
 import { Icon } from "../shared/ui-icon";
-import { frequentlyAskedQuestions, informationPolicies, policyUpdatedAt, publicInformationLinks, supportEmail, type PolicyKind } from "./public-information";
+import { frequentlyAskedQuestions } from "./frequently-asked-questions";
+import { informationPolicies, type PolicyKind } from "./information-policies";
+import { policyUpdatedAt } from "./public-information";
+import { publicInformationLinks, supportEmail } from "./public-links";
 import "./landing.css";
 import "./public-information.css";
 

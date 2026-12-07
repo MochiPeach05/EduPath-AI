@@ -2,16 +2,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import FaqAnswer from "./FaqAnswer";
-import {
-  competencyPolicyCategoryId,
-  competencyPolicyHref,
-  frequentlyAskedQuestions,
-  informationPolicies,
-  policyUpdatedAt,
-  policyVersion,
-  publicInformationLinks,
-  supportEmail
-} from "./public-information";
+import { frequentlyAskedQuestions } from "./frequently-asked-questions";
+import { informationPolicies } from "./information-policies";
+import { policyUpdatedAt, policyVersion } from "./public-information";
+import { competencyPolicyCategoryId, competencyPolicyHref, publicInformationLinks, supportEmail } from "./public-links";
 
 const policyBlocks = Object.values(informationPolicies).flatMap((policy) =>
   policy.categories.flatMap((category) => category.sections.flatMap((section) => [section.title, ...section.paragraphs.flat()])));
