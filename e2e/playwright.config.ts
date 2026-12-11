@@ -1,6 +1,9 @@
 // EduPath AI end-to-end tests. From the repository root, after npm run build:
-//   npm run test:e2e                        functional tests on Chromium (every function code of the function list)
+//   npm run test:e2e -- --project=chromium  functional (every function code of the function list), security, accessibility
+//                                           and UI tests on Chromium
 //   npm run test:e2e -- --project=compat-*  the compatibility pass on Firefox, WebKit, Chrome and Edge
+//   npm run test:e2e -- --project=perf      the performance pass, alone on an otherwise idle machine
+// With no --project, every project below runs, the compatibility and performance passes included.
 // The run builds its own schema in the LOCAL PostgreSQL (e2e/support/database.ts), starts the API, the AI worker and a
 // fake model (e2e/global-setup.ts), and writes reports, screenshots and logs to output/e2e (E2E_OUT to change it).
 import { defineConfig, devices } from "@playwright/test";
