@@ -162,6 +162,11 @@ test("STU-NOTI-07 · Tìm kiếm thông báo", async ({ page }) => {
   const box = bell.getByRole("searchbox", { name: "Tìm thông báo" });
   const search = async (q: string, filter = "all") =>
     ((await (await page.request.get(`/api/student/notifications?filter=${filter}&limit=50&q=${encodeURIComponent(q)}`)).json()) as { items: Notification[] }).items;
+  // "Nothing found" shows once on screen (a paragraph) and once in the hidden status line that screen readers read out.
+  const saysNothing = async (text: string) => {
+    await expect(bell.getByRole("paragraph").filter({ hasText: /^Không tìm thấy/ })).toHaveText(text);
+    await expect(bell.getByRole("status")).toHaveText(text);
+  };
   const all = (await notifications(page)).items;
   // The API: words without tones or in capitals find the same notifications as with tones.
   const toned = await search("nhận xét năng lực");
@@ -179,11 +184,11 @@ test("STU-NOTI-07 · Tìm kiếm thông báo", async ({ page }) => {
   await expect(list).toContainText("Nhận xét năng lực đã sẵn sàng");
   expect(await search("NHAN XET nang luc", "warn")).toEqual([]);
   await filters.getByRole("button", { name: "Cảnh báo" }).click();
-  await expect(bell.getByText("Không tìm thấy thông báo nào có “NHAN XET nang luc” trong mục Cảnh báo.")).toBeVisible();
+  await saysNothing("Không tìm thấy thông báo nào có “NHAN XET nang luc” trong mục Cảnh báo.");
   // Words no notification holds: the popover says so.
   await filters.getByRole("button", { name: "Tất cả" }).click();
   await box.fill("zzqq không tồn tại");
-  await expect(bell.getByText("Không tìm thấy thông báo nào có “zzqq không tồn tại”.")).toBeVisible();
+  await saysNothing("Không tìm thấy thông báo nào có “zzqq không tồn tại”.");
   await shot(page, "STU-NOTI-07-khong-ket-qua");
   // Emptying the box brings the whole list back; Esc empties it first and leaves the popover open.
   await bell.getByRole("button", { name: "Xóa nội dung tìm kiếm" }).click();
