@@ -105,10 +105,11 @@
 .as-welcome-icon svg { width: 22px; height: 22px; }
 .sw-shell .as-welcome h2 { font-size: 22px; letter-spacing: -.4px; line-height: 1.35; }
 .as-welcome > p { max-width: 640px; margin: 0; color: var(--sw-muted); font-size: 13.5px; line-height: 1.65; }
-.as-starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; margin: 8px 0 0; padding: 0; list-style: none; text-align: left; }
+.as-starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; margin: 8px 0 0; padding: 0; list-style: none; }
 .as-starters li:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 5px); }
-/* .sw-shell: the portal's button reset (border: 0) would otherwise win. */
-.sw-shell .as-starter { display: flex; align-items: center; gap: 12px; width: 100%; height: 100%; padding: 10px 14px; border: 1px solid var(--sw-border); border-radius: 10px; background: #fff; color: var(--sw-ink); font-size: 13.5px; font-weight: 600; line-height: 1.5; text-align: left; }
+/* .sw-shell: the portal's button reset (border: 0) would otherwise win. The question is centred in its box, the icon just
+   before it (user 2026-12-11). */
+.sw-shell .as-starter { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; height: 100%; padding: 10px 14px; border: 1px solid var(--sw-border); border-radius: 10px; background: #fff; color: var(--sw-ink); font-size: 13.5px; font-weight: 600; line-height: 1.5; text-align: center; }
 .sw-shell .as-starter:hover:not(:disabled) { border-color: var(--ep-control-border-hover); background: var(--ep-control-soft); }
 .as-starter svg { flex: none; width: 18px; height: 18px; color: var(--sw-red); }
 
