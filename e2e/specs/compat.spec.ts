@@ -15,11 +15,16 @@ for (const site of COMPAT_PAGES) {
     test.setTimeout(120_000);
     const browserName = testInfo.project.name.replace(/^compat-/, "");
     const context = await browser.newContext({ ...(site.account ? signedInAs(site.account) : {}), locale: "vi-VN", timezoneId: "Asia/Ho_Chi_Minh" });
-    const page = await context.newPage();
     const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
     const rows: { width: number; heading: boolean; overflow: number; loadMs: number }[] = [];
     for (const size of WIDTHS) {
+      // Each width in its own tab, closed once checked. Errors count while the page is open and checked, not while the
+      // test leaves it: on WebKit, Playwright reports every console error as a page error, and WebKit logs one for each
+      // load that is cancelled because the page is left (the 3D robot's model still loading when the test moved to the
+      // next width made this test fail once on 11/12/2026, although the page had no error).
+      const page = await context.newPage();
+      const onError = (error: Error) => errors.push(error.message);
+      page.on("pageerror", onError);
       await page.setViewportSize({ width: size.width, height: size.height });
       const started = Date.now();
       await page.goto(site.url);
@@ -34,6 +39,8 @@ for (const site of COMPAT_PAGES) {
       if (size.width === 360 || size.width === 1366) {
         await page.screenshot({ path: join(COMPAT_SHOTS, `${browserName}-${slugOf(site)}-${size.width}.png`), animations: "disabled" });
       }
+      page.off("pageerror", onError);
+      await page.close();
     }
     testInfo.annotations.push({ type: "compat", description: JSON.stringify({ browser: browserName, version: browser.version(), page: site.name, url: site.url, rows, errors }) });
     expect(errors, "lỗi JavaScript trên trang").toEqual([]);
