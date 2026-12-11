@@ -16,6 +16,12 @@
   gap: 8px var(--sw-header-gap);
 }
 
+/* An open panel of the header (Thông báo, Hướng dẫn, the account menu) sits above the corner robot of Trợ lý AI
+   (.ar-root, z-index 20): in the 2026-12-07 test run (LỖI-01) the robot covered the bottom buttons of Thông báo. */
+.sw-shell .sw-topbar:has(.sw-popover, .sw-account-dropdown) {
+  z-index: 21;
+}
+
 /* The nav sits in the middle of the screen (user 2026-11-03: "để nó căn giữa đi"): the brand and the tools share the
    free space equally, and the tools start one menu button and one gap ahead, so the two sides end up the same width.
    When the screen is too narrow for that, each side keeps its own content width and the nav moves instead of

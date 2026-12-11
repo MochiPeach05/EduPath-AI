@@ -44,6 +44,9 @@ describe("bell texts", () => {
     expect(emptyNotificationsText("all")).toContain("Chưa có thông báo nào.");
     expect(emptyNotificationsText("unread")).toBe("Bạn đã đọc hết thông báo.");
     expect(emptyNotificationsText("khoa")).toBe("Không có thông báo nào thuộc loại này.");
+    // Tìm kiếm thông báo (STU-NOTI-07): the words looked for, and the filter they were looked for in.
+    expect(emptyNotificationsText("all", "lộ trình")).toBe("Không tìm thấy thông báo nào có “lộ trình”.");
+    expect(emptyNotificationsText("ai", "lo trinh")).toBe("Không tìm thấy thông báo nào có “lo trinh” trong mục Kết quả AI.");
   });
 });
 
@@ -66,6 +69,11 @@ describe("requests", () => {
     // "Tất cả" in the popover asks for the unread ones first.
     await notificationsApi.list("all", 50, undefined, "unread");
     expect(fetchMock.mock.calls.pop()![0]).toBe("/api/student/notifications?filter=all&limit=50&order=unread");
+    // A search goes as q, without the spaces around it; a search of spaces is no search.
+    await notificationsApi.list("ai", 50, undefined, "newest", "  Lộ trình AI ");
+    expect(fetchMock.mock.calls.pop()![0]).toBe(`/api/student/notifications?filter=ai&limit=50&q=${encodeURIComponent("Lộ trình AI")}`);
+    await notificationsApi.list("ai", 50, undefined, "newest", "   ");
+    expect(fetchMock.mock.calls.pop()![0]).toBe("/api/student/notifications?filter=ai&limit=50");
     await expect(notificationsApi.unreadCount()).resolves.toEqual({ unread: 2 });
     await notificationsApi.read("n1");
     expect(fetchMock.mock.calls[2]).toEqual(["/api/student/notifications/n1/read", expect.objectContaining({ method: "POST", body: "{}", headers: { "Content-Type": "application/json" } })]);
@@ -132,5 +140,10 @@ describe("views", () => {
     for (const label of ["Chưa đọc", "Cảnh báo", "Kết quả AI", "Từ Khoa", "Hệ thống"]) expect(html).toContain(`aria-pressed="false"><span>${label}</span></button>`);
     expect(html).toContain("Đang tải thông báo…");
     expect(html).not.toContain("Xem tất cả thông báo");
+    // The search box (STU-NOTI-07) sits under the heading, named for screen readers, empty and without its clear button.
+    expect(html).toContain('<div class="nt-search" role="search"><label for="nt-search-input" class="sr-only">Tìm thông báo</label>');
+    expect(html).toMatch(/<input id="nt-search-input" type="search" maxLength="100" placeholder="Tìm thông báo…"[^>]*value=""/);
+    expect(html).not.toContain("Xóa nội dung tìm kiếm");
+    expect(html.indexOf('class="nt-search"')).toBeLessThan(html.indexOf('class="nt-panel-body"'));
   });
 });

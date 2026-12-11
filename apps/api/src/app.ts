@@ -85,9 +85,29 @@ export function createApp({
   app.disable("x-powered-by");
   if (config.trustProxy) app.set("trust proxy", 1);
 
+  // Content-Security-Policy (LỖI-04 of the 2026-12-07 test run): scripts only from this site, no plugins, no framing by
+  // other sites. Styles may be inline (React style props) and come from Google Fonts with its font files; the 3D robot's
+  // GLTF loader reads its textures from blob: URLs (img-src, and connect-src for createImageBitmap's fetch). No
+  // upgrade-insecure-requests: the local test server is plain http, and Render already sends HSTS.
   app.use(
     helmet({
-      contentSecurityPolicy: false,
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'self'"],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'self'"],
+          formAction: ["'self'"],
+          scriptSrc: ["'self'"],
+          scriptSrcAttr: ["'none'"],
+          styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+          fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
+          imgSrc: ["'self'", "data:", "blob:"],
+          connectSrc: ["'self'", "blob:"],
+          workerSrc: ["'self'", "blob:"],
+        },
+      },
       crossOriginResourcePolicy: { policy: "same-site" }
     })
   );
@@ -293,6 +313,16 @@ export function createApp({
   });
 
   const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
+    // A body that is not JSON, or larger than the route's limit, is the client's mistake (LỖI-02, LỖI-03 of the
+    // 2026-12-07 test run): 400 and 413 as body-parser classifies them, never 500.
+    const bodyError = (error as { type?: unknown } | null)?.type;
+    if (bodyError === "entity.parse.failed" || bodyError === "entity.too.large") {
+      if (!response.headersSent) {
+        if (bodyError === "entity.parse.failed") response.status(400).json({ error: "invalid_json" });
+        else response.status(413).json({ error: "payload_too_large" });
+      }
+      return;
+    }
     const message = error instanceof Error ? error.message : "Unknown server error";
     console.error(`[SERVER] ${message}`);
     if (!response.headersSent) {

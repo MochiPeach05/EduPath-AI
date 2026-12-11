@@ -114,7 +114,7 @@
 
 .cg-score { display: inline-flex; align-items: baseline; gap: 2px; color: var(--sw-ink); font-size: 24px; font-weight: 800; line-height: 1; white-space: nowrap; }
 .cg-score small { color: var(--sw-muted); font-size: 12px; font-weight: 500; }
-.cg-score-none { color: #a3abb8; font-size: 20px; }
+.cg-score-none { color: #656d7b; font-size: 20px; }
 
 .cg-fit { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 7px; border-radius: 999px; background: #eef2f8; color: var(--cg-l4);
   font-size: 12px; font-weight: 700; white-space: nowrap; }
@@ -195,7 +195,7 @@
 .cg-remove:hover { background: #eef1f5; color: var(--sw-ink); }
 .cg-remove svg { width: 14px; height: 14px; }
 .cg-priority { color: var(--sw-muted); }
-.cg-not-needed { color: #a3abb8; font-size: 12px; }
+.cg-not-needed { color: #656d7b; font-size: 12px; }
 
 .cg-state { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 /* The tones of Khoảng trống kỹ năng (gapStatusDisplay, sg-status-*): pass green, fail red, unknown amber, neutral grey. */
@@ -229,7 +229,7 @@
 .cg-slots li { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; max-width: 190px; border-radius: 8px; font-size: 13px; }
 .cg-slots li.is-filled { padding: 2px 4px 2px 10px; background: var(--meaning-fine-soft); color: #1c3f7a; font-weight: 700; }
 .cg-slots li.is-filled span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cg-slots li.is-empty { padding: 2px 12px; border: 1px dashed #c3ccda; color: #8a93a3; }
+.cg-slots li.is-empty { padding: 2px 12px; border: 1px dashed #c3ccda; color: #656d7b; }
 .cg-page .cg-slots button { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
   background: transparent; color: inherit; cursor: pointer; }
 .cg-page .cg-slots button:hover { background: rgb(36 86 166 / 12%); }

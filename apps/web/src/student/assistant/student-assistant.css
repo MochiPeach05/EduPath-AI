@@ -55,7 +55,7 @@
 .as-search { position: relative; display: flex; align-items: center; min-width: 0; }
 .as-search > .ep-icon { position: absolute; left: 11px; width: 16px; height: 16px; color: var(--sw-muted); pointer-events: none; }
 .sw-shell .as-search input { width: 100%; min-width: 0; min-height: 40px; padding: 8px 38px 8px 34px; border: 1px solid #d7dce3; border-radius: 8px; background: #fff; color: var(--sw-ink); font-size: 13.5px; }
-.sw-shell .as-search input::placeholder { color: #858b96; }
+.sw-shell .as-search input::placeholder { color: #656b78; }
 .sw-shell .as-search input:hover { border-color: var(--ep-control-border-hover); }
 .sw-shell .as-search input:focus-visible { border-color: var(--ep-control-focus); outline: 2px solid var(--ep-control-focus); outline-offset: 1px; }
 .as-search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }

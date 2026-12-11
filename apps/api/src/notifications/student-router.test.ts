@@ -71,6 +71,22 @@ describe("student notifications API", () => {
     expect(list[1]).toEqual([USER, 5]);
   });
 
+  it("finds notifications by every word of the search in their title or text, with or without tones (STU-NOTI-07)", async () => {
+    const { app, sql } = setup({ rows: (text) => (text.includes("count(*)::int AS unread") ? { rowCount: 1, rows: [{ unread: 0 }] } : undefined) });
+    const lists = () => sql().filter(([text]) => text.includes("LIMIT $2"));
+    await request(app).get(`/n?filter=ai&q=${encodeURIComponent("  Lộ TRÌNH   lộ trình AI ")}`).expect(200, { items: [], unread: 0 });
+    expect(lists().at(-1)![0]).toContain("WHERE type=$3 AND NOT EXISTS (SELECT 1 FROM unnest($4::text[]) AS word WHERE strpos(lower(translate(concat_ws(' ',title,body),");
+    expect(lists().at(-1)![1]).toEqual([USER, 50, "ai", ["lo", "trinh", "ai"]]);
+    // Without a filter the words are the third value; a search of spaces lists as without one.
+    await request(app).get("/n?q=dieu%20kien&order=unread").expect(200);
+    expect(lists().at(-1)![0]).toContain("WHERE NOT EXISTS (SELECT 1 FROM unnest($3::text[])");
+    expect(lists().at(-1)![1]).toEqual([USER, 50, ["dieu", "kien"]]);
+    await request(app).get("/n?filter=unread&q=%20%20").expect(200);
+    expect(lists().at(-1)![0]).not.toContain("unnest");
+    expect(lists().at(-1)![1]).toEqual([USER, 50]);
+    await request(app).get(`/n?q=${"a".repeat(101)}`).expect(400, { error: "invalid_input" });
+  });
+
   it("answers the bell's poll and runs the housekeeping at most once an hour", async () => {
     const { app, sql } = setup({ rows: (text) => (text.includes("count(*)::int AS unread") ? { rowCount: 1, rows: [{ unread: 2 }] } : undefined) });
     await request(app).get("/n/unread-count").expect(200, { unread: 2 });

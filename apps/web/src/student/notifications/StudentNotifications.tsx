@@ -26,6 +26,9 @@ export const NOTIFICATION_TYPES: Record<NotificationType, { glyph: string; label
 };
 /** Notifications the popover lists for a filter (the latest ones). */
 export const LIST_LIMIT = 50;
+/** Tìm kiếm thông báo (STU-NOTI-07): the longest search, and how long after the last key the list is asked again. */
+export const SEARCH_MAX = 100;
+export const SEARCH_DELAY_MS = 300;
 /** How long "Hoàn tác" is offered after a delete. */
 export const UNDO_MS = 10_000;
 /** After the student opens a page, the bell counts again this much later (the page may have written notifications). */
@@ -62,9 +65,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const one = (id: string) => `/${encodeURIComponent(id)}`;
 export const notificationsApi = {
-  /** order "unread" lists the unread ones first (the popover), else newest first. */
-  list: (filter: NotificationFilter, limit: number, signal?: AbortSignal, order: "newest" | "unread" = "newest") =>
-    request<{ items: StudentNotification[]; unread: number }>(`?filter=${filter}&limit=${limit}${order === "unread" ? "&order=unread" : ""}`, { signal }),
+  /** order "unread" lists the unread ones first (the popover), else newest first; search keeps those holding all its words. */
+  list: (filter: NotificationFilter, limit: number, signal?: AbortSignal, order: "newest" | "unread" = "newest", search = "") =>
+    request<{ items: StudentNotification[]; unread: number }>(
+      `?filter=${filter}&limit=${limit}${order === "unread" ? "&order=unread" : ""}${search.trim() ? `&q=${encodeURIComponent(search.trim())}` : ""}`, { signal }),
   unreadCount: (signal?: AbortSignal) => request<{ unread: number }>("/unread-count", { signal }),
   read: (id: string) => request<{ notification: StudentNotification }>(`${one(id)}/read`, { method: "POST", body: "{}" }),
   unread: (id: string) => request<{ notification: StudentNotification }>(`${one(id)}/unread`, { method: "POST", body: "{}" }),
@@ -95,8 +99,12 @@ export function notificationTime(iso: string, now: Date = new Date()): string {
   if (dayKey(at) === dayKey(new Date(now.getTime() - 86_400_000))) return "Hôm qua";
   return new Intl.DateTimeFormat("vi-VN", { timeZone: VIETNAM, day: "2-digit", month: "2-digit", year: "numeric" }).format(at);
 }
-/** What the popover says when a filter has nothing to list. */
-export function emptyNotificationsText(filter: NotificationFilter): string {
+/** What the popover says when a filter, or a search in it, has nothing to list. */
+export function emptyNotificationsText(filter: NotificationFilter, search = ""): string {
+  if (search) {
+    const where = filter === "all" ? "" : ` trong mục ${NOTIFICATION_FILTERS.find((item) => item.id === filter)?.label ?? ""}`;
+    return `Không tìm thấy thông báo nào có “${search}”${where}.`;
+  }
   if (filter === "all") return "Chưa có thông báo nào. Khi AI làm xong một việc cho bạn hoặc Khoa gửi thông báo, bạn sẽ thấy ở đây.";
   return filter === "unread" ? "Bạn đã đọc hết thông báo." : "Không có thông báo nào thuộc loại này.";
 }
@@ -183,10 +191,29 @@ export function NotificationDetail({ notification, now, busy, error, onBack, onO
   </article>;
 }
 
+/** Tìm kiếm thông báo (STU-NOTI-07): words of the title or the text, with or without tones. Esc empties the box first. */
+export function NotificationSearch({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  return <div className="nt-search" role="search">
+    <label htmlFor="nt-search-input" className="sr-only">Tìm thông báo</label>
+    <Icon name="search" />
+    <input ref={input} id="nt-search-input" type="search" value={value} maxLength={SEARCH_MAX} placeholder="Tìm thông báo…" autoComplete="off" spellCheck={false}
+      onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !value) return;
+        // The header closes the popover on Esc: an emptied box keeps it open.
+        event.preventDefault(); event.stopPropagation(); onChange("");
+      }} />
+    {value && <button type="button" className="nt-search-clear" aria-label="Xóa nội dung tìm kiếm" title="Xóa nội dung tìm kiếm"
+      onClick={() => { onChange(""); input.current?.focus(); }}><Icon name="close" /></button>}
+  </div>;
+}
+
 /**
  * The bell's popover, the whole notification view (user 2026-11-03): the filters in a column on the left, the list of the
  * filter on the right (the latest LIST_LIMIT; "Tất cả" lists the unread ones first so the list shows what the badge
- * counts), and the notification opened in place of the list with its actions. Opening one marks it read. Its heading keeps
+ * counts), and the notification opened in place of the list with its actions. Opening one marks it read. The search box
+ * above (STU-NOTI-07) narrows the filter's list to the notifications holding its words. Its heading keeps
  * the id the header's popover is labelled by. onUnread receives every unread count it learns; onNavigate opens a page of
  * the portal (the header closes the popover).
  */
@@ -200,22 +227,32 @@ export function NotificationsPanel({ onNavigate, onUnread }: { onNavigate: (link
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const [undo, setUndo] = useState<{ notification: StudentNotification; index: number } | null>(null);
+  const [search, setSearch] = useState("");
+  const [asked, setAsked] = useState("");
   const report = useRef(onUnread);
   report.current = onUnread;
   const count = (next: number) => { setUnread(next); report.current(next); };
   // After a change the server says how many are unread: a list read meanwhile may already hold the change.
   const sync = () => { notificationsApi.unreadCount().then(({ unread: next }) => count(next), () => undefined); };
 
+  // The search is asked SEARCH_DELAY_MS after the last key; an emptied box lists the whole filter again at once.
+  useEffect(() => {
+    const next = search.trim();
+    if (!next) { setAsked(""); return; }
+    const timer = setTimeout(() => setAsked(next), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   useEffect(() => {
     const controller = new AbortController();
     setError("");
     setItems(null);
-    notificationsApi.list(filter, LIST_LIMIT, controller.signal, filter === "all" ? "unread" : "newest").then((data) => {
+    notificationsApi.list(filter, LIST_LIMIT, controller.signal, filter === "all" ? "unread" : "newest", asked).then((data) => {
       if (controller.signal.aborted) return;
       setItems(data.items); count(data.unread);
     }, (failure: unknown) => { if (!controller.signal.aborted) setError(notificationErrorText(failure)); });
     return () => controller.abort();
-  }, [filter, revision]);
+  }, [filter, revision, asked]);
 
   // "Hoàn tác" goes after UNDO_MS.
   useEffect(() => {
@@ -237,6 +274,7 @@ export function NotificationsPanel({ onNavigate, onUnread }: { onNavigate: (link
     } catch (failure) { setActionError(notificationErrorText(failure)); }
   };
   const choose = (next: NotificationFilter) => { setActionError(""); setOpen(null); setFilter(next); };
+  const find = (next: string) => { setActionError(""); setOpen(null); setSearch(next); };
   const select = (notification: StudentNotification) => { setActionError(""); setOpen(notification); void markRead(notification); };
   const toggleRead = async () => {
     if (!open) return;
@@ -294,6 +332,7 @@ export function NotificationsPanel({ onNavigate, onUnread }: { onNavigate: (link
   const unreadCount = unread ?? 0;
   return <div className="nt-panel">
     <h3 id="student-notifications-title">Thông báo{unreadCount > 0 && <span className="nt-count">{unreadCount} chưa đọc</span>}</h3>
+    <NotificationSearch value={search} onChange={find} />
     <div className="nt-panel-body">
       <div className="nt-side" role="group" aria-label="Lọc thông báo">
         {NOTIFICATION_FILTERS.map((item) => <button key={item.id} type="button" aria-pressed={filter === item.id} onClick={() => choose(item.id)}>
@@ -305,7 +344,7 @@ export function NotificationsPanel({ onNavigate, onUnread }: { onNavigate: (link
           onOpenLink={onNavigate} onToggleRead={() => void toggleRead()} onDelete={() => void remove()} />
           : error ? <div className="nt-state" role="alert"><p>{error}</p><button type="button" className="sw-outline" onClick={() => setRevision((n) => n + 1)}><Icon name="refresh" />Thử lại</button></div>
             : items === null ? <p className="nt-state" role="status">Đang tải thông báo…</p>
-              : shown.length === 0 ? <p className="nt-state">{emptyNotificationsText(filter)}</p>
+              : shown.length === 0 ? <p className="nt-state">{emptyNotificationsText(filter, asked)}</p>
                 : <ul className="nt-list">{shown.map((item) => <li key={item.id}><NotificationItem notification={item} now={now} onSelect={() => select(item)} /></li>)}</ul>}
       </div>
     </div>
@@ -313,6 +352,7 @@ export function NotificationsPanel({ onNavigate, onUnread }: { onNavigate: (link
       {actionError && <p className="nt-error" role="alert">{actionError}</p>}
       {unreadCount > 0 && <button type="button" className="sw-text-link nt-quiet" disabled={busy} onClick={() => void readAll()}>Đánh dấu tất cả đã đọc</button>}
     </div>}
+    {asked && items !== null && !open && <p className="sr-only" role="status">{shown.length ? `Tìm thấy ${shown.length} thông báo.` : emptyNotificationsText(filter, asked)}</p>}
     {undo && <div className="nt-toast" role="status"><span>Đã xóa thông báo.</span><button type="button" onClick={() => void restore()}>Hoàn tác</button></div>}
   </div>;
 }

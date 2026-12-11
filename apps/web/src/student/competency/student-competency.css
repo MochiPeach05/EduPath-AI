@@ -324,7 +324,7 @@
 .scomp-page .scomp-count-button { min-width: 36px; min-height: 28px; padding: 2px 10px; border: 1px solid #c9d6ea; border-radius: 999px; background: #f2f6fc; color: var(--scomp-l4); font: inherit; font-weight: 700; cursor: pointer; }
 .scomp-page .scomp-count-button:hover { background: #e4ecf8; }
 .scomp-page .scomp-count-button:focus-visible { outline: 3px solid var(--ep-control-focus, #3f6cb4); outline-offset: 2px; }
-.scomp-page .scomp-zero { color: #a3acb8; }
+.scomp-page .scomp-zero { color: #656b79; }
 
 /* Progress: amber when late (red is kept for a course not passed, user 2026-10-30), green when on plan */
 .scomp-page .scomp-plan-status { display: flex; align-items: flex-start; gap: 10px; padding: 12px 16px; border: 1px solid; border-radius: 8px; font-size: 15px; font-weight: 650; line-height: 1.6; }

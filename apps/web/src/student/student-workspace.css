@@ -1,7 +1,8 @@
 /* Student portal: restrained surfaces, consistent rhythm and academic data first. */
 .sw-shell {
   --sw-ink: #242b39;
-  --sw-muted: #647081;
+  /* Secondary text: darkened 2026-12-11 (LỖI-07 of the 2026-12-07 test run) to stay above 4.5:1 on the tinted cards too. */
+  --sw-muted: #5c6878;
   --sw-border: #e3e7ec;
   --sw-red: var(--ep-action);
   --sw-soft: #fbf0f3;
@@ -894,7 +895,7 @@
 }
 
 .sw-feature-steps span {
-  color: #687b93;
+  color: #56677e;
   font-size: 12px;
 }
 

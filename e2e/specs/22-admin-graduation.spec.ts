@@ -192,10 +192,9 @@ test("AD-GRAD-08 · Chỉnh sửa thông tin tiêu chuẩn xét tốt nghiệp",
   expect(after.data.minimumGpa).toBe(2.5);
   expect(after.data.notes).toBe(notes);
   expect(after.history[0]!.note).toBe("Cập nhật điều kiện xét tốt nghiệp");
-  // Ngưỡng mới hiện ngay trên trang, viết số thập phân bằng dấu phẩy như mọi trang của EduPath AI ("2,5 / 4"). Lần chạy
-  // 07/12/2026 thấy "2.5 / 4" (dấu chấm): lỗi ghi trong báo cáo kiểm thử, kiểm tra mềm sau khi đã xác nhận ngưỡng được lưu.
-  await expect(page.getByRole("main")).toContainText(/2[,.]5 \/ 4/);
-  await expect.soft(page.getByRole("main"), "số thập phân viết bằng dấu phẩy").toContainText("2,5 / 4", { timeout: 2_000 });
+  // Ngưỡng mới hiện ngay trên trang, số thập phân viết bằng dấu phẩy như mọi trang của EduPath AI (lần chạy 07/12/2026 thấy
+  // "2.5 / 4": LỖI-05, sửa ngày 11/12/2026).
+  await expect(page.getByRole("main"), "số thập phân viết bằng dấu phẩy").toContainText("2,5 / 4");
 });
 
 test("AD-GRAD-09 · Chỉnh sửa nhóm điều kiện", async ({ page }) => {

@@ -1,6 +1,7 @@
-// Kiểm thử giao diện: không nút nào của ô Thông báo và các hộp thoại bị phần tử khác che (bấm chuột vào giữa nút phải trúng
-// chính nút đó), ở màn hình laptop 1366×768 và điện thoại 360 px. Lần chạy ngày 07/12/2026 phát hiện robot Trợ lý AI ở góc
-// phải che nút "Đánh dấu tất cả đã đọc" của ô Thông báo, ở cả hai kích thước.
+// Kiểm thử giao diện: không nút nào của ô Thông báo, menu tài khoản và các hộp thoại bị phần tử khác che (bấm chuột vào giữa
+// nút phải trúng chính nút đó), ở màn hình laptop 1366×768 và điện thoại 360 px. Lần chạy ngày 07/12/2026 phát hiện robot Trợ
+// lý AI ở góc phải che nút "Đánh dấu tất cả đã đọc" của ô Thông báo, ở cả hai kích thước (LỖI-01, sửa ngày 11/12/2026: ô
+// đang mở của thanh đầu trang nằm trên robot).
 import type { Locator, Page } from "@playwright/test";
 import { BASE_URL } from "../support/environment.js";
 import { expect, openStudent, shot, signedInAs, test } from "../support/fixtures.js";
@@ -64,6 +65,18 @@ for (const size of [{ width: 1366, height: 768, label: "1366×768" }, { width: 3
       test.info().annotations.push({ type: "covered", description: JSON.stringify(covered) });
       await shot(page, `GIAO-DIEN-thong-bao-${size.width}`);
       expect(covered, "nút trong ô Thông báo bị phần tử khác che").toEqual([]);
+    });
+
+    test(`Giao diện · Menu tài khoản không bị che (${size.label})`, async ({ page }) => {
+      await openStudent(page, "overview");
+      await expect(page.locator(".ar-root")).toBeVisible();
+      await page.getByRole("button", { name: /^Tài khoản / }).click();
+      const menu = page.locator("#student-account-menu");
+      await expect(menu).toBeVisible();
+      await page.waitForTimeout(500);
+      const covered = await coveredButtons(menu);
+      test.info().annotations.push({ type: "covered", description: JSON.stringify(covered) });
+      expect(covered, "nút trong menu tài khoản bị phần tử khác che").toEqual([]);
     });
 
     test(`Giao diện · Hộp thoại chi tiết vị trí nghề nghiệp không bị che (${size.label})`, async ({ page }) => {

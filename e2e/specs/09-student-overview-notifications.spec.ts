@@ -8,8 +8,8 @@ test.use(signedInAs("sv_k29"));
 
 /**
  * A button on the lower edge of the bell (Đánh dấu tất cả đã đọc, Xóa, Hoàn tác), pressed from the keyboard as a keyboard
- * user does: at 1366×768 the corner robot of Trợ lý AI lies over that edge and takes the mouse click (defect found by
- * this run, checked on its own in 63-giao-dien.spec.ts).
+ * user does. The 2026-12-07 run found the corner robot of Trợ lý AI over that edge at 1366×768, taking the mouse click
+ * (LỖI-01, fixed 2026-12-11); 63-giao-dien.spec.ts checks the mouse on its own.
  */
 async function press(page: Page, button: Locator) {
   await button.focus();
@@ -153,6 +153,45 @@ test("STU-NOTI-05 · Xóa thông báo", async ({ page }) => {
   await expect.poll(async () => (await notifications(page)).items.length).toBe(before.length - 1);
 });
 
-// Danh sách chức năng có STU-NOTI-07, nhưng ô thông báo chỉ có bộ lọc (Tất cả, Chưa đọc, Cảnh báo, Kết quả AI, Từ Khoa, Hệ thống),
-// chưa có ô tìm kiếm và API cũng không nhận từ khóa: ghi nhận là chưa thực hiện, không kiểm thử được.
-test.fixme("STU-NOTI-07 · Tìm kiếm thông báo", async () => {});
+// Tìm kiếm thông báo (STU-NOTI-07, làm ngày 11/12/2026 sau lần chạy 07/12 ghi nhận "chưa thực hiện"): ô "Tìm thông báo" dưới
+// tiêu đề tìm theo từ trong tiêu đề và nội dung, có dấu hay không dấu, hoa hay thường đều như nhau, trong bộ lọc đang chọn.
+test("STU-NOTI-07 · Tìm kiếm thông báo", async ({ page }) => {
+  const bell = await openBell(page);
+  const list = bell.getByRole("list").first();
+  const filters = bell.getByRole("group", { name: "Lọc thông báo" });
+  const box = bell.getByRole("searchbox", { name: "Tìm thông báo" });
+  const search = async (q: string, filter = "all") =>
+    ((await (await page.request.get(`/api/student/notifications?filter=${filter}&limit=50&q=${encodeURIComponent(q)}`)).json()) as { items: Notification[] }).items;
+  const all = (await notifications(page)).items;
+  // The API: words without tones or in capitals find the same notifications as with tones.
+  const toned = await search("nhận xét năng lực");
+  expect(toned.map((item) => item.title)).toContain("Nhận xét năng lực đã sẵn sàng");
+  expect((await search("NHAN XET nang luc")).map((item) => item.id)).toEqual(toned.map((item) => item.id));
+  expect(toned.length).toBeLessThan(all.length);
+  // The box: typed without tones, the list keeps only those notifications.
+  await box.fill("NHAN XET nang luc");
+  await expect(list.getByRole("listitem")).toHaveCount(toned.length);
+  await expect(list).toContainText("Nhận xét năng lực đã sẵn sàng");
+  await shot(page, "STU-NOTI-07-tim-khong-dau");
+  // The search keeps to the filter chosen: Kết quả AI still finds it, Cảnh báo has none of it and says so.
+  await filters.getByRole("button", { name: "Kết quả AI" }).click();
+  await expect(list.getByRole("listitem")).toHaveCount((await search("NHAN XET nang luc", "ai")).length);
+  await expect(list).toContainText("Nhận xét năng lực đã sẵn sàng");
+  expect(await search("NHAN XET nang luc", "warn")).toEqual([]);
+  await filters.getByRole("button", { name: "Cảnh báo" }).click();
+  await expect(bell.getByText("Không tìm thấy thông báo nào có “NHAN XET nang luc” trong mục Cảnh báo.")).toBeVisible();
+  // Words no notification holds: the popover says so.
+  await filters.getByRole("button", { name: "Tất cả" }).click();
+  await box.fill("zzqq không tồn tại");
+  await expect(bell.getByText("Không tìm thấy thông báo nào có “zzqq không tồn tại”.")).toBeVisible();
+  await shot(page, "STU-NOTI-07-khong-ket-qua");
+  // Emptying the box brings the whole list back; Esc empties it first and leaves the popover open.
+  await bell.getByRole("button", { name: "Xóa nội dung tìm kiếm" }).click();
+  await expect(box).toHaveValue("");
+  await expect(list.getByRole("listitem")).toHaveCount(Math.min(all.length, 50));
+  await box.fill("lo trinh");
+  await box.press("Escape");
+  await expect(box).toHaveValue("");
+  await expect(bell).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveCount(Math.min(all.length, 50));
+});

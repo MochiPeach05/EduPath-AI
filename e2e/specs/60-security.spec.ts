@@ -4,6 +4,7 @@
 import type { APIRequestContext, APIResponse } from "@playwright/test";
 import { BASE_URL } from "../support/environment.js";
 import { account, apiAs, expect, openStudent, POLICY_VERSION, signedInAs, test, type AccountKey } from "../support/fixtures.js";
+import { ADMIN_PAGES, PUBLIC_PAGES, STUDENT_PAGES } from "../support/pages.js";
 
 type Role = "anon" | "student" | "lecturer" | "department_head" | "faculty_board" | "advisor" | "admin";
 const ACCOUNTS: Record<Exclude<Role, "anon">, AccountKey> = {
@@ -202,6 +203,10 @@ test.describe("Chèn SQL (SQL injection)", () => {
     expect(before.total).toBeGreaterThan(0);
     for (const probe of PROBES) {
       const q = encodeURIComponent(probe);
+      // The notification search (STU-NOTI-07, 2026-12-11) finds nothing with a probe either.
+      const found = await student.get(`/api/student/notifications?q=${q}`);
+      expect(found.status(), "tìm thông báo").toBe(200);
+      expect((await found.json()).items, probe).toEqual([]);
       for (const [context, path] of [[student, `/api/student/assistant/search?q=${q}`], [admin, `/api/admin/accounts?q=${q}`],
         [admin, `/api/admin/students?q=${q}`], [admin, `/api/admin/audit-log?q=${q}`]] as const) {
         expect((await context.get(path)).status(), path).toBeLessThan(500);
@@ -251,12 +256,22 @@ test.describe("Header bảo mật", () => {
     expect((await request.get("/api/admin/me")).headers()["cache-control"]).toBe("no-store");
   });
 
+  // Since 2026-12-11 (LỖI-04 of the 07/12 run) the policy is written out: scripts only from the site, nothing inline, no
+  // plug-ins, the site framed only by itself. Fonts come from Google Fonts; the robot's model is read through blob: URLs.
   test("Trang web có chính sách nội dung (Content-Security-Policy)", async ({ request }) => {
-    const response = await request.get("/dashboard");
-    const header = response.headers()["content-security-policy"] ?? null;
-    const meta = /<meta[^>]+http-equiv=["']Content-Security-Policy["']/i.test(await response.text());
-    test.info().annotations.push({ type: "csp", description: header ?? (meta ? "thẻ meta" : "không có") });
-    expect(header !== null || meta).toBeTruthy();
+    for (const path of ["/", "/dashboard", "/quantri/tong-quan", "/api/health"]) {
+      const header = (await request.get(path)).headers()["content-security-policy"] ?? "";
+      if (path === "/dashboard") test.info().annotations.push({ type: "csp", description: header || "không có" });
+      const directives = new Map(header.split(";").map((part) => part.trim().split(/\s+/)).filter((words) => words[0]).map(([name, ...values]) => [name!, values]));
+      expect(directives.get("default-src"), path).toEqual(["'self'"]);
+      expect(directives.get("script-src"), path).toEqual(["'self'"]);
+      expect(directives.get("script-src-attr"), path).toEqual(["'none'"]);
+      expect(directives.get("object-src"), path).toEqual(["'none'"]);
+      expect(directives.get("frame-ancestors"), path).toEqual(["'self'"]);
+      expect(directives.get("base-uri"), path).toEqual(["'self'"]);
+      expect(directives.get("form-action"), path).toEqual(["'self'"]);
+      expect(header, path).not.toMatch(/unsafe-eval/);
+    }
   });
 
   test("Thông báo lỗi không lộ chi tiết máy chủ", async ({ request }) => {
@@ -266,4 +281,32 @@ test.describe("Header bảo mật", () => {
     const broken = await request.post("/api/student/assistant/threads", { headers: { "content-type": "application/json", origin: BASE_URL }, data: "{" });
     expect(await broken.text()).not.toMatch(/stack|SyntaxError|at .*\.js:\d+|node_modules/i);
   });
+});
+
+// The policy must not block the site itself: Google Fonts, the charts, the 3D robot of Trợ lý AI (its model is read through
+// blob: URLs once the page is idle). Every violation the browser reports on the page is counted (securitypolicyviolation).
+test.describe("Chính sách nội dung không chặn chính trang web", () => {
+  for (const site of [PUBLIC_PAGES[0]!, PUBLIC_PAGES[1]!, STUDENT_PAGES[0]!, ADMIN_PAGES[0]!]) {
+    test.describe(() => {
+      if (site.account) test.use(signedInAs(site.account));
+      test(`Không có vi phạm chính sách nội dung · ${site.area} · ${site.name}`, async ({ page }) => {
+        const refused: string[] = [];
+        page.on("console", (message) => { if (/Content.Security.Policy/i.test(message.text())) refused.push(message.text().slice(0, 200)); });
+        await page.addInitScript(() => {
+          const seen: string[] = [];
+          Object.assign(window, { __cspViolations: seen });
+          document.addEventListener("securitypolicyviolation", (event) => { seen.push(`${event.effectiveDirective} ${event.blockedURI}`); });
+        });
+        await page.goto(site.url);
+        await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible({ timeout: 30_000 });
+        await page.waitForLoadState("networkidle").catch(() => {});
+        // A student page: wait for the robot's 3D scene, which loads after the page.
+        if (site.area === "Sinh viên") await expect(page.locator("canvas.ar-canvas")).toBeVisible({ timeout: 30_000 });
+        await page.waitForTimeout(1_000);
+        const violations = [...await page.evaluate(() => (window as unknown as { __cspViolations?: string[] }).__cspViolations ?? []), ...refused];
+        test.info().annotations.push({ type: "csp-violations", description: JSON.stringify(violations) });
+        expect(violations).toEqual([]);
+      });
+    });
+  }
 });

@@ -197,7 +197,8 @@ export class PlanRepository {
     token: string,
     actor: AuthenticatedUser,
     change: (data: PlanData) => PlanData,
-    note: string,
+    /** The revision's note; a function gets the changed plan (the edited course's code, LỖI-06 of 2026-12-07). */
+    note: string | ((data: PlanData) => string),
     replacement?: { file: Buffer; filename: string },
     active?: boolean,
   ) {
@@ -235,7 +236,7 @@ export class PlanRepository {
           data,
           replacement?.file ?? row.source_data,
           replacement?.filename ?? row.source_filename,
-          note,
+          typeof note === "function" ? note(data) : note,
           actor.userId,
         );
       }

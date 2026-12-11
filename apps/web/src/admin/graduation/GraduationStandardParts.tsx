@@ -5,8 +5,10 @@ import { Icon } from "../common/admin-account-shared";
 import type { GraduationData } from "./graduation-types";
 import { sortRows, useTableSort, type SortRule } from "../common/table-sort";
 import { foldText } from "../../shared/text";
+import { decimalText } from "../../shared/display-format";
 
-export const fmt = (n: number | null) => (n === null ? "Chưa xác định" : String(n));
+// Vietnamese decimal comma ("2,5", not "2.5": LỖI-05 of the 2026-12-07 test run).
+export const fmt = (n: number | null) => (n === null ? "Chưa xác định" : decimalText(n));
 export const thresholdFields = [
   ["minimumCredits", "Tín chỉ tích lũy tối thiểu"],
   ["mandatoryCredits", "Tín chỉ bắt buộc"],
@@ -30,7 +32,7 @@ export function DataSummary({ data }: { data: GraduationData }) {
         {thresholdFields.map(([key, label]) => (
           <div key={key}>
             <small>{label}</small>
-            <strong>{fmt(data[key])}{key === "minimumGpa" ? ` / ${data.gpaScale ?? 4}` : ""}</strong>
+            <strong>{fmt(data[key])}{key === "minimumGpa" ? ` / ${decimalText(data.gpaScale ?? 4)}` : ""}</strong>
           </div>
         ))}
       </div>

@@ -254,9 +254,9 @@ test("AD-PLAN-11 · Chỉnh sửa phân bổ học phần trong kế hoạch đ�
   expect(after.data.items.length).toBe(before.data.items.length);
   expect(after.version).toBe(before.version + 1);
   expect(after.history[0]!.note).toMatch(/^Cập nhật phân bổ /);
-  // Lịch sử phiên bản phải ghi mã học phần như trang Chương trình đào tạo. Lần chạy 07/12/2026 thấy mã dòng nội bộ
-  // ("Cập nhật phân bổ row-9"): lỗi ghi trong báo cáo kiểm thử, kiểm tra mềm để các bước còn lại vẫn chạy.
-  expect.soft(after.history[0]!.note, "lịch sử phiên bản ghi mã học phần").toBe(`Cập nhật phân bổ ${target.code}`);
+  // Lịch sử phiên bản ghi mã học phần như trang Chương trình đào tạo (lần chạy 07/12/2026 thấy mã dòng nội bộ
+  // "Cập nhật phân bổ row-9": LỖI-06, sửa ngày 11/12/2026).
+  expect(after.history[0]!.note, "lịch sử phiên bản ghi mã học phần").toBe(`Cập nhật phân bổ ${target.code}`);
 });
 
 test("AD-PLAN-12 · Cập nhật kế hoạch đào tạo từ Excel", async ({ page }) => {

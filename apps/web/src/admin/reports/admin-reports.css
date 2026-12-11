@@ -5,7 +5,8 @@
 .rp {
   --rp-surface: #fff;
   --rp-ink: #1f2330;
-  --rp-muted: #667085;
+  /* Darkened 2026-12-11 (LỖI-07 of the 2026-12-07 test run): above 4.5:1 on the canvas and the table lines. */
+  --rp-muted: #5d6679;
   --rp-line: #eaecf2;
   --rp-canvas: #f3f5fa;
   --rp-brand: #b51639;

@@ -232,7 +232,7 @@
   align-items: center;
   gap: 7px;
   margin-top: 21px;
-  color: #79747a;
+  color: #686369;
   font-size: 10px;
 }
 
@@ -337,7 +337,7 @@
 
 .lp-floating-title small {
   display: block;
-  color: #888086;
+  color: #6b6369;
   font-size: 8px;
   letter-spacing: 1.4px;
 }
@@ -671,7 +671,7 @@
 
 .lp-preview-body>p:not(.lp-mini-label) {
   margin: 0;
-  color: #888087;
+  color: #6b6369;
   font-size: 10px;
 }
 
@@ -695,7 +695,7 @@
 }
 
 .lp-skill span {
-  color: #8b7c82;
+  color: #6b6369;
   font-size: 9px;
 }
 
@@ -738,7 +738,7 @@
 
 .lp-insight p {
   margin: 0;
-  color: #826e5c;
+  color: #6c5848;
   font-size: 9px;
   line-height: 1.8;
 }
@@ -774,7 +774,7 @@
 
 .lp-semester>span {
   font-size: 9px;
-  color: #877c81;
+  color: #6a5f64;
 }
 
 .lp-semester h4 {
@@ -817,7 +817,7 @@
 }
 
 .lp-career-target small {
-  color: #9c6f7a;
+  color: #85525e;
   font-size: 8px;
   letter-spacing: 1px;
 }
@@ -950,7 +950,7 @@
 }
 
 .lp-campus-story .lp-eyebrow {
-  color: #eabdb0;
+  color: #fbe3dc;
   font-size: 9px;
 }
 
@@ -963,7 +963,7 @@
 }
 
 .lp-campus-story-copy>p:not(.lp-eyebrow) {
-  color: #e6c5ce;
+  color: #fbe8ed;
   font-size: 12px;
   line-height: 2;
   margin: 23px 0 25px;
@@ -1066,7 +1066,7 @@
 }
 
 .lp-cta .lp-eyebrow {
-  color: #f2c6cb;
+  color: #fde6e8;
   font-size: 9px;
   margin-bottom: 17px;
 }
@@ -1971,4 +1971,12 @@
 .lp-header .ep-brand {
   --ep-brand-w: var(--ep-header-brand-w);
   flex-shrink: 0;
+}
+
+/* On a phone the logo gives way to "Đăng nhập" and the menu button: at 360 px the full 210 px logo pushed the header
+   20 px past the screen (LỖI-08 of the 2026-12-07 test run). */
+@media (max-width: 640px) {
+  .lp-header .ep-brand {
+    --ep-brand-w: clamp(120px, calc(100 * var(--ep-vw) - 190px), var(--ep-header-brand-w));
+  }
 }

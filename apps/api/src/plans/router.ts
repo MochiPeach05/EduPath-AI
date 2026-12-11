@@ -182,7 +182,11 @@ export function createPlansRouter(
           data.items[index] = { ...data.items[index]!, ...change };
           return data;
         },
-        `Cập nhật phân bổ ${itemId}`,
+        // The history names the course by its code (its name when it has none), not by the internal row id.
+        (data) => {
+          const item = data.items.find((c) => c.id === itemId);
+          return `Cập nhật phân bổ ${item?.code.trim() || item?.name.trim() || itemId}`;
+        },
       ),
     );
   });

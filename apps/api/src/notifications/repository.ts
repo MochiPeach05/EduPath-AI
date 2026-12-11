@@ -31,15 +31,32 @@ export type NotificationFilter = "all" | "unread" | NotificationType;
 const VISIBLE = `SELECT DISTINCT ON ${NOTIFICATION_TOPIC} * FROM stu_notifications WHERE user_id=$1 AND deleted_at IS NULL
   ORDER BY ${NOTIFICATION_TOPIC},created_at DESC,id DESC`;
 
-export async function listNotifications(db: Db, userId: string, filter: NotificationFilter, limit: number, order: NotificationOrder = "newest"): Promise<NotificationRow[]> {
-  const condition = filter === "all" ? "" : filter === "unread" ? "WHERE read_at IS NULL" : "WHERE type=$3";
+/**
+ * The notifications of a filter, newest first (or the unread ones first). words (Tìm kiếm thông báo, STU-NOTI-07): only
+ * those whose title or text holds every word, compared without tones or capitals (searchWords).
+ */
+export async function listNotifications(db: Db, userId: string, filter: NotificationFilter, limit: number, order: NotificationOrder = "newest",
+  words: readonly string[] = []): Promise<NotificationRow[]> {
   const params: unknown[] = [userId, limit];
-  if (filter !== "all" && filter !== "unread") params.push(filter);
+  const conditions: string[] = [];
+  if (filter === "unread") conditions.push("read_at IS NULL");
+  else if (filter !== "all") { params.push(filter); conditions.push(`type=$${params.length}`); }
+  if (words.length) {
+    params.push(words);
+    conditions.push(`NOT EXISTS (SELECT 1 FROM unnest($${params.length}::text[]) AS word WHERE strpos(${foldSql("concat_ws(' ',title,body)")},word)=0)`);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   const sort = order === "unread" ? "(read_at IS NULL) DESC,created_at DESC,id DESC" : "created_at DESC,id DESC";
   const result = await db.query<NotificationRow>(
-    `SELECT ${notificationColumns} FROM (${VISIBLE}) n ${condition} ORDER BY ${sort} LIMIT $2`, params);
+    `SELECT ${notificationColumns} FROM (${VISIBLE}) n ${where} ORDER BY ${sort} LIMIT $2`, params);
   return result.rows;
 }
+
+/** The longest search the bell reads, in characters. */
+export const SEARCH_MAX = 100;
+/** The words of a search as the list compares them: no tones, lower case, each once, at most 8. */
+export const searchWords = (query: string | undefined) =>
+  [...new Set(foldText(query ?? "").split(" ").filter(Boolean))].slice(0, 8);
 
 export async function unreadCount(db: Db, userId: string): Promise<number> {
   const result = await db.query<{ unread: number }>(`SELECT count(*)::int AS unread FROM (${VISIBLE}) n WHERE read_at IS NULL`, [userId]);

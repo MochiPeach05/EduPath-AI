@@ -8,7 +8,8 @@ import { studentAccess } from "../middleware/student-access.js";
 import { studentUser } from "../advisors/access.js";
 import { LIST_LIMIT_DEFAULT, LIST_LIMIT_MAX, NOTIFICATION_ORDERS, presentNotification } from "./model.js";
 import {
-  createNotificationHousekeeping, deleteNotification, listNotifications, readAll, restoreNotification, setRead, unreadCount,
+  createNotificationHousekeeping, deleteNotification, listNotifications, readAll, restoreNotification, searchWords, SEARCH_MAX, setRead,
+  unreadCount,
 } from "./repository.js";
 
 const id = z.guid();
@@ -17,6 +18,8 @@ const listQuery = z.object({
   filter: z.enum(["all", "unread", "ai", "warn", "khoa", "sys"]).default("all"),
   limit: z.coerce.number().int().min(1).max(LIST_LIMIT_MAX).default(LIST_LIMIT_DEFAULT),
   order: z.enum(NOTIFICATION_ORDERS).default("newest"),
+  // Tìm kiếm thông báo (STU-NOTI-07): words looked for in the title and the text, with or without tones.
+  q: z.string().max(SEARCH_MAX).optional(),
 }).strict();
 
 class NotificationError extends Error {
@@ -34,7 +37,7 @@ export function createStudentNotificationsRouter(pool: DatabasePool | undefined,
   router.get("/", async (req, res) => {
     const query = listQuery.parse(req.query);
     const userId = studentUser(req).userId;
-    const items = await listNotifications(pool!, userId, query.filter, query.limit, query.order);
+    const items = await listNotifications(pool!, userId, query.filter, query.limit, query.order, searchWords(query.q));
     res.json({ items: items.map(presentNotification), unread: await unreadCount(pool!, userId) });
   });
 

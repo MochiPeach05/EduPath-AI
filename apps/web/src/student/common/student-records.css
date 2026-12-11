@@ -180,7 +180,7 @@
 
 .sr-file-info p {
     font-size: 12px;
-    color: #818592;
+    color: #656b79;
     margin-top: 7px !important
 }
 
@@ -216,7 +216,7 @@
 
 .sr-table-filters>span {
     font-size: 12px;
-    color: #858b98;
+    color: #656b79;
     white-space: nowrap;
     padding-bottom: 12px
 }
@@ -292,7 +292,7 @@
 .sr-term td:nth-child(2) {
     white-space: nowrap;
     font-size: 12px;
-    color: #747b8a
+    color: #656b79
 }
 
 .sr-grade,
@@ -333,7 +333,7 @@
 }
 
 .sr-summaries dt {
-    color: #737988
+    color: #656b79
 }
 
 .sr-summaries dd {

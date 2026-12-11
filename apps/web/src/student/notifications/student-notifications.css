@@ -23,9 +23,20 @@
 .nt-count { padding: 2px 8px; border-radius: 999px; background: var(--sw-soft); color: var(--sw-red); font-size: 12px; font-weight: 800; }
 .nt-panel-body {
   display: grid; grid-template-columns: 150px minmax(0, 1fr);
-  height: min(500px, calc(100 * var(--ep-vh) - var(--sw-header-height, 92px) - 170px)); min-height: 220px;
+  height: min(500px, calc(100 * var(--ep-vh) - var(--sw-header-height, 92px) - 220px)); min-height: 220px;
   border-top: 1px solid var(--sw-border);
 }
+/* Tìm kiếm thông báo (STU-NOTI-07, 2026-12-11): one box under the heading, the look of Tìm cuộc trò chuyện. */
+.nt-search { position: relative; display: flex; align-items: center; min-width: 0; }
+.nt-search > .ep-icon { position: absolute; left: 11px; width: 16px; height: 16px; color: var(--sw-muted); pointer-events: none; }
+.sw-shell .nt-search input { width: 100%; min-width: 0; min-height: 40px; padding: 8px 38px 8px 34px; border: 1px solid #d7dce3; border-radius: 8px; background: #fff; color: var(--sw-ink); font-size: 13.5px; }
+.sw-shell .nt-search input::placeholder { color: #656b78; }
+.sw-shell .nt-search input:hover { border-color: var(--ep-control-border-hover); }
+.sw-shell .nt-search input:focus-visible { border-color: var(--ep-control-focus); outline: 2px solid var(--ep-control-focus); outline-offset: 1px; }
+.nt-search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.sw-popover .nt-search-clear { position: absolute; right: 4px; display: inline-grid; place-items: center; width: 32px; height: 32px; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--sw-muted); }
+.sw-popover .nt-search-clear:hover { background: var(--ep-control-soft); color: var(--sw-red); }
+.nt-search-clear .ep-icon { width: 15px; height: 15px; }
 .nt-side { display: grid; align-content: start; gap: 2px; padding: 10px 10px 10px 0; border-right: 1px solid var(--sw-border); }
 .sw-popover .nt-side button {
   display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 36px; padding: 6px 10px;

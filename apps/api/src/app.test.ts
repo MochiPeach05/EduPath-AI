@@ -493,3 +493,38 @@ describe("the reference rows the student pages share (db/reference-cache.ts, 202
     expect(catalogReads()).toBe(2);
   });
 });
+
+describe("security headers and request bodies (LỖI-02, LỖI-03, LỖI-04 of the 2026-12-07 test run)", () => {
+  const app = () => createApp({
+    config: { ...config, database: { ...config.database, url: undefined } },
+    microsoftAuthClient: new FakeMicrosoftAuthClient(),
+    userRepository: new MemoryUserRepository()
+  });
+
+  it("answers 400 to a body that is not JSON and 413 to one over the limit, never 500", async () => {
+    const broken = await request(app()).post("/api/auth/logout").set("content-type", "application/json").send("{ không phải JSON");
+    expect(broken.status).toBe(400);
+    expect(broken.body).toEqual({ error: "invalid_json" });
+    const large = await request(app()).post("/api/auth/logout").set("content-type", "application/json")
+      .send(JSON.stringify({ content: "a".repeat(150_000) }));
+    expect(large.status).toBe(413);
+    expect(large.body).toEqual({ error: "payload_too_large" });
+  });
+
+  it("sends a Content-Security-Policy that runs scripts from this site only and forbids plugins and foreign framing", async () => {
+    const response = await request(app()).get("/api/health");
+    const policy = String(response.headers["content-security-policy"] ?? "");
+    const directive = (name: string) => policy.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${name} `)) ?? "";
+    expect(directive("default-src")).toBe("default-src 'self'");
+    expect(directive("script-src")).toBe("script-src 'self'");
+    expect(directive("script-src-attr")).toBe("script-src-attr 'none'");
+    expect(directive("object-src")).toBe("object-src 'none'");
+    expect(directive("frame-ancestors")).toBe("frame-ancestors 'self'");
+    expect(directive("base-uri")).toBe("base-uri 'self'");
+    // Google Fonts (core/styles.css) and the robot's textures (blob: URLs) still load.
+    expect(directive("style-src")).toContain("https://fonts.googleapis.com");
+    expect(directive("font-src")).toContain("https://fonts.gstatic.com");
+    expect(directive("img-src")).toContain("blob:");
+    expect(policy).not.toContain("upgrade-insecure-requests");
+  });
+});
