@@ -6,6 +6,11 @@
 .av-heading-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .av-heading-actions :is(.am-primary, .am-outline) { display: inline-flex; align-items: center; gap: 8px; }
 .av-heading-actions svg { width: 20px; height: 20px; }
+/* A panel heading keeps its buttons on the right of its title and text, as on Danh sách cố vấn học tập (user 2026-12-12:
+   "import ở bên phải như vậy nè"): the text wraps in its own column; phones put the buttons under it (below). */
+.av-workspace.career-workspace .career-list-heading { flex-wrap: nowrap; }
+.av-workspace.career-workspace .career-list-heading > div:first-child { flex: 1 1 auto; }
+.av-workspace.career-workspace .career-list-heading > .av-heading-actions { flex: none; }
 .av-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* The advisors' list: phones scroll the table sideways (.cm-table-scroll) instead of squeezing the columns. */
@@ -95,6 +100,7 @@
 
 .av-lead { margin: 0; color: var(--cm-muted); font-size: 14px; }
 @media (max-width: 640px) {
+  .av-workspace.career-workspace .career-list-heading { flex-wrap: wrap; }
   .av-detail-grid,
   .av-form-row { grid-template-columns: minmax(0, 1fr); }
   .av-open-error,
