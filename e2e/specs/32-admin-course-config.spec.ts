@@ -1,11 +1,13 @@
 // Cấu hình kỹ năng môn học (AD-CRS-01…12) ở /quantri/cau-hinh-mon-hoc: xem danh sách, xem chi tiết, tìm, lọc; tạo liên
 // kết kỹ năng thủ công và bằng AI (mô hình giả lập), chỉnh sửa và xóa liên kết của một môn; chạy AI, lưu đề xuất thành
-// bản nháp, áp dụng bản nháp và xóa liên kết cho cả chương trình. Sinh viên của các kịch bản khác thuộc K29, K30, K31 nên
+// bản nháp, áp dụng bản nháp và xóa liên kết cho cả chương trình (bị từ chối khi môn K32 là học phần duy nhất có kỹ năng
+// mà vị trí nghề nghiệp yêu cầu, quy tắc 12/12/2026). Sinh viên của các kịch bản khác thuộc K29, K30, K31 nên
 // mọi thao tác ghi đều ở K32: hai môn chỉ có ở K32 cho thao tác từng môn, và cả chương trình K32 cho AD-CRS-09…12.
 // Đầu tệp chụp lại cấu hình mọi môn của K32 (trạng thái, kỹ năng, trọng số, ghi chú); cuối tệp trả lại như cũ: môn vốn có
 // cấu hình được lưu lại đúng cấu hình đó, môn vốn chưa cấu hình được lưu trữ (không đóng góp vào đánh giá, như lúc chưa
 // cấu hình; giao diện không có thao tác đưa môn về "Chưa cấu hình").
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { withTestDatabase } from "../support/database.js";
 import { apiAs, expect, openAdmin, shot, signedInAs, test } from "../support/fixtures.js";
 
 test.describe.configure({ mode: "serial" });
@@ -51,6 +53,11 @@ const evenSplit = (n: number) => Array.from({ length: n }, (_, index) => Math.fl
 
 type Saved = { code: string; status: Status; links: { skillId: string; weight: number }[]; note: string };
 const saved = new Map<string, Saved>();
+/**
+ * Hệ thống kiểm thử, không phải thao tác của sản phẩm: AD-CRS-12 tạm ẩn (ghi thẳng vào CSDL) các yêu cầu kỹ năng của vị
+ * trí nghề nghiệp đang chặn việc xóa, như khi quản trị viên bỏ kỹ năng khỏi vị trí nghề nghiệp; cuối tệp trả lại đúng các dòng đó.
+ */
+const lifted: string[] = [];
 const sameLinks = (a: { skillId: string; weight: number }[], b: { skillId: string; weight: number }[]) =>
   a.length === b.length && a.every((link) => b.some((other) => other.skillId === link.skillId && Math.abs(other.weight - link.weight) < 1e-9));
 
@@ -95,6 +102,8 @@ test.afterAll(async ({ playwright }, testInfo) => {
       : now.status === before.status && sameLinks(now.links, before.links) && now.note === before.note;
     if (!restored) problems.push(`${before.code}: còn khác (${before.status} → ${now.status})`);
   }
+  // Trả lại các yêu cầu kỹ năng đã tạm ẩn ở AD-CRS-12 (sau khi các môn K32 đã có lại liên kết).
+  if (lifted.length) await withTestDatabase((client) => client.query("UPDATE career_requirements SET deleted_at=NULL WHERE id=ANY($1::uuid[])", [lifted]));
   await api.dispose();
   expect(problems, `cấu hình các môn ${PROGRAM} được trả lại như trước`).toEqual([]);
 });
@@ -400,7 +409,7 @@ test("AD-CRS-11 · Áp dụng bản nháp của cả chương trình", async ({ 
   expect(await courses(page.request, `?cohort=${PROGRAM}&status=draft`)).toHaveLength(0);
 });
 
-test("AD-CRS-12 · Xóa liên kết của cả chương trình", async ({ page }) => {
+test("AD-CRS-12 · Xóa liên kết của cả chương trình", async ({ page, playwright }) => {
   const linked = (await courses(page.request, `?cohort=${PROGRAM}`)).filter((course) => course.skillCount > 0);
   expect(linked.length).toBeGreaterThan(0);
   await openAdmin(page, "cau-hinh-mon-hoc");
@@ -415,7 +424,31 @@ test("AD-CRS-12 · Xóa liên kết của cả chương trình", async ({ page }
   await expect(code).toHaveJSProperty("validationMessage", `Chưa đúng: hãy nhập ${PROGRAM}.`);
   await expect(dialog).toBeVisible();
   expect((await courses(page.request, `?cohort=${PROGRAM}`)).filter((course) => course.skillCount > 0)).toHaveLength(linked.length);
-  // Nhập đúng khóa thì xóa liên kết và trọng số của mọi môn K32.
+  // Nhập đúng khóa nhưng có môn K32 là học phần duy nhất có kỹ năng mà vị trí nghề nghiệp yêu cầu: hệ thống từ chối, nêu
+  // tên kỹ năng cùng vị trí nghề nghiệp, không môn nào bị xóa (quy tắc 12/12/2026).
+  await code.fill(PROGRAM);
+  await dialog.getByRole("button", { name: "Xóa liên kết", exact: true }).click();
+  const refusal = dialog.getByRole("alert").filter({ hasText: "học phần duy nhất" });
+  await expect(refusal).toContainText("đây là học phần duy nhất có kỹ năng mà vị trí nghề nghiệp yêu cầu");
+  const api = await apiAs(playwright, "admin");
+  const blocked = await api.post(`${API}/courses/clear`, { data: { cohort: PROGRAM, confirm: PROGRAM } });
+  expect(blocked.status()).toBe(409);
+  const lines = (await blocked.json() as { error: string; details: string[] });
+  expect(lines.error).toBe("career_skill_last_course");
+  expect(lines.details.length).toBeGreaterThan(0);
+  for (const line of lines.details) await expect(refusal).toContainText(line);
+  await api.dispose();
+  await shot(page, "AD-CRS-12-tu-choi-xoa-ky-nang-vi-tri-nghe-nghiep");
+  expect((await courses(page.request, `?cohort=${PROGRAM}`)).filter((course) => course.skillCount > 0)).toHaveLength(linked.length);
+  // Bỏ các kỹ năng đó khỏi vị trí nghề nghiệp (tạm ẩn, cuối tệp trả lại) rồi xóa lại: xóa liên kết và trọng số của mọi môn K32.
+  const names = lines.details.map((line) => line.slice(0, line.lastIndexOf(" (")).toLowerCase());
+  lifted.push(...await withTestDatabase(async (client) => (await client.query<{ id: string }>(`UPDATE career_requirements SET deleted_at=now()
+    WHERE deleted_at IS NULL AND skill_id IN (SELECT id FROM career_skills WHERE lower(name)=ANY($1::text[]) AND deleted_at IS NULL) RETURNING id`,
+  [names])).rows.map((row) => row.id)));
+  expect(lifted.length).toBeGreaterThan(0);
+  await dialog.getByRole("button", { name: "Hủy" }).click();
+  await expect(dialog).toBeHidden();
+  await panel.getByRole("button", { name: `Xóa liên kết của ${linked.length} môn` }).click();
   await code.fill(PROGRAM);
   await shot(page, "AD-CRS-12-xoa-lien-ket-ca-chuong-trinh");
   await dialog.getByRole("button", { name: "Xóa liên kết", exact: true }).click();

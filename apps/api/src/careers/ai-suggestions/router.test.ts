@@ -54,6 +54,8 @@ type Options = {
   linked?: string[];
   pendingElsewhere?: number;
   duplicateInsert?: boolean;
+  /** Catalog skills no course teaches (career-coverage.ts untaughtSkills). */
+  untaught?: string[];
 };
 
 const stored = (skillId: string | null, skillName: string, extra: Partial<StoredSuggestionItem> = {}): StoredSuggestionItem => ({
@@ -129,6 +131,9 @@ function setup(options: Options = {}) {
     }
     if (text.includes("SELECT s.id,s.name FROM career_requirements r JOIN career_skills s")) {
       return ok(requirements.filter((row) => row.careerId === params[0] && row.skillId).map((row) => ({ id: row.skillId, name: skills.get(row.skillId!) })));
+    }
+    if (text.includes("SELECT s.id,s.name FROM career_skills s WHERE s.id=ANY")) {
+      return ok((params[0] as string[]).filter((id) => options.untaught?.includes(id)).map((id) => ({ id, name: skills.get(id) })));
     }
     if (text.includes("SELECT id,name FROM career_skills WHERE id=ANY")) {
       return ok((params[0] as string[]).filter((id) => skills.has(id)).map((id) => ({ id, name: skills.get(id) })));
@@ -294,20 +299,18 @@ describe("POST /:id/apply", () => {
   it("saves only the reviewed rows in one transaction and records the audit summary", async () => {
     const { app, requirements, suggestions, skills, calls } = setup({ suggestions: [completed()] });
     const res = await request(app).post(`${base}/${suggestionId}/apply`).set("Origin", origin).send({ items: [
-      keep(sql, "SQL", 0, { isRequired: true }),
-      keep(null, "Power BI", 3, { title: "Xây dựng dashboard bằng Power BI" }),
+      keep(sql, "SQL", 0, { isRequired: true, title: "Truy vấn dữ liệu bằng SQL" }),
       keep(viz, "Trực quan hóa dữ liệu", null)
     ] }).expect(201);
-    expect(res.body.created).toBe(3);
+    expect(res.body.created).toBe(2);
     expect(res.body.suggestion.appliedAt).toBe("2026-10-11T07:00:00.000Z");
     expect(requirements.map((row) => [skills.get(row.skillId!), row.title, row.isRequired])).toEqual([
-      ["SQL", "Sử dụng SQL trong công việc", true],
-      ["Power BI", "Xây dựng dashboard bằng Power BI", false],
+      ["SQL", "Truy vấn dữ liệu bằng SQL", true],
       ["Trực quan hóa dữ liệu", "Sử dụng Trực quan hóa dữ liệu trong công việc", false]
     ]);
     const row = suggestions.get(suggestionId)!;
     expect(row.appliedBy).toBe(adminId);
-    expect(row.appliedSummary).toEqual({ suggested: 4, saved: 3, edited: 2, newSkills: 1 });
+    expect(row.appliedSummary).toEqual({ suggested: 4, saved: 2, edited: 2, newSkills: 0 });
     const order = calls();
     expect(order.indexOf("SELECT pg_advisory_xact_lock(1946032027)")).toBeLessThan(order.findIndex((text) => text.includes("SELECT id FROM career_positions WHERE id=ANY")));
     expect(order.some((text) => text.includes("UPDATE career_positions SET skills=$2"))).toBe(true);
@@ -321,11 +324,17 @@ describe("POST /:id/apply", () => {
     expect(skills.size).toBe(3);
   });
 
-  it("stores a new skill name with single spaces and counts it as the suggested one", async () => {
-    const { app, skills, suggestions } = setup({ suggestions: [completed()] });
-    await request(app).post(`${base}/${suggestionId}/apply`).set("Origin", origin).send({ items: [keep(null, "  Power   BI ", 3, { title: "Sử dụng Power BI trong công việc" })] }).expect(201);
-    expect([...skills.values()]).toContain("Power BI");
-    expect(suggestions.get(suggestionId)!.appliedSummary).toEqual({ suggested: 4, saved: 1, edited: 0, newSkills: 1 });
+  it("refuses a new skill name and a catalog skill no course teaches (2026-12-12), saving nothing", async () => {
+    const { app, skills, suggestions, requirements } = setup({ suggestions: [completed()], untaught: [python] });
+    const fresh = await request(app).post(`${base}/${suggestionId}/apply`).set("Origin", origin)
+      .send({ items: [keep(sql, "SQL", 0), keep(null, "  Power   BI ", 3, { title: "Sử dụng Power BI trong công việc" })] }).expect(409);
+    expect(fresh.body).toEqual({ error: "skill_not_taught", skills: ["Power BI"] });
+    const untaught = await request(app).post(`${base}/${suggestionId}/apply`).set("Origin", origin)
+      .send({ items: [keep(sql, "SQL", 0), keep(python, "Python", 1)] }).expect(409);
+    expect(untaught.body).toEqual({ error: "skill_not_taught", skills: ["Python"] });
+    expect([...skills.values()]).not.toContain("Power BI");
+    expect(requirements).toEqual([]);
+    expect(suggestions.get(suggestionId)!.appliedAt).toBeNull();
     const twice = setup({ suggestions: [completed()] });
     const res = await request(twice.app).post(`${base}/${suggestionId}/apply`).set("Origin", origin).send({ items: [keep(null, "Lập trình web", null), keep(null, "Lập  trình   web", null)] }).expect(409);
     expect(res.body).toEqual({ error: "requirement_exists", skills: ["Lập trình web"] });

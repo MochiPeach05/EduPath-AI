@@ -101,6 +101,37 @@ export function normalizePercents(values: readonly number[]): number[] {
   return result;
 }
 
+/**
+ * Whole percents for a proposal (percents adding up to 100) with skills kept at their old percents (2026-12-12, a
+ * skill of a vị trí nghề nghiệp whose last course this is): each kept skill keeps its old percent rounded (at least 1)
+ * and the proposal is re-scaled to the rest, in the same order (proposal first). When the rest is too small for every
+ * proposed skill to keep at least 1, all of them are re-scaled together, each kept skill still at least 1.
+ */
+export function percentsWithKept(proposed: readonly number[], kept: readonly number[]): number[] {
+  const keep = kept.map((value) => Math.min(100, Math.max(1, Math.round(Number.isFinite(value) ? value : 0))));
+  const room = 100 - keep.reduce((sum, value) => sum + value, 0);
+  if (proposed.length && room >= proposed.length) {
+    const scaled = normalizePercents(proposed).map((value) => value * room / 100);
+    const whole = scaled.map(Math.floor);
+    let rest = room - whole.reduce((sum, value) => sum + value, 0);
+    const order = scaled.map((value, index) => ({ index, fraction: value - whole[index]! }))
+      .sort((a, b) => b.fraction - a.fraction || a.index - b.index);
+    for (const { index } of order) {
+      if (rest <= 0) break;
+      whole[index]! += 1;
+      rest -= 1;
+    }
+    if (whole.every((value) => value > 0)) return [...whole, ...keep];
+  }
+  const all = normalizePercents([...proposed, ...keep]);
+  for (let index = proposed.length; index < all.length; index += 1) {
+    if (all[index]! > 0) continue;
+    all[all.indexOf(Math.max(...all))]! -= 1;
+    all[index] = 1;
+  }
+  return all;
+}
+
 /** Words of a skill name for the near-duplicate check: folded, split at punctuation, filler words left out. */
 const FILLER_WORDS = new Set(["va", "voi", "cac", "cua", "cho", "trong", "ve", "ky", "nang"]);
 const wordsOf = (name: string) => new Set(fold(name).split(/[^\p{L}\p{N}#+.]+/u).map((word) => word.replace(/^\.+|\.+$/g, "")).filter((word) => word && !FILLER_WORDS.has(word)));

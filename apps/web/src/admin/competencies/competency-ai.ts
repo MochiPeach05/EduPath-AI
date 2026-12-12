@@ -97,6 +97,7 @@ const SKIP_REASONS: Record<string, string> = {
   group_unavailable: "nhóm đã ngừng sử dụng",
   weight_total_invalid: "tổng trọng số chưa đủ 100%",
   course_has_no_links: "chưa có liên kết kỹ năng",
+  career_skill_last_course: "là học phần duy nhất có kỹ năng của vị trí nghề nghiệp",
   invalid_competency_reference: "dữ liệu vừa thay đổi",
 };
 export const skipReason = (code: string) => SKIP_REASONS[code] ?? "không lưu được";

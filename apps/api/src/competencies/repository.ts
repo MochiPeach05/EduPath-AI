@@ -6,6 +6,7 @@ import { access, fold, lockSkillCatalog } from "../careers/shared.js";
 import { refreshCareerSkills } from "../careers/requirements.js";
 import { readRealCourseRows, realCourseJoin } from "../curricula/real-codes.js";
 import { CompetencyError, validateWeights, WEIGHT_TOLERANCE } from "./model.js";
+import { careerSkillsLosingLastCourse, careerSkillsOnlyIn, lastCourseLine } from "./career-coverage.js";
 
 type Database = DatabasePool | PoolClient;
 type GroupChange = { name: string; description: string; isActive: boolean };
@@ -436,6 +437,10 @@ export class CompetencyRepository {
     actor: AuthenticatedUser, note: string, reviewed = false) {
     validateWeights(data.links, data.status);
     await this.validateCourseLinks(client, data.links, data.status);
+    // A skill of a vị trí nghề nghiệp keeps at least one course (2026-12-12): the write is refused, naming the skills
+    // and careers. The syllabus import keeps such a skill itself before it gets here (syllabus/jobs.ts).
+    const lastCourse = await careerSkillsLosingLastCourse(client, courseId, config?.id ?? null, data);
+    if (lastCourse.length) throw new CompetencyError("career_skill_last_course", 409, lastCourse.map(lastCourseLine));
     const id = config?.id ?? randomUUID();
     if (config) {
       await client.query(`UPDATE ad_comp_course_configs SET status=$2,note=$3,version=$4,updated_at=now()${reviewed ? ",merged_from='{}'" : ""} WHERE id=$1`,
@@ -523,6 +528,9 @@ export class CompetencyRepository {
       const configs = await client.query<{ id: string; courseId: string; note: string }>(`SELECT c.id,c.course_id AS "courseId",c.note
  FROM ad_comp_course_configs c WHERE c.course_id=ANY($1::uuid[]) AND EXISTS(SELECT 1 FROM ad_comp_course_links l WHERE l.config_id=c.id)
  ORDER BY c.id FOR UPDATE`, [rows.map(row => row.id)]);
+      // Every skill of a vị trí nghề nghiệp that only these courses teach, named at once (2026-12-12); writeCourse still checks each.
+      const lastCourse = await careerSkillsOnlyIn(client, configs.rows.map(config => config.courseId));
+      if (lastCourse.length) throw new CompetencyError("career_skill_last_course", 409, lastCourse.map(lastCourseLine));
       for (const config of configs.rows) {
         await this.writeCourse(client, config.courseId, config, { status: "draft", links: [], note: config.note }, actor,
           cohort ? `Xóa liên kết và trọng số của các môn học ${cohort}` : "Xóa liên kết và trọng số của mọi môn học");
@@ -576,6 +584,9 @@ export class CompetencyRepository {
  WHERE course_id=$1 FOR UPDATE`, [id]);
       if (!current.rowCount) throw new CompetencyError("course_not_found", 404);
       if (current.rows[0]!.version !== version) throw new CompetencyError("configuration_changed", 409);
+      // Archived links teach nothing: refused when the course is the last one of a skill a vị trí nghề nghiệp requires (2026-12-12).
+      const lastCourse = await careerSkillsLosingLastCourse(client, id, current.rows[0]!.id, { status: "archived", links: [] });
+      if (lastCourse.length) throw new CompetencyError("career_skill_last_course", 409, lastCourse.map(lastCourseLine));
       await client.query("UPDATE ad_comp_course_configs SET status='archived',version=$2,updated_at=now() WHERE id=$1",
         [current.rows[0]!.id, randomUUID()]);
       const snapshot = await this.courseSnapshot(client, id);

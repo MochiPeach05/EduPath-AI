@@ -163,6 +163,7 @@ const failures: Record<string, string> = {
   suggestion_mode_mismatch: "Đề xuất này thuộc lần chạy AI cho nhiều môn. Hãy lưu từ mục “Chạy AI cho các môn chưa có liên kết”.",
   batch_not_found: "Không tìm thấy lần chạy AI này. Hãy tải lại trang.",
   course_has_no_links: "Môn học chưa liên kết kỹ năng nào. Hãy tạo liên kết kỹ năng trước.",
+  career_skill_last_course: "Không bỏ được kỹ năng khỏi môn học: đây là học phần duy nhất có kỹ năng mà vị trí nghề nghiệp yêu cầu. Hãy liên kết kỹ năng với học phần khác trước, hoặc bỏ kỹ năng khỏi vị trí nghề nghiệp.",
   course_already_linked: "Môn học đã có liên kết kỹ năng nên không chạy lại AI cho nhiều môn.",
   no_candidate_skills: NO_MATCHING_SKILL_MESSAGE,
   no_active_groups: "Chưa có nhóm năng lực đang sử dụng. Hãy thêm nhóm năng lực trước.",

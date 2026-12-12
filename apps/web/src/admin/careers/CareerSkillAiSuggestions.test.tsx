@@ -28,11 +28,11 @@ const completed = suggestion({ items: [
   item({ index: 3, skillId: null, skillName: "Kể chuyện bằng dữ liệu", isNewSkill: true, isRequired: false, title: "Trình bày kết quả phân tích cho người không chuyên" }),
 ] });
 
-function render(latest: CareerAiSuggestion | null, options: { status?: AiWorkerStatus; linked?: { skillId: string; skillName: string }[] } = {}) {
+function render(latest: CareerAiSuggestion | null, options: { status?: AiWorkerStatus; linked?: { skillId: string; skillName: string }[]; catalog?: typeof catalog } = {}) {
   liveData.mockImplementation((url: string) => url.endsWith("/status") ? { data: options.status ?? online, error: null, loading: false }
     : url.includes("/latest?") ? { data: { suggestion: latest }, error: null, loading: false }
       : { data: { items: (options.linked ?? [{ skillId: "s-viz", skillName: "Trực quan hóa dữ liệu" }]).map((link, at) => ({ id: `r${at}`, ...link })) }, error: null, loading: false });
-  return renderToStaticMarkup(createElement(CareerSkillAiSuggestions, { career, catalog, close: () => {}, saved: () => {} }));
+  return renderToStaticMarkup(createElement(CareerSkillAiSuggestions, { career, catalog: options.catalog ?? catalog, close: () => {}, saved: () => {} }));
 }
 
 describe("CareerSkillAiSuggestions", () => {
@@ -70,7 +70,9 @@ describe("CareerSkillAiSuggestions", () => {
     expect(html).toContain("AI đề xuất 4 kỹ năng cho Chuyên viên phân tích dữ liệu");
     expect(html).toContain("Gợi ý bởi Gemma 4 E4B chạy cục bộ");
     expect(html.indexOf("Kỹ năng trong danh mục")).toBeLessThan(html.indexOf("Kỹ năng chưa có trong danh mục"));
-    expect(html).toContain("Khi lưu, kỹ năng mới sẽ được thêm vào mục Kỹ năng.");
+    // 2026-12-12: a new skill has no course yet, so its row is locked.
+    expect(html).toContain("Kỹ năng mới chưa có học phần nào nên chưa thêm được vào vị trí nghề nghiệp.");
+    expect(html).toMatch(/<input type="checkbox" disabled=""\/><span>Kể chuyện bằng dữ liệu<\/span><\/label><span class="cai-tag">Chưa có học phần<\/span>/);
     expect(html).toContain("Lý do AI đề xuất: Công việc cốt lõi của vị trí.");
     expect(html).toContain('aria-label="Bỏ đề xuất Lập trình Python"');
     expect(html).toContain("Trực quan hóa dữ liệu — Đã liên kết");
@@ -78,9 +80,18 @@ describe("CareerSkillAiSuggestions", () => {
     // SQL and Python ticked, the linked row and the new skill not.
     expect(html.match(/<input type="checkbox" checked=""/g)).toHaveLength(2);
     expect(html).toMatch(/<input type="checkbox" disabled=""\/><span>Trực quan hóa dữ liệu/);
-    expect(html).toContain("Đã chọn 2/3 kỹ năng · 1 bắt buộc");
+    expect(html).toContain("Đã chọn 2/2 kỹ năng · 1 bắt buộc");
     expect(html).toMatch(/<button type="button" class="am-primary">.*Lưu 2 liên kết<\/button>/);
     expect(html).toContain('value="Kể chuyện bằng dữ liệu"');
+  });
+  it("locks a catalog skill no course teaches and says why (2026-12-12)", () => {
+    const untaught = { ...catalog, data: { items: catalog.data.items.map((skill) => ({ ...skill, taught: skill.id !== "s-py" })) } };
+    const html = render(completed, { catalog: untaught });
+    expect(html).toMatch(/<input type="checkbox" disabled=""\/><span>Lập trình Python<\/span><\/label><span class="cai-tag">Chưa có học phần<\/span>/);
+    expect(html).toContain("Kỹ năng này chưa có học phần nào trong Cấu hình kỹ năng môn học nên chưa thêm được vào vị trí nghề nghiệp.");
+    expect(html).toContain("Lập trình Python — Chưa có học phần</option>");
+    expect(html).toContain("Đã chọn 1/1 kỹ năng · 1 bắt buộc");
+    expect(html).toMatch(/<button type="button" class="am-primary">.*Lưu 1 liên kết<\/button>/);
   });
   it("starts a row close to a linked skill unticked and explains why", () => {
     const html = render(suggestion({ items: [

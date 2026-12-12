@@ -10,7 +10,7 @@ import type { DatabasePool } from "../../db/pool.js";
 import { iso } from "../../db/timestamp.js";
 import { suggestionStatusRoute } from "../../competency-assessment/ai/suggestion-status.js";
 import { CAREER_SKILL_SUGGESTION_KIND } from "../../competency-assessment/ai/worker-protocol.js";
-import { lockCareers, refreshCareerSkills, skillFor } from "../requirements.js";
+import { lockCareers, refreshCareerSkills, requireTaught, skillFor } from "../requirements.js";
 import { access, CareerError, fold, lockSkillCatalog } from "../shared.js";
 import { createCareerSuggestionExpiry, enqueueCareerSuggestion } from "./jobs.js";
 import { similarSkillNames } from "./similarity.js";
@@ -205,6 +205,10 @@ export function createCareerAiSuggestionsRouter(pool: DatabasePool, options: { e
         seen.add(key);
       }
       if (conflicts.size) throw new CareerError("requirement_exists", 409, { skills: [...conflicts] });
+      // Only skills some course teaches (2026-12-12); a new name has no course yet, so it is refused the same way.
+      const newNames = rows.filter((row) => !row.skill).map((row) => row.name);
+      if (newNames.length) throw new CareerError("skill_not_taught", 409, { skills: newNames });
+      await requireTaught(client, rows.map((row) => row.skill!.id));
 
       const stored = suggestion.result?.items ?? [];
       let newSkills = 0;

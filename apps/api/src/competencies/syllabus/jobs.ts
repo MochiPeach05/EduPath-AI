@@ -18,7 +18,8 @@ import { AI_HOUSEKEEPING_INTERVAL_MS, AI_JOB_LEASE_MINUTES, AI_JOB_MAX_ATTEMPTS,
 import { CompetencyError } from "../model.js";
 import { CompetencyRepository } from "../repository.js";
 import { buildSyllabusCourseInput, loadCourseAiShared, loadSyllabusCatalog } from "../ai/jobs.js";
-import { courseAiContextFromInput, normalizePercents, similarSkill, validateCourseAiOutput, type StoredCourseAiResult } from "../ai/validate.js";
+import { courseAiContextFromInput, normalizePercents, percentsWithKept, similarSkill, validateCourseAiOutput, type StoredCourseAiResult } from "../ai/validate.js";
+import { careerSkillsLosingLastCourse } from "../career-coverage.js";
 import { buildCatalogInput, buildOutcomesInput, type CatalogInput, type SyllabusOutcomes } from "./prompt.js";
 import { needsMeaning, plainName, storedOutcomes, validateCatalog, validateOutcomes } from "./validate.js";
 
@@ -231,10 +232,14 @@ async function addCatalogSkills(client: PoolClient, repository: CompetencyReposi
 
 /**
  * AD-SYL-07, applied at once: the skills the AI gave a weight become the course's active configuration (a skill it put
- * at 0% leaves the course; the old configuration stays in the history). A career skill without a profile gets one in the
+ * at 0% leaves the course, except a skill of a vị trí nghề nghiệp no other course teaches, career-coverage.ts; the old
+ * configuration stays in the history). A career skill without a profile gets one in the
  * group the AI chose. Nothing changes when no skill keeps a weight.
  */
 async function applySyllabusLinks(client: PoolClient, repository: CompetencyRepository, actor: AuthenticatedUser, courseId: string, result: StoredCourseAiResult) {
+  // The catalog lock first, as every other course write takes it (repository.write), so the last-course check below
+  // never races another course's write.
+  await lockSkillCatalog(client);
   const state = await repository.lockCourse(client, courseId);
   const kept: { skillId: string; skillName: string; percent: number; reason: string }[] = [];
   for (const item of result.items) {
@@ -253,10 +258,24 @@ async function applySyllabusLinks(client: PoolClient, repository: CompetencyRepo
     kept.push({ skillId: item.skillId, skillName: item.skillName, percent: item.percent, reason: item.reason });
   }
   if (!kept.length) return { status: "empty" as const, items: [] };
-  const percents = normalizePercents(kept.map((entry) => entry.percent));
+  let percents = normalizePercents(kept.map((entry) => entry.percent));
+  // A skill of a vị trí nghề nghiệp that only this course teaches stays, at its old percent with the rest re-scaled
+  // (2026-12-12: such a skill always keeps a course); the reason and the history note say so.
+  const lastCourse = await careerSkillsLosingLastCourse(client, courseId, state.config?.id ?? null,
+    { status: "active", links: kept.map((entry, index) => ({ skillId: entry.skillId, weight: percents[index]! / 100 })) });
+  const keptNotes: string[] = [];
+  if (lastCourse.length) {
+    percents = percentsWithKept(percents, lastCourse.map((skill) => skill.weight * 100));
+    for (const skill of lastCourse) {
+      keptNotes.push(`${skill.name} ${percents[kept.length]}%`);
+      kept.push({ skillId: skill.skillId, skillName: skill.name, percent: percents[kept.length]!,
+        reason: `Giữ lại vì đây là học phần duy nhất có kỹ năng này của vị trí nghề nghiệp ${skill.careers.join(", ")}.` });
+    }
+  }
   await repository.writeCourse(client, courseId, state.config,
     { status: "active", links: kept.map((entry, index) => ({ skillId: entry.skillId, weight: percents[index]! / 100 })), note: state.config?.note ?? "" }, actor,
-    "Cập nhật kỹ năng và trọng số từ đề cương chi tiết (AI)");
+    keptNotes.length ? `Cập nhật kỹ năng và trọng số từ đề cương chi tiết (AI); giữ lại ${keptNotes.join(", ")} vì là kỹ năng của vị trí nghề nghiệp chưa có học phần nào khác`
+      : "Cập nhật kỹ năng và trọng số từ đề cương chi tiết (AI)");
   return { status: "applied" as const, items: kept.map((entry, index) => ({ skillId: entry.skillId, skillName: entry.skillName, percent: percents[index]!, reason: entry.reason })) };
 }
 

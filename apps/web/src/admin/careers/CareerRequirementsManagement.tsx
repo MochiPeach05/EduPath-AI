@@ -113,13 +113,10 @@ function RequirementEditor({ current, kind, career, catalog, close, saved }: {
   const isSkill = kind === "skill";
   const links = linked.data?.items ?? [];
   const ready = !isSkill || Boolean(linked.data && catalog.data && !linked.loading && !catalog.loading && !linked.error && !catalog.error);
-  const duplicate = isSkill && links.some(item => item.id !== current?.id && (
-    item.skillId === form.skillId || (form.skillId === "new" && item.skillName?.trim().toLowerCase() === form.skillName.trim().toLowerCase())
-  ));
+  const duplicate = isSkill && links.some(item => item.id !== current?.id && item.skillId === form.skillId);
   const chooseSkill = (id: string, name: string) => {
     setError("");
     setForm(previous => ({ ...previous, skillId: id,
-    skillName: id === "new" ? name : "",
     title: !previous.title || previous.title === (skills.find(skill => skill.id === previous.skillId)?.name ?? previous.skillName) ? name : previous.title,
     }));
   };
@@ -128,13 +125,11 @@ function RequirementEditor({ current, kind, career, catalog, close, saved }: {
       event.preventDefault();
       if (!ready) return;
       if (duplicate) { setError(careerFailures.requirement_exists); return; }
-      if (isSkill && (!form.skillId || (form.skillId === "new" && !form.skillName.trim()))) {
-        setError("Chọn kỹ năng hoặc nhập tên kỹ năng mới."); return;
-      }
+      if (isSkill && !form.skillId) { setError("Chọn kỹ năng."); return; }
       setBusy(true); setError("");
       try {
         await careerRequest(current ? `${endpoint}/${current.id}` : endpoint,
-          saveRequest(current, { ...form, careerPositionId: career.id, skillId: isSkill && form.skillId !== "new" ? form.skillId : null, skillName: isSkill && form.skillId === "new" ? form.skillName : "" })); saved();
+          saveRequest(current, { ...form, careerPositionId: career.id, skillId: isSkill ? form.skillId : null, skillName: "" })); saved();
       } catch (failure) { setError((failure as Error).message); if (isSkill) linked.retry(); }
       finally { setBusy(false); }
     }}>
@@ -149,9 +144,8 @@ function RequirementEditor({ current, kind, career, catalog, close, saved }: {
               <p>Chưa có kỹ năng nào</p>)}
           </section>
           <label><RequiredLabel>Kỹ năng liên kết</RequiredLabel><select required disabled={!ready} value={form.skillId} onChange={event => chooseSkill(event.target.value, skills.find(skill => skill.id === event.target.value)?.name ?? "")}>
-            <option value="">Chọn kỹ năng</option>{skills.map(skill => <option key={skill.id} value={skill.id}>{skill.name}{links.some(item => item.skillId === skill.id) ? " — Đã liên kết" : ""}</option>)}<option value="new">Thêm kỹ năng mới…</option>
+            <option value="">Chọn kỹ năng</option>{skills.map(skill => <option key={skill.id} value={skill.id} disabled={skill.taught === false && skill.id !== current?.skillId}>{skill.name}{links.some(item => item.skillId === skill.id) ? " — Đã liên kết" : skill.taught === false ? " — Chưa có học phần" : ""}</option>)}
           </select></label>
-          {form.skillId === "new" && <label><RequiredLabel>Tên kỹ năng mới</RequiredLabel><input required maxLength={100} value={form.skillName} onChange={event => chooseSkill("new", event.target.value)} /></label>}
           {duplicate && <p className="admin-error" role="alert">{careerFailures.requirement_exists}</p>}
         </>}
         <label><RequiredLabel>Nội dung yêu cầu</RequiredLabel><input required maxLength={160} value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} /></label>

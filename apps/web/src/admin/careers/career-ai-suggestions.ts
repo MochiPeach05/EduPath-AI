@@ -83,6 +83,7 @@ const REQUEST_ERRORS: Record<string, string> = {
 /** The text of a failed request (admin-errors.ts): these pages' texts first, else by the HTTP status (0: no answer; 500 when unknown). */
 export function requestErrorMessage(code: string | null | undefined, skills: string[] = [], status = 500): string {
   if (code === "requirement_exists" && skills.length) return `Các kỹ năng sau đã được liên kết với vị trí nghề nghiệp này: ${skills.join(", ")}.`;
+  if (code === "skill_not_taught" && skills.length) return `Các kỹ năng sau chưa có học phần nào nên chưa thêm được vào vị trí nghề nghiệp: ${skills.join(", ")}. Hãy bỏ chọn các dòng này, hoặc liên kết kỹ năng với học phần trong Cấu hình kỹ năng môn học trước.`;
   return adminErrorText(status, { error: code ?? undefined }, REQUEST_ERRORS);
 }
 
@@ -144,11 +145,22 @@ export function rowSkillName(row: SuggestionRow, catalog: CareerSkill[]): string
   return catalog.find((skill) => skill.id === row.skillId)?.name ?? row.skillName;
 }
 
+/**
+ * Whether the row's skill may be linked (2026-12-12: a vị trí nghề nghiệp takes only skills some course teaches): a
+ * catalog skill unless the catalog marks it untaught, a new name only when it names a taught catalog skill.
+ */
+export function rowTaught(row: SuggestionRow, catalog: CareerSkill[]): boolean {
+  if (!row.isNewSkill) return catalog.find((skill) => skill.id === row.skillId)?.taught !== false;
+  const name = foldName(row.skillName);
+  const match = name ? catalog.find((skill) => foldName(skill.name) === name) : undefined;
+  return Boolean(match && match.taught !== false);
+}
+
 type RowValidation = { errors: Record<string, string[]>; valid: boolean; selected: number; selectable: number; required: number };
 /**
  * Checks the ticked rows the way the API will: a title, a new-skill name, no skill
  * ticked twice and no skill already linked to the career. A new name matching a
- * catalog skill counts as that skill, as on the server.
+ * catalog skill counts as that skill, as on the server. A row whose skill no course teaches is never ticked (rowTaught).
  */
 export function validateRows(rows: SuggestionRow[], linked: LinkedSkill[], catalog: CareerSkill[]): RowValidation {
   const identity = (row: SuggestionRow) => {
@@ -162,7 +174,7 @@ export function validateRows(rows: SuggestionRow[], linked: LinkedSkill[], catal
     ...(item.skillId ? [`id:${item.skillId}`] : []),
     ...(item.skillName ? [`name:${foldName(item.skillName)}`] : []),
   ]));
-  const ticked = rows.filter((row) => row.checked && !row.alreadyLinked);
+  const ticked = rows.filter((row) => row.checked && !row.alreadyLinked && rowTaught(row, catalog));
   const counts = new Map<string, number>();
   for (const row of ticked) { const key = identity(row); if (key) counts.set(key, (counts.get(key) ?? 0) + 1); }
   const errors: Record<string, string[]> = {};
@@ -180,14 +192,14 @@ export function validateRows(rows: SuggestionRow[], linked: LinkedSkill[], catal
     errors,
     valid: Object.keys(errors).length === 0,
     selected: ticked.length,
-    selectable: rows.filter((row) => !row.alreadyLinked).length,
+    selectable: rows.filter((row) => !row.alreadyLinked && rowTaught(row, catalog)).length,
     required: ticked.filter((row) => row.isRequired).length,
   };
 }
 
-/** The body of POST /:id/apply: only ticked rows, trimmed. */
-export function applyItems(rows: SuggestionRow[]): ApplyItem[] {
-  return rows.filter((row) => row.checked && !row.alreadyLinked).map((row) => ({
+/** The body of POST /:id/apply: only ticked rows whose skill some course teaches, trimmed. */
+export function applyItems(rows: SuggestionRow[], catalog: CareerSkill[] = []): ApplyItem[] {
+  return rows.filter((row) => row.checked && !row.alreadyLinked && rowTaught(row, catalog)).map((row) => ({
     skillId: row.isNewSkill ? null : row.skillId,
     skillName: row.isNewSkill ? row.skillName.trim() : "",
     title: row.title.trim(),

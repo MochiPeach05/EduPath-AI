@@ -5,6 +5,7 @@ import type { PoolClient } from "pg";
 import type { DatabasePool } from "../db/pool.js";
 import { readRealCourseRows, realCourseJoin } from "../curricula/real-codes.js";
 import { access, CareerError, fold, lockSkillCatalog } from "./shared.js";
+import { untaughtSkills } from "../competencies/career-coverage.js";
 import { LONG_DESCRIPTION_MAX_WORDS, limitedText } from "../word-limits.js";
 
 const input = z.object({
@@ -38,6 +39,20 @@ export async function skillFor(client: PoolClient, data: { skillId: string | nul
     ON CONFLICT ((lower(name))) WHERE deleted_at IS NULL DO UPDATE SET name=career_skills.name RETURNING id`, [data.skillName]);
   return skill.rows[0]!.id;
 }
+/**
+ * The user's rule (2026-12-12): a vị trí nghề nghiệp requires only skills some course teaches (career-coverage.ts), so a
+ * skill no course teaches, a new name included, is refused with skill_not_taught and its names. An edit that keeps the
+ * requirement's own skill and career is let through, so an older requirement can still be reworded.
+ */
+export async function requireTaught(client: PoolClient, skillIds: string[], unchanged: { id: string; careerPositionId: string } | null = null) {
+  let untaught = await untaughtSkills(client, skillIds);
+  if (untaught.length && unchanged) {
+    const same = await client.query<{ skillId: string }>(`SELECT skill_id AS "skillId" FROM career_requirements
+      WHERE id=$1 AND career_position_id=$2 AND deleted_at IS NULL`, [unchanged.id, unchanged.careerPositionId]);
+    untaught = untaught.filter((skill) => !same.rows.some((row) => row.skillId === skill.id));
+  }
+  if (untaught.length) throw new CareerError("skill_not_taught", 409, { skills: untaught.map((skill) => skill.name) });
+}
 export async function refreshCareerSkills(client: PoolClient, id: string) {
   const career = await client.query<{ code: string; name_vi: string; name_en: string; description: string }>(
     "SELECT code,name_vi,name_en,description FROM career_positions WHERE id=$1", [id]);
@@ -56,19 +71,24 @@ export async function syncLegacySkillLinks(client: PoolClient, id: string, names
   await client.query(`UPDATE career_requirements r SET deleted_at=now(),updated_at=now(),version=$3
     FROM career_skills s WHERE r.skill_id=s.id AND r.career_position_id=$1 AND r.deleted_at IS NULL
     AND NOT (lower(s.name)=ANY($2::text[]))`, [id, wanted.map(name => name.toLowerCase()), randomUUID()]);
+  const added: string[] = [];
   for (const name of wanted) {
     const skillId = await skillFor(client, { skillId: null, skillName: name });
-    await client.query(`INSERT INTO career_requirements(career_position_id,skill_id,title) VALUES($1,$2,$3)
+    const inserted = await client.query(`INSERT INTO career_requirements(career_position_id,skill_id,title) VALUES($1,$2,$3)
       ON CONFLICT (career_position_id,skill_id) WHERE deleted_at IS NULL AND skill_id IS NOT NULL DO NOTHING`, [id, skillId, name]);
+    if (inserted.rowCount && skillId) added.push(skillId);
   }
+  await requireTaught(client, added);
 }
 
 export function createCareerRequirementsRouter(pool: DatabasePool) {
   const router = Router();
   router.get("/skills", async (req, res) => {
     z.object({}).strict().parse(req.query);
-    const skills = await pool.query("SELECT id,name FROM career_skills WHERE deleted_at IS NULL ORDER BY name,id");
-    res.json({ items: skills.rows });
+    const skills = await pool.query<{ id: string; name: string }>("SELECT id,name FROM career_skills WHERE deleted_at IS NULL ORDER BY name,id");
+    // taught: some course teaches the skill, so a vị trí nghề nghiệp may take it (2026-12-12, requireTaught).
+    const untaught = new Set((await untaughtSkills(pool, skills.rows.map((skill) => skill.id))).map((skill) => skill.id));
+    res.json({ items: skills.rows.map((skill) => ({ ...skill, taught: !untaught.has(skill.id) })) });
   });
   router.get("/course-weights", async (req, res) => {
     const query = z.object({ careerPositionId: z.uuid(), revisionId: z.uuid().optional() }).strict().parse(req.query);
@@ -149,6 +169,7 @@ export function createCareerRequirementsRouter(pool: DatabasePool) {
         await lockCareers(client, careers);
         if (data) {
           const skillId = await skillFor(client, data);
+          if (skillId) await requireTaught(client, [skillId], method === "post" ? null : { id, careerPositionId: data.careerPositionId });
           if (method === "post") {
             await client.query(`INSERT INTO career_requirements(id,career_position_id,skill_id,title,description,is_required)
               VALUES($1,$2,$3,$4,$5,$6)`, [id, data.careerPositionId, skillId, data.title, data.description, data.isRequired]);

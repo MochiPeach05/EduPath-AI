@@ -22,7 +22,8 @@ export type Career = {
   deletedAt: string | null;
   studentCount?: number;
 };
-export type CareerSkill = { id: string; name: string };
+/** taught: some course teaches the skill, so a vị trí nghề nghiệp may take it (GET /requirements/skills, 2026-12-12). */
+export type CareerSkill = { id: string; name: string; taught?: boolean };
 export type ManagedCareerSkill = CareerSkill & { description: string; version: string; careerCount: number; assessmentCount?: number };
 export type CareerRequirement = {
   id: string;
@@ -51,6 +52,7 @@ export const careerFailures: Record<string, string> = {
   skill_changed: "Kỹ năng đã được cập nhật hoặc xóa. Đóng hộp thoại và tải lại trước khi lưu.",
   skill_in_use: "Kỹ năng còn được dùng bởi vị trí nghề nghiệp hoặc mục Quản lý năng lực. Hãy kiểm tra các liên kết và cấu hình năng lực trước khi xóa kỹ năng dùng chung.",
   invalid_skill: "Thông tin chưa hợp lệ. Kiểm tra tên và mô tả kỹ năng.",
+  skill_not_taught: "Kỹ năng chưa có học phần nào trong Cấu hình kỹ năng môn học. Hãy liên kết kỹ năng với ít nhất một học phần trước khi thêm vào vị trí nghề nghiệp.",
   field_exists: "Tên lĩnh vực đã tồn tại. Hãy dùng tên khác.",
   field_changed: "Lĩnh vực đã được cập nhật hoặc xóa. Đóng hộp thoại và tải lại trước khi lưu.",
   field_in_use: "Lĩnh vực còn vị trí nghề nghiệp đang sử dụng. Hãy chuyển hoặc xóa các vị trí đó trước khi xóa lĩnh vực.",

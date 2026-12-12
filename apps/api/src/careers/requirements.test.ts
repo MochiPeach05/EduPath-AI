@@ -47,6 +47,8 @@ type Options = {
   existingRequirements?: Requirement[];
   existingSkills?: Array<{ id: string; name: string }>;
   availableCareers?: string[];
+  /** Skills no course teaches (career-coverage.ts untaughtSkills). */
+  untaught?: string[];
 };
 
 const careerDetails = {
@@ -69,6 +71,10 @@ function setup(options: Options = {}) {
     }
     if (sql.includes("SELECT id,name FROM career_skills")) {
       const rows = [...skills.values()].sort((a, b) => a.name.localeCompare(b.name));
+      return { rowCount: rows.length, rows };
+    }
+    if (sql.includes("SELECT s.id,s.name FROM career_skills s WHERE s.id=ANY")) {
+      const rows = (params?.[0] as string[]).filter((id) => options.untaught?.includes(id)).map((id) => ({ id, name: skills.get(id)?.name }));
       return { rowCount: rows.length, rows };
     }
     if (sql.includes("FROM career_requirements r JOIN career_positions")) {
@@ -97,6 +103,15 @@ function setup(options: Options = {}) {
     if (sql.includes("SELECT id FROM career_positions WHERE id=ANY")) {
       const ids = params?.[0] as string[];
       const rows = ids.filter((id) => availableCareers.has(id)).map((id) => ({ id }));
+      return { rowCount: rows.length, rows };
+    }
+    if (sql.includes("SELECT s.id,s.name FROM career_skills s WHERE s.id=ANY")) {
+      const rows = (params?.[0] as string[]).filter((id) => options.untaught?.includes(id)).map((id) => ({ id, name: skills.get(id)?.name }));
+      return { rowCount: rows.length, rows };
+    }
+    if (sql.includes(`SELECT skill_id AS "skillId" FROM career_requirements`)) {
+      const item = requirements.get(String(params?.[0]));
+      const rows = item && !item.deleted_at && item.career_position_id === params?.[1] ? [{ skillId: item.skill_id }] : [];
       return { rowCount: rows.length, rows };
     }
     if (sql.includes("SELECT id FROM career_skills WHERE id=$1")) {
@@ -281,6 +296,26 @@ describe("career requirements API", () => {
     expect(stale.clientQuery).toHaveBeenCalledWith("ROLLBACK");
   });
 
+  it("adds only skills some course teaches, and lets an older requirement keep its own skill (2026-12-12)", async () => {
+    const taughtNot = setup({ existingRequirements: [activeRequirement], untaught: [skillA, skillB] });
+    await request(taughtNot.app).post("/careers/requirements").set("Origin", origin).send(requirementInput)
+      .expect(409, { error: "skill_not_taught", skills: ["React"] });
+    await request(taughtNot.app).post("/careers/requirements").set("Origin", origin)
+      .send({ ...requirementInput, careerPositionId: careerB, skillId: skillA, skillName: "" }).expect(409, { error: "skill_not_taught", skills: ["SQL"] });
+    expect(taughtNot.clientQuery).toHaveBeenCalledWith("ROLLBACK");
+    expect([...taughtNot.requirements.values()].filter((item) => !item.deleted_at)).toHaveLength(1);
+    const reworded = await request(taughtNot.app).patch(`/careers/requirements/${requirementA}`).set("Origin", origin).set("x-version", versionA)
+      .send({ ...requirementInput, title: "SQL nâng cao", skillId: skillA, skillName: "" }).expect(200);
+    expect(reworded.body.title).toBe("SQL nâng cao");
+    await request(taughtNot.app).patch(`/careers/requirements/${requirementA}`).set("Origin", origin).set("x-version", reworded.body.version)
+      .send({ ...requirementInput, careerPositionId: careerB, skillId: skillA, skillName: "" }).expect(409, { error: "skill_not_taught", skills: ["SQL"] });
+  });
+
+  it("marks the skills no course teaches in the skill list (2026-12-12)", async () => {
+    const { app } = setup({ existingSkills: [{ id: skillA, name: "SQL" }, { id: skillB, name: "React" }], untaught: [skillB] });
+    const response = await request(app).get("/careers/requirements/skills").expect(200);
+    expect(response.body.items).toEqual([{ id: skillB, name: "React", taught: false }, { id: skillA, name: "SQL", taught: true }]);
+  });
   it("maps duplicate links and missing parent/skill references to stable API conflicts", async () => {
     const duplicate = setup({ duplicateInsert: true });
     await request(duplicate.app).post("/careers/requirements").set("Origin", origin).send(requirementInput).expect(409, { error: "requirement_exists" });

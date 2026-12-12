@@ -6,7 +6,7 @@ import type { Career, CareerRequirement, CareerSkill } from "./career-types";
 import {
   CAREER_AI_API, CareerAiError, DESCRIPTION_MAX, SKILL_NAME_MAX, TITLE_MAX,
   applyItems, careerAiErrorCode, careerAiRequest, hasEdits,
-  rowSkillName, rowsFromSuggestion, similarLinkedSkillOf, validateRows,
+  rowSkillName, rowsFromSuggestion, rowTaught, similarLinkedSkillOf, validateRows,
   type CareerAiSuggestion, type LinkedSkill, type SuggestionRow,
 } from "./career-ai-suggestions";
 import { failureMessage, type AiWorkerStatus } from "../common/ai-jobs";
@@ -124,7 +124,7 @@ function Review({ suggestion, career, catalog, linked, linkedState, refreshLinke
         setError("Danh sách kỹ năng đã liên kết vừa thay đổi. Kiểm tra các dòng được đánh dấu rồi lưu lại.");
         return;
       }
-      await careerAiRequest<{ created: number }>(`${CAREER_AI_API}/${encodeURIComponent(suggestion.id)}/apply`, jsonPost({ items: applyItems(rows) }));
+      await careerAiRequest<{ created: number }>(`${CAREER_AI_API}/${encodeURIComponent(suggestion.id)}/apply`, jsonPost({ items: applyItems(rows, skills) }));
       saved();
     } catch (failure) {
       setError((failure as Error).message);
@@ -137,13 +137,15 @@ function Review({ suggestion, career, catalog, linked, linkedState, refreshLinke
     const rowErrors = check.errors[row.key] ?? [];
     const id = `cai-${suggestion.id}-${row.key}`;
     const similar = similarLinkedSkillOf(row, suggestion.items);
-    return <li key={row.key} className={`cai-row${row.checked && !row.alreadyLinked ? " cai-row-on" : ""}${row.alreadyLinked ? " cai-row-linked" : ""}${rowErrors.length ? " cai-row-invalid" : ""}`}>
+    const taught = rowTaught(row, skills), on = row.checked && !row.alreadyLinked && taught;
+    return <li key={row.key} className={`cai-row${on ? " cai-row-on" : ""}${row.alreadyLinked ? " cai-row-linked" : ""}${rowErrors.length ? " cai-row-invalid" : ""}`}>
       <div className="cai-row-head">
         <label className="cai-check">
-          <input type="checkbox" checked={row.checked && !row.alreadyLinked} disabled={row.alreadyLinked || busy !== null} onChange={(event) => update(row.key, { checked: event.target.checked })} />
+          <input type="checkbox" checked={on} disabled={row.alreadyLinked || !taught || busy !== null} onChange={(event) => update(row.key, { checked: event.target.checked })} />
           <span>{name}</span>
         </label>
         {row.alreadyLinked && <span className="cai-tag">Đã liên kết</span>}
+        {!row.alreadyLinked && !taught && <span className="cai-tag">Chưa có học phần</span>}
         {similar && <span className="cai-tag cai-tag-similar" title={`Gần giống: ${similar}`}>Gần giống: {similar}</span>}
         {row.isRequired && !row.alreadyLinked && <span className="cai-tag cai-tag-required">Bắt buộc</span>}
         <button type="button" className="am-icon-btn am-delete-icon cai-remove" disabled={busy !== null} aria-label={`Bỏ đề xuất ${name}`} title="Bỏ đề xuất" onClick={() => setRows((previous) => previous.filter((item) => item.key !== row.key))}><Icon name="trash" /></button>
@@ -154,7 +156,7 @@ function Review({ suggestion, career, catalog, linked, linkedState, refreshLinke
           ? <label htmlFor={`${id}-name`}><RequiredLabel>Tên kỹ năng mới</RequiredLabel><input id={`${id}-name`} maxLength={SKILL_NAME_MAX} value={row.skillName} onChange={(event) => update(row.key, { skillName: event.target.value })} /></label>
           : <label htmlFor={`${id}-skill`}><RequiredLabel>Kỹ năng</RequiredLabel><select id={`${id}-skill`} value={row.skillId ?? ""} disabled={!catalog.data} onChange={(event) => update(row.key, { skillId: event.target.value || null })}>
             {!skills.some((skill) => skill.id === row.skillId) && <option value={row.skillId ?? ""}>{row.skillName}</option>}
-            {skills.map((skill) => <option key={skill.id} value={skill.id}>{skill.name}{linkedIds.has(skill.id) ? " — Đã liên kết" : ""}</option>)}
+            {skills.map((skill) => <option key={skill.id} value={skill.id}>{skill.name}{linkedIds.has(skill.id) ? " — Đã liên kết" : skill.taught === false ? " — Chưa có học phần" : ""}</option>)}
           </select></label>}
         <label htmlFor={`${id}-priority`}>Tính chất<select id={`${id}-priority`} value={row.isRequired ? "required" : "preferred"} onChange={(event) => update(row.key, { isRequired: event.target.value === "required" })}>
           <option value="preferred">Ưu tiên</option><option value="required">Bắt buộc</option>
@@ -163,6 +165,7 @@ function Review({ suggestion, career, catalog, linked, linkedState, refreshLinke
         <label htmlFor={`${id}-description`} className="cai-wide">Mô tả<textarea id={`${id}-description`} rows={2} maxLength={DESCRIPTION_MAX} value={row.description} onChange={(event) => update(row.key, { description: event.target.value })} /></label>
       </fieldset>
       {similar && <p className="cai-similar">Vị trí nghề nghiệp này đã có kỹ năng “{similar}”. Chỉ chọn nếu đây là kỹ năng khác.</p>}
+      {!row.alreadyLinked && !taught && <p className="cai-similar">{row.isNewSkill ? "Kỹ năng mới" : "Kỹ năng này"} chưa có học phần nào trong Cấu hình kỹ năng môn học nên chưa thêm được vào vị trí nghề nghiệp.</p>}
       {row.reason && <p className="cai-reason">Lý do AI đề xuất: {row.reason}</p>}
       {rowErrors.length > 0 && <ul className="cai-row-errors" role="alert">{rowErrors.map((message) => <li key={message}>{message}</li>)}</ul>}
     </li>;
@@ -183,7 +186,7 @@ function Review({ suggestion, career, catalog, linked, linkedState, refreshLinke
     </section>}
     {newRows.length > 0 && <section className="cai-section" aria-labelledby={`cai-${suggestion.id}-new`}>
       <h4 id={`cai-${suggestion.id}-new`}>Kỹ năng chưa có trong danh mục <span>({newRows.length.toLocaleString("vi-VN")})</span></h4>
-      <p className="cai-muted">Khi lưu, kỹ năng mới sẽ được thêm vào mục Kỹ năng.</p>
+      <p className="cai-muted">Kỹ năng mới chưa có học phần nào nên chưa thêm được vào vị trí nghề nghiệp. Hãy thêm kỹ năng và liên kết với học phần trong Cấu hình kỹ năng môn học trước.</p>
       <ul className="cai-rows">{newRows.map(renderRow)}</ul>
     </section>}
     {suggestion.items.length > 0 && !rows.length && <p className="cai-empty">Bạn đã bỏ hết các đề xuất. Tạo lại đề xuất hoặc đóng hộp thoại.</p>}
