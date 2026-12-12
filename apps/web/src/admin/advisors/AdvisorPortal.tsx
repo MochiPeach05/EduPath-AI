@@ -19,8 +19,10 @@ import "./advisors.css";
 // see every class and student (scope "all"), a cố vấn học tập the classes the Khoa assigned (scope "own"): the classes,
 // then their students (search, class and status filters, sorted and paged on the server), each with "Xem chi tiết", which
 // opens the student portal of that student in a tab of its own (advisor-view.ts), then what may be done there, as the API
-// lists it (permissions.ts). Each class's ⋮ menu also imports its class list (danh sách lớp, AdvisorRosterImport.tsx;
-// reviewer note 2026-11-14): its students are listed before they sign in, as "Chưa đăng nhập". Contract: advisor-types.ts.
+// lists it (permissions.ts). The button "Import danh sách sinh viên" imports the list of a class chosen first (user
+// 2026-12-12: "1 CVHT sẽ CV nhiều lớp -> nên cho họ chọn lớp muốn import trước rồi vào import"), as each class's ⋮ menu
+// does for its class (danh sách lớp, AdvisorRosterImport.tsx; reviewer note 2026-11-14): its students are listed before
+// they sign in, as "Chưa đăng nhập". Contract: advisor-types.ts.
 
 /** all: every student (admins, Ban chủ nhiệm khoa); own: the classes the signed-in account advises (GET /me). */
 export type StudentScope = AdvisorMe["scope"];
@@ -31,13 +33,13 @@ export const SCOPE_TEXT: Record<StudentScope, { lead: string; classes: string; s
     lead: "Bạn xem được mọi sinh viên của Khoa; cố vấn học tập chỉ xem sinh viên các lớp mình phụ trách.",
     classes: "Lớp", students: "Sinh viên",
     noClass: "Chưa có lớp nào có sinh viên trong EduPath AI.",
-    noStudent: "Chưa có sinh viên nào. Chọn Import danh sách sinh viên ở menu ba chấm của một lớp để nhập trước danh sách lớp.",
+    noStudent: "Chưa có sinh viên nào. Bấm Import danh sách sinh viên, chọn lớp rồi chọn tệp danh sách để nhập trước danh sách lớp.",
   },
   own: {
     lead: "Bạn xem được sinh viên của các lớp Khoa phân công cho bạn.",
     classes: "Lớp phụ trách", students: "Sinh viên lớp phụ trách",
     noClass: "Bạn chưa được phân công lớp nào. Khoa thêm lớp phụ trách cho cố vấn ở trang Danh sách cố vấn học tập.",
-    noStudent: "Chưa có sinh viên nào của lớp bạn phụ trách. Chọn Import danh sách sinh viên ở menu ba chấm của lớp để nhập trước danh sách lớp.",
+    noStudent: "Chưa có sinh viên nào của lớp bạn phụ trách. Bấm Import danh sách sinh viên, chọn lớp rồi chọn tệp danh sách để nhập trước danh sách lớp.",
   },
 };
 
@@ -155,7 +157,8 @@ function StudentManagement({ scope }: { scope: StudentScope }) {
   const text = SCOPE_TEXT[scope];
   // An import of a class list changes the classes and the students: both are read again.
   const [revision, setRevision] = useState(0);
-  const [importing, setImporting] = useState<string | null>(null);
+  // The import dialog, with the class it opens on ("" : none chosen yet).
+  const [importing, setImporting] = useState<{ initial: string } | null>(null);
   const [removing, setRemoving] = useState<AdvisedStudentRow | null>(null);
   const [notice, setNotice] = useState("");
   const classes = useData<{ items: AdvisorClass[] }>(`${ADVISOR_PORTAL_API}/classes`, revision);
@@ -194,19 +197,24 @@ function StudentManagement({ scope }: { scope: StudentScope }) {
       <div className="career-list-heading">
         <div>
           <h2 id="av-classes-title">{text.classes}{classes.data && <span className="am-count">{items.length}</span>}</h2>
-          <p>Ở cột Thao tác, chọn Xem danh sách sinh viên để xem sinh viên của một lớp, hoặc Import danh sách sinh viên để nhập trước danh sách đầy đủ của lớp, kể cả sinh viên chưa đăng nhập EduPath AI.</p>
+          <p>Bấm Import danh sách sinh viên, chọn lớp rồi chọn tệp danh sách tải từ hệ thống của trường để nhập trước danh sách đầy đủ của lớp, kể cả sinh viên chưa đăng nhập EduPath AI. Ở cột Thao tác, chọn Xem danh sách sinh viên để xem sinh viên của một lớp.</p>
         </div>
+        {items.length > 0 && <div className="av-heading-actions">
+          <button type="button" className="am-outline" onClick={() => {
+            setNotice("");
+            setImporting({ initial: items.some((item) => item.className === filters.class) ? filters.class : "" });
+          }}><Icon name="upload" /> Import danh sách sinh viên</button>
+        </div>}
       </div>
       {notice && <p className="cm-success av-notice av-roster-notice" role="status">{notice}</p>}
       <Status {...classes} />
       {classes.data && (items.length
         ? <ClassTable classes={items} sort={classTable.sort} sortHeader={classTable.sortHeader} selected={filters.class} onPick={pickClass}
-          onImport={(className) => { setNotice(""); setImporting(className); }} showAdvisor={scope === "all"} />
+          onImport={(className) => { setNotice(""); setImporting({ initial: className }); }} showAdvisor={scope === "all"} />
         : <p className="am-empty">{text.noClass}</p>)}
     </section>
-    {importing && <AdvisorRosterImport className={importing} close={() => setImporting(null)} imported={(result) => {
-      setNotice(rosterResultText(importing, result)); setImporting(null); setRevision((value) => value + 1);
-    }} />}
+    {importing && <AdvisorRosterImport classes={items.map((item) => item.className)} initialClass={importing.initial} close={() => setImporting(null)}
+      imported={(className, result) => { setNotice(rosterResultText(className, result)); setImporting(null); setRevision((value) => value + 1); }} />}
     {removing && <RosterRemoveDialog student={removing} close={() => setRemoving(null)} removed={() => {
       setNotice(rosterRemovedText(removing)); setRemoving(null); setRevision((value) => value + 1);
     }} />}

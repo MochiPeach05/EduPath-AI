@@ -46,6 +46,15 @@ export function advisorFileProblem(file: Pick<File, "name" | "size">): string {
   return importFileProblem(file, [".xlsx"], IMPORT_MAX_BYTES);
 }
 
+/**
+ * The same for Import danh sách sinh viên (user 2026-12-12): an .xlsx, or the school's class list as it is downloaded (.xls,
+ * a web page the API reads: advisors/roster-html.ts); a CSV says how to save it as .xlsx.
+ */
+export function rosterFileProblem(file: Pick<File, "name" | "size">): string {
+  if (/\.csv$/i.test(file.name)) return `Tệp “${file.name}” là tệp CSV, chưa đọc được. Mở tệp bằng Excel, chọn Lưu thành → Excel Workbook (.xlsx) rồi chọn lại tệp.`;
+  return importFileProblem(file, [".xlsx", ".xls"], IMPORT_MAX_BYTES);
+}
+
 /** fetch with the session cookie; JSON bodies get their Content-Type, a file keeps its own. Throws AdvisorRequestError. */
 export async function advisorRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
   const json = typeof init.body === "string";

@@ -101,3 +101,6 @@
   .av-open-blocked,
   .av-roster-notice { margin-inline: 16px; }
 }
+
+/* Import danh sách sinh viên: the class is chosen first (user 2026-12-12). */
+.av-roster-class { max-width: 360px; margin-bottom: 16px; }

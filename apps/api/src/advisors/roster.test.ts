@@ -23,10 +23,10 @@ describe("class list headers", () => {
     ["MSSV", "studentCode"], ["Mã SV", "studentCode"], ["Mã số sinh viên", "studentCode"], ["MSSV/Mã HV", "studentCode"],
     ["Họ và tên", "name"], ["HỌ TÊN SINH VIÊN", "name"], ["Họ lót", "lastName"], ["Họ đệm", "lastName"], ["Họ", "lastName"], ["Tên", "firstName"],
     ["Lớp", "className"], ["Mã lớp", "className"], ["Tên lớp", "className"], ["Lớp sinh hoạt", "className"], ["Khóa", "cohort"],
-    ["Email", "email"], ["E-mail trường", "email"], ["Ghi chú", "note"],
+    ["Email", "email"], ["E-mail trường", "email"], ["Ghi chú", "note"], ["Mã sinh viên", "studentCode"], ["Lớp học phần", "section"],
   ])("reads %s as %s", (text, field) => expect(rosterHeaderField(text)).toBe(field));
 
-  it.each(["STT", "Ngày sinh", "Giới tính", "Số điện thoại", "Địa chỉ", "Lớp học phần", "Email phụ huynh", "Email cá nhân", "Nhóm", ""])(
+  it.each(["STT", "Ngày sinh", "Giới tính", "Số điện thoại", "Địa chỉ", "Email phụ huynh", "Email cá nhân", "Nhóm", ""])(
     "never reads %s", (text) => expect(rosterHeaderField(text)).toBeNull());
 });
 
@@ -52,11 +52,49 @@ describe("reading a class list", () => {
     expect(split.items[0]).toMatchObject({ name: "Lê Thị Cúc", className: "71K29CNTT99" });
   });
 
-  it("puts the rows without a class in the class the import is for, and completes a short class with Khóa", () => {
-    const result = read([["MSSV", "Họ và tên", "Lớp", "Khóa"], ["2374802010991", "Nguyễn Văn An", "", ""], ["2574802010996", "Phạm Văn Năm", "CNTT99", "K31"]]);
-    expect(result.items.map((item) => item.className)).toEqual(["71K29CNTT99", "71K31CNTT99"]);
+  it("puts every row in the class chosen for the import; a class written short is of its cohort, or of Khóa without a chosen class", () => {
+    const result = read([["MSSV", "Họ và tên", "Lớp"], ["2374802010991", "Nguyễn Văn An", ""], ["2374802010992", "Trần Thị Bình", "CNTT99"],
+      ["2374802010993", "Lê Văn Cường", "71k29 cntt99"]]);
+    expect(result.items.map((item) => [item.className, item.problems])).toEqual([["71K29CNTT99", []], ["71K29CNTT99", []], ["71K29CNTT99", []]]);
+    expect(result.fileProblems).toEqual([]);
+    // A class of another program (72…) written without its prefix is that class.
+    const program = read([["MSSV", "Họ và tên", "Lớp"], ["2374802010991", "Nguyễn Văn An", "CNTT99"], ["2374802010992", "Trần Thị Bình", "71K29CNTT99"]], "72K29CNTT99");
+    expect(program.items.map((item) => [item.className, item.problems])).toEqual([["72K29CNTT99", []],
+      ["72K29CNTT99", ["Dòng 3, cột Lớp: sinh viên thuộc lớp 71K29CNTT99, không phải lớp 72K29CNTT99 đang import."]]]);
+    const free = read([["MSSV", "Họ và tên", "Lớp", "Khóa"], ["2574802010996", "Phạm Văn Năm", "CNTT99", "K31"]], null);
+    expect(free.items.map((item) => item.className)).toEqual(["71K31CNTT99"]);
     const noColumn = read([["MSSV", "Họ và tên"], ["2374802010991", "Nguyễn Văn An"]]);
     expect(noColumn.notes.map((note) => note.text)).toContain("Tệp không có cột Lớp: sinh viên được nhập vào lớp 71K29CNTT99.");
+  });
+
+  it("refuses the rows of another class than the chosen one, and says it once when the whole list is of another class", () => {
+    const mixed = read([["MSSV", "Họ và tên", "Lớp"], ["2374802010991", "Nguyễn Văn An", "71K29CNTT99"], ["2374802010992", "Trần Thị Bình", "71K29CNTT98"]]);
+    expect(mixed.items.map((item) => item.problems)).toEqual([[], ["Dòng 3, cột Lớp: sinh viên thuộc lớp 71K29CNTT98, không phải lớp 71K29CNTT99 đang import."]]);
+    expect(mixed.fileProblems).toEqual([]);
+    // The school's list of a class names it in Lớp học phần.
+    const other = read([["STT", "Mã sinh viên", "Họ lót", "Tên", "Ngày sinh", "Lớp học phần"], ["1", "2374802010991", "Nguyễn Văn", "An", "01/02/2005", "71K29CNTT98"],
+      ["2", "2374802010992", "Trần Thị", "Bình", "03/04/2005", "71K29CNTT98"]]);
+    expect(other.items.map((item) => item.problems)).toEqual([
+      ["Dòng 2, cột Lớp học phần: sinh viên thuộc lớp 71K29CNTT98, không phải lớp 71K29CNTT99 đang import."],
+      ["Dòng 3, cột Lớp học phần: sinh viên thuộc lớp 71K29CNTT98, không phải lớp 71K29CNTT99 đang import."],
+    ]);
+    expect(other.fileProblems).toEqual(["Tệp là danh sách lớp 71K29CNTT98, không phải lớp 71K29CNTT99 bạn đã chọn. Chọn lại lớp ở bước 1, hoặc chọn tệp danh sách của lớp 71K29CNTT99."]);
+    // A course's class (a Lớp học phần that is no class code) says nothing of the student's class.
+    const course = read([["MSSV", "Họ và tên", "Lớp học phần"], ["2374802010991", "Nguyễn Văn An", "231_71ITSE30903_01"]]);
+    expect(course.items[0]).toMatchObject({ className: "71K29CNTT99", problems: [] });
+    expect(course.fileProblems).toEqual([]);
+  });
+
+  it("refuses an MSSV Excel turned into scientific notation or rounded from it, and says how to get the real one", () => {
+    const result = read([["MSSV", "Họ và tên"], ["2.3748E+12", "Nguyễn Văn An"], ["2,37E+12", "Trần Thị Bình"], ["2374800000000", "Lê Văn Cường"], ["2374802010994", "Phạm Thị Dung"]]);
+    expect(result.items.map((item) => item.problems)).toEqual([
+      ["Dòng 2, cột MSSV: “2.3748E+12” là MSSV đã bị Excel đổi sang dạng số mũ nên mất các chữ số cuối."],
+      ["Dòng 3, cột MSSV: “2,37E+12” là MSSV đã bị Excel đổi sang dạng số mũ nên mất các chữ số cuối."],
+      ["Dòng 4, cột MSSV: 2374800000000 là MSSV đã bị Excel làm tròn từ dạng số mũ (các chữ số cuối đều là 0), không phải MSSV thật."],
+      [],
+    ]);
+    expect(result.notes).toContainEqual({ tone: "warn", text: "3 dòng có MSSV đã bị Excel đổi sang dạng số mũ (như 2,37E+12) hoặc làm tròn nên mất số thật và không import được. "
+      + "Hãy chọn thẳng tệp tải từ hệ thống của trường (chưa mở rồi lưu lại bằng Excel), hoặc định dạng cột MSSV là Text rồi gõ lại MSSV." });
   });
 
   it("names the row and the column of each problem", () => {
@@ -64,7 +102,7 @@ describe("reading a class list", () => {
       ["1", "", "Không Có Mã", "", "", "", "", "", ""],
       ["2", "23748O2010993", "Sai Mã", "", "", "", "", "", ""],
       ["3", "2374802010994", "", "", "", "", "", "", ""],
-      ["4", "2374802010995", "Lớp Thiếu Khóa", "", "", "CNTT99", "", "", ""],
+      ["4", "2374802010995", "Lớp Khác", "", "", "71K29CNTT98", "", "", ""],
       ["5", "2374802010996", "Lớp Sai", "", "", "lớp chín", "", "", ""],
       ["6", EXAMPLE_STUDENT_CODE, "Nguyễn Văn A", "", "", "71K29CNTT99", "", "", "Dòng ví dụ, xóa trước khi import"],
       ["7", "2374802010997", "Người Cuối", "", "", "71K29CNTT99", "", "", ""],
@@ -73,7 +111,7 @@ describe("reading a class list", () => {
       ["Dòng 2, cột MSSV: thiếu MSSV."],
       ["Dòng 3, cột MSSV: “23748O2010993” không phải MSSV hợp lệ."],
       ["Dòng 4, cột Họ và tên: thiếu họ và tên."],
-      ["Dòng 5, cột Lớp: lớp CNTT99 chưa ghi khóa; ghi đủ mã lớp (như 71K29CNTT01) hoặc thêm cột Khóa (như K29)."],
+      ["Dòng 5, cột Lớp: sinh viên thuộc lớp 71K29CNTT98, không phải lớp 71K29CNTT99 đang import."],
       ["Dòng 6, cột Lớp: “lớp chín” không phải mã lớp hợp lệ (ví dụ 71K29CNTT01)."],
       ["Dòng 7: dòng ví dụ của tệp mẫu; xóa dòng này trước khi import."],
       [],
@@ -82,8 +120,9 @@ describe("reading a class list", () => {
 
   it("needs a class for each row when the import is for no class, and takes the MSSV forms of the sign-in only", () => {
     const result = read([["MSSV", "Họ và tên", "Lớp"], ["2374802010991", "Nguyễn Văn An", ""], ["SV-001", "Mã Lạ", "71K29CNTT99"],
-      ["207CT00991", "Sinh Viên K26", "71K26CNTT99"]], null);
-    expect(result.items.map((item) => item.problems)).toEqual([["Dòng 2, cột Lớp: thiếu lớp."], ["Dòng 3, cột MSSV: “SV-001” không phải MSSV hợp lệ."], []]);
+      ["207CT00991", "Sinh Viên K26", "71K26CNTT99"], ["2374802010995", "Lớp Thiếu Khóa", "CNTT99"]], null);
+    expect(result.items.map((item) => item.problems)).toEqual([["Dòng 2, cột Lớp: thiếu lớp."], ["Dòng 3, cột MSSV: “SV-001” không phải MSSV hợp lệ."], [],
+      ["Dòng 5, cột Lớp: lớp CNTT99 chưa ghi khóa; ghi đủ mã lớp (như 71K29CNTT01) hoặc thêm cột Khóa (như K29)."]]);
   });
 
   it("passes over the footer after the last student (a total, the signatures) and says so", () => {
@@ -192,6 +231,58 @@ describe("the sample tệp and the .xlsx reader", () => {
     expect(result.items.map((item) => item.studentCode)).toEqual(["2374802010991", "2374802010992"]);
     expect(result.notes).toContainEqual({ tone: "warn", text: 'Trang "DS" có 1 dòng đang ẩn (dòng 3) vẫn được đọc; xóa các dòng đó nếu không phải sinh viên của lớp.' });
   }, 30_000);
+});
+
+describe("the school's list as a web page (.xls)", () => {
+  // Made-up students in the layout of the school's class lists: STT | Mã sinh viên | Họ lót | Tên | Ngày sinh | Lớp học phần.
+  const page = (rows: string, head = '<meta http-equiv="Content-Type" content="text/html; charset=utf-8">') => Buffer.from(
+    `<html><head>${head}<style>td { mso-number-format:"\\@"; }</style></head><body><table border="1">
+<tr><th>STT</th><th>Mã sinh viên</th><th>Họ lót</th><th>Tên</th><th>Ngày sinh</th><th>Lớp học phần</th></tr>${rows}</table></body></html>`, "utf8");
+  const row = (stt: number, code: string, last: string, first: string, born: string, className = "71K29CNTT99", attrs = "") =>
+    `<tr><td>${stt}</td><td${attrs}>${code}</td><td>${last}</td><td>${first}</td><td>${born}</td><td>${className}</td></tr>`;
+
+  it("reads the table into the chosen class and never keeps the birth dates", async () => {
+    const result = await readRosterWorkbook(page(row(1, "2374802010991", "Nguyễn Văn", "An", "01/02/2005")
+      + row(2, "2374802010992", "Tr&#7847;n Th&#7883;", "B&igrave;nh", "03/04/2005")), "71K29CNTT99");
+    expect(result.items).toEqual([
+      { rows: [2], studentCode: "2374802010991", name: "Nguyễn Văn An", className: "71K29CNTT99", email: null, problems: [], warnings: [] },
+      { rows: [3], studentCode: "2374802010992", name: "Trần Thị Bình", className: "71K29CNTT99", email: null, problems: [], warnings: [] },
+    ]);
+    expect(result.fileProblems).toEqual([]);
+    expect(JSON.stringify(result)).not.toMatch(/2005/);
+  });
+
+  it("refuses the list of another class, and an MSSV shown in scientific notation unless Excel kept its value", async () => {
+    const other = await readRosterWorkbook(page(row(1, "2374802010991", "Nguyễn Văn", "An", "01/02/2005")), "71K29CNTT98");
+    expect(other.fileProblems).toEqual(["Tệp là danh sách lớp 71K29CNTT99, không phải lớp 71K29CNTT98 bạn đã chọn. Chọn lại lớp ở bước 1, hoặc chọn tệp danh sách của lớp 71K29CNTT98."]);
+    const shortened = await readRosterWorkbook(page(row(1, "2.3748E+12", "Nguyễn Văn", "An", "01/02/2005")
+      + row(2, "2.3748E+12", "Trần Thị", "Bình", "03/04/2005", "71K29CNTT99", ' x:num="2374802010992"')), "71K29CNTT99");
+    expect(shortened.items.map((item) => [item.studentCode, item.problems])).toEqual([
+      ["2.3748E+12", ["Dòng 2, cột MSSV: “2.3748E+12” là MSSV đã bị Excel đổi sang dạng số mũ nên mất các chữ số cuối."]],
+      ["2374802010992", []],
+    ]);
+  });
+
+  it("places merged header cells as Excel shows them, reads UTF-16 and names a hidden row", async () => {
+    const html = `<table><tr><th rowspan="2">STT</th><th rowspan=2>MSSV</th><th colspan="2">Họ và tên</th><th rowspan="2">Lớp</th></tr>
+<tr><th>Họ lót</th><th>Tên</th></tr><tr><td>1</td><td>2374802010991</td><td>Nguyễn Văn</td><td>An</td><td>71K29CNTT99</td></tr>
+<tr style="display:none"><td>2</td><td>2374802010992</td><td>Trần Thị</td><td>Bình</td><td>71K29CNTT99</td></tr>
+<![if supportMisalignedColumns]><tr height=0 style='display:none'><td width=36></td><td width=90></td></tr><![endif]></table>`;
+    const result = await readRosterWorkbook(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(html, "utf16le")]), "71K29CNTT99");
+    expect(result.items.map((item) => [item.rows, item.studentCode, item.name])).toEqual([[[3], "2374802010991", "Nguyễn Văn An"], [[4], "2374802010992", "Trần Thị Bình"]]);
+    expect(result.notes).toContainEqual({ tone: "warn", text: "Tệp có 1 dòng đang ẩn (dòng 4) vẫn được đọc; xóa các dòng đó nếu không phải sinh viên của lớp." });
+  });
+
+  it("refuses an Excel web page whose list is in the folder beside it, a single-file web page and a page without a table", async () => {
+    const frameset = Buffer.from(`<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta name=Generator content="Microsoft Excel 15">
+<link rel=File-List href="ds_files/filelist.xml"></head><frameset rows="*,39"><frame src="ds_files/sheet001.htm" name="frSheet">
+<noframes><body><p>This page uses frames.</p></body></noframes></frameset></html>`, "utf8");
+    await expect(readRosterWorkbook(frameset, "71K29CNTT99")).rejects.toMatchObject({ code: "web_page_workbook" });
+    const mhtml = Buffer.from("MIME-Version: 1.0\r\nX-Document-Type: Workbook\r\nContent-Type: multipart/related; boundary=\"----=_NextPart\"\r\n\r\n", "utf8");
+    await expect(readRosterWorkbook(mhtml, "71K29CNTT99")).rejects.toMatchObject({ code: "web_page_workbook" });
+    await expect(readRosterWorkbook(Buffer.from("<html><body><p>Không có bảng</p></body></html>"), "71K29CNTT99")).rejects.toMatchObject({ code: "empty_workbook" });
+    await expect(readRosterWorkbook(Buffer.from("<table><tr><td>STT</td><td>Họ và tên</td></tr></table>"), "71K29CNTT99")).rejects.toMatchObject({ code: "missing_roster_columns" });
+  });
 });
 
 describe("planning an import", () => {

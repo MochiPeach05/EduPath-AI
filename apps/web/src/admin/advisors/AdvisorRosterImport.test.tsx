@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import AdvisorRosterImport, { RosterPreview, RosterRemoveDialog } from "./AdvisorRosterImport";
-import { rowsText } from "./advisor-admin";
+import { rosterFileProblem, rowsText } from "./advisor-admin";
 import { StudentTable } from "./AdvisorPortal";
 import { useTableSort } from "../common/table-sort";
 import type { AdvisedStudentRow } from "../../shared/advisor-types";
@@ -33,11 +33,17 @@ function Students({ students }: { students: AdvisedStudentRow[] }) {
   return <StudentTable students={students} page={1} sortHeader={sortHeader} opening={null} onOpen={() => undefined} />;
 }
 
-describe("Import danh sách sinh viên: the dialog (reviewer note 2026-11-14)", () => {
-  it("names the class and the three steps, links the sample tệp of the class and says what is kept", () => {
-    const html = renderToStaticMarkup(<AdvisorRosterImport className="71K29CNTT99" close={() => undefined} imported={() => undefined} />);
-    expect(html).toContain("Import danh sách sinh viên lớp 71K29CNTT99");
-    expect(html).toContain("1. Chọn tệp Excel → 2. Xem trước và rà soát → 3. Xác nhận import");
+describe("Import danh sách sinh viên: the dialog (reviewer note 2026-11-14; class first, user 2026-12-12)", () => {
+  it("asks for the class first, names the four steps, links the sample tệp of the class and says what is kept", () => {
+    const html = renderToStaticMarkup(<AdvisorRosterImport classes={["71K29CNTT99", "71K29CNTT98"]} initialClass="71K29CNTT99" close={() => undefined}
+      imported={() => undefined} />);
+    expect(html).toContain("Import danh sách sinh viên");
+    expect(html).toContain("1. Chọn lớp → 2. Chọn tệp Excel → 3. Xem trước và rà soát → 4. Xác nhận import");
+    // The classes in order, the chosen one selected; the school's .xls is taken as it is downloaded.
+    expect([...html.matchAll(/<option value="([^"]*)"/g)].map((match) => match[1])).toEqual(["", "71K29CNTT98", "71K29CNTT99"]);
+    expect(html).toContain('<option value="71K29CNTT99" selected="">71K29CNTT99</option>');
+    expect(html).toContain('<input type="file" accept=".xlsx,.xls"/>');
+    expect(html).toContain("Mọi sinh viên trong tệp được nhập vào lớp 71K29CNTT99; dòng ghi lớp khác được báo lỗi và bỏ qua.");
     expect(html).toContain(`href="${rosterTemplateUrl("71K29CNTT99").replaceAll("&", "&amp;")}"`);
     expect(html).toContain("Tải tệp mẫu");
     expect(html).toContain("EduPath AI chỉ lưu MSSV, họ và tên, lớp và email @vanlanguni.vn");
@@ -46,6 +52,27 @@ describe("Import danh sách sinh viên: the dialog (reviewer note 2026-11-14)", 
     expect(html.replace(/<[^>]*>/g, " ")).not.toMatch(/\bfile\b/i);
     expect(rosterImportUrl("71K29CNTT99", true)).toBe("/api/admin/advisor-portal/roster/import/preview?class=71K29CNTT99");
     expect(rosterImportUrl("71K29CNTT99", false)).toBe("/api/admin/advisor-portal/roster/import?class=71K29CNTT99");
+  });
+
+  it("waits for the class before the tệp when the account has several, and chooses the only one at once", () => {
+    const several = renderToStaticMarkup(<AdvisorRosterImport classes={["71K29CNTT98", "71K29CNTT99"]} close={() => undefined} imported={() => undefined} />);
+    expect(several).toContain('<option value="" selected="">Chọn lớp…</option>');
+    expect(several).toContain('<input type="file" accept=".xlsx,.xls" disabled=""/>');
+    expect(several).toContain("Chọn lớp trước, rồi chọn tệp danh sách sinh viên của lớp đó.");
+    // A class of the ⋮ menu the account may not import is not chosen for it.
+    const foreign = renderToStaticMarkup(<AdvisorRosterImport classes={["71K29CNTT98", "71K29CNTT99"]} initialClass="71K29CNTT05" close={() => undefined} imported={() => undefined} />);
+    expect(foreign).toContain('<option value="" selected="">Chọn lớp…</option>');
+    const one = renderToStaticMarkup(<AdvisorRosterImport classes={["71K29CNTT99"]} close={() => undefined} imported={() => undefined} />);
+    expect(one).toContain('<option value="71K29CNTT99" selected="">71K29CNTT99</option>');
+    expect(one).not.toContain("Chọn lớp trước");
+  });
+
+  it("takes an .xlsx and the school's .xls as downloaded, and says how to save a CSV", () => {
+    expect(rosterFileProblem({ name: "DanhSachLop.xls", size: 2048 })).toBe("");
+    expect(rosterFileProblem({ name: "Danh sách lớp.xlsx", size: 2048 })).toBe("");
+    expect(rosterFileProblem({ name: "ds.csv", size: 10 })).toBe("Tệp “ds.csv” là tệp CSV, chưa đọc được. Mở tệp bằng Excel, chọn Lưu thành → Excel Workbook (.xlsx) rồi chọn lại tệp.");
+    expect(rosterFileProblem({ name: "ds.pdf", size: 10 })).toBe("Tệp “ds.pdf” không đúng định dạng. Hãy chọn tệp .xlsx hoặc .xls.");
+    expect(rosterFileProblem({ name: "ds.xls", size: 6 * 1024 * 1024 })).toBe("Tệp “ds.xls” lớn hơn 5 MB. Hãy chọn tệp .xlsx hoặc .xls không quá 5 MB.");
   });
 
   it("previews each student with Khóa right before Lớp, the status and what changes, errors marked", () => {

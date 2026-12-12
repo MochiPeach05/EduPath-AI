@@ -137,19 +137,27 @@ test("AD-AST-05 · Lọc danh sách sinh viên thuộc lớp phụ trách", asyn
 });
 
 test("AD-AST-01 · Import danh sách sinh viên của lớp được phân công phụ trách", async ({ page }) => {
-  // Tệp theo đúng mẫu tải từ trang (Tải tệp mẫu), chỉ có dòng tổng hợp.
+  // Tệp theo đúng mẫu tải từ trang (Tải tệp mẫu: STT | MÃ SINH VIÊN | HỌ LÓT | TÊN | LỚP | EMAIL | GHI CHÚ), chỉ có dòng tổng hợp.
+  const split = (name: string) => [name.split(" ").slice(0, -1).join(" "), name.split(" ").at(-1)!];
   const file = await workbookFromTemplate(page.request, `/api/admin/advisor-portal/roster/template?class=${CLASS}`, `danh-sach-lop-${CLASS}.xlsx`,
-    [...ROSTER, ROSTER_ERROR].map((row, index) => [index + 1, row.code, row.name, row.className, row.email, ""]));
+    [...ROSTER, ROSTER_ERROR].map((row, index) => [index + 1, row.code, ...split(row.name), row.className, row.email, ""]));
   await openAdmin(page, "quan-ly-sinh-vien");
   const before = (await advisedStudents(page.request, { class: CLASS })).total;
-  await page.getByRole("button", { name: `Thao tác với lớp ${CLASS}` }).click();
-  await page.getByRole("menuitem", { name: "Import danh sách sinh viên" }).click();
-  const dialog = page.getByRole("dialog", { name: `Import danh sách sinh viên lớp ${CLASS}` });
+  // Nút Import danh sách sinh viên của trang: chọn lớp trước rồi mới chọn tệp (người dùng 12/12/2026).
+  await expect(page.getByRole("button", { name: "Import danh sách sinh viên" })).toBeVisible();
+  await shot(page, "AD-AST-01-nut-import");
+  await page.getByRole("button", { name: "Import danh sách sinh viên" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import danh sách sinh viên" });
+  // CVHT kiểm thử phụ trách một lớp nên lớp đó được chọn sẵn; nhiều lớp thì phải chọn lớp trước khi chọn tệp (kiểm thử đơn vị).
+  const pick = dialog.getByLabel("Lớp cần import danh sách");
+  await expect(pick).toHaveValue(CLASS);
+  await pick.selectOption(CLASS);
   await dialog.locator('input[type="file"]').setInputFiles(file);
   const preview = dialog.getByRole("region", { name: "Xem trước danh sách sinh viên" });
   await expect(preview).toContainText(/Đọc 3 dòng · 2 thêm mới · 1 lỗi/);
   for (const row of ROSTER) await expect(preview.getByRole("row").filter({ hasText: row.code })).toContainText("Thêm mới");
-  await expect(preview.getByRole("row").filter({ hasText: ROSTER_ERROR.code })).toContainText("không thuộc các lớp bạn phụ trách");
+  // Dòng ghi lớp khác với lớp đã chọn không được import.
+  await expect(preview.getByRole("row").filter({ hasText: ROSTER_ERROR.code })).toContainText(`không phải lớp ${CLASS} đang import`);
   await shot(page, "AD-AST-01-xem-truoc");
   await dialog.getByRole("button", { name: "Xác nhận import 2 sinh viên" }).click();
   await expect(dialog).toBeHidden();
