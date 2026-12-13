@@ -143,6 +143,7 @@ export const ADVISOR_ERRORS: Record<string, string> = {
   legacy_workbook: "Tệp là bảng tính Excel 97–2003 (.xls) hoặc đang đặt mật khẩu nên chưa đọc được. Mở tệp bằng Excel, bỏ mật khẩu nếu có, chọn Lưu thành → Excel Workbook (.xlsx) rồi chọn lại tệp.",
   // Import danh sách sinh viên: an Excel "Web Page" (its list in the folder beside it) or a single-file web page (advisors/roster-html.ts).
   web_page_workbook: "Tệp là bản Excel lưu dạng trang web (Web Page) nên không đọc được danh sách trong đó. Chọn thẳng tệp .xls tải từ hệ thống của trường (chưa mở rồi lưu lại bằng Excel), hoặc mở tệp bằng Excel, chọn Lưu thành → Excel Workbook (.xlsx) rồi chọn tệp đó.",
+  web_page_frameset: "Tệp .xls này chỉ là phần khung Excel tạo ra khi lưu danh sách dạng trang web; danh sách nằm trong tệp sheet001.htm ở thư mục cùng tên thêm _files nằm cạnh tệp này. Bấm chọn tệp lần nữa, mở thư mục đó rồi chọn tệp sheet001.htm.",
   empty_workbook: "Tệp Excel chưa có cố vấn nào. Điền danh sách theo tệp mẫu rồi chọn lại tệp.",
   missing_columns: "Tệp Excel thiếu cột CVHT (họ và tên), EMAIL hoặc MÃ LỚP. Sửa tên cột cho giống tệp mẫu rồi chọn lại tệp.",
   student_list: "Tệp là danh sách sinh viên (có cột MSSV), không phải danh sách cố vấn học tập.",

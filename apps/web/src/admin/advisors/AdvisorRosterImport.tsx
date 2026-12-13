@@ -16,8 +16,9 @@ import "./advisors.css";
 // Import danh sách sinh viên (reviewer note 2026-11-14, user: "Cố vấn có thể import trước danh sách sinh viên đầy đủ của lớp,
 // kể cả sinh viên chưa tạo tài khoản hoặc chưa đăng nhập"), opened from the button "Import danh sách sinh viên" of Quản lý
 // sinh viên or the ⋮ menu of a class, laid out as the advisor import (user 2026-12-12: "1 CVHT sẽ CV nhiều lớp -> nên cho
-// họ chọn lớp muốn import trước rồi vào import"): 1. Chọn lớp → 2. Chọn tệp Excel (an .xlsx, or the school's class list as
-// downloaded, .xls) → 3. Xem trước và rà soát (each student: add, update, unchanged or error, with the row and the column
+// họ chọn lớp muốn import trước rồi vào import"): 1. Chọn lớp → 2. Chọn tệp Excel (an .xlsx, the school's class list as
+// downloaded, .xls, or the sheet001.htm of the folder of such a list saved again by Excel, user 2026-12-13: its .xls is a
+// frameset and the API says so) → 3. Xem trước và rà soát (each student: add, update, unchanged or error, with the row and the column
 // of each problem) → 4. Xác nhận import. The tệp is read once and the same bytes are previewed and imported (advisor-admin.ts
 // readWorkbook); choosing the edited tệp again previews it again, and so does choosing another class. Contract:
 // advisor-roster-types.ts.
@@ -158,10 +159,11 @@ export default function AdvisorRosterImport({ classes, initialClass = "", close,
           <option value="">Chọn lớp…</option>
           {options.map((name) => <option key={name} value={name}>{name}</option>)}
         </select></label></div>
-      <label className="cm-upload">Danh sách sinh viên của lớp (.xls tải từ hệ thống của trường hoặc .xlsx · tối đa 5 MB)
-        <input type="file" accept=".xlsx,.xls" disabled={busy || !className} onClick={forgetChosenFile} onChange={(event) => void inspect(event.target.files?.[0] ?? null)} /></label>
+      <label className="cm-upload">Danh sách sinh viên của lớp (.xls tải từ hệ thống của trường, .xlsx hoặc sheet001.htm · tối đa 5 MB)
+        <input type="file" accept=".xlsx,.xls,.htm,.html" disabled={busy || !className} onClick={forgetChosenFile} onChange={(event) => void inspect(event.target.files?.[0] ?? null)} /></label>
       {!className && <p className="cm-help" role="status">Chọn lớp trước, rồi chọn tệp danh sách sinh viên của lớp đó.</p>}
-      <p className="cm-help">Chọn thẳng tệp danh sách lớp tải từ hệ thống của trường (các cột Mã sinh viên, Họ lót, Tên, Lớp học phần…), hoặc tệp Excel theo tệp mẫu; các dòng tiêu đề phía trên được bỏ qua.
+      <p className="cm-help">Chọn thẳng tệp danh sách lớp tải từ hệ thống của trường (các cột STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần), hoặc tệp Excel theo tệp mẫu; các dòng tiêu đề phía trên được bỏ qua.
+        Nếu tệp .xls đã được mở rồi lưu lại bằng Excel (bên cạnh có thư mục cùng tên thêm _files), hãy chọn tệp sheet001.htm trong thư mục đó.
         Mọi sinh viên trong tệp được nhập vào {className ? `lớp ${className}` : "lớp đã chọn"}; dòng ghi lớp khác được báo lỗi và bỏ qua. EduPath AI chỉ lưu MSSV, họ và tên, lớp và email @vanlanguni.vn; các cột khác như ngày sinh, số điện thoại không được đọc.{" "}
         <a className="av-template" href={rosterTemplateUrl(className)} download><Icon name="download" /> Tải tệp mẫu</a></p>
       <p className="cm-help">Có thể import lại tệp nhiều lần sau khi sửa: dòng không thay đổi được giữ nguyên, dòng có nội dung thay đổi được cập nhật tương ứng.

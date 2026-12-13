@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { classCodeSql } from "./class-code.js";
 import { AdvisorError } from "./model.js";
 import {
-  EXAMPLE_STUDENT_CODE, cohortOfStudentCode, nameCase, planRoster, readRosterSheets, readRosterWorkbook, rosterHeaderField, rosterTemplate,
+  EXAMPLE_STUDENT_CODE, ROSTER_TEMPLATE_HEADER, cohortOfStudentCode, nameCase, planRoster, readRosterSheets, readRosterWorkbook, rosterHeaderField, rosterTemplate,
   type RosterGrid, type RosterLookups, type RosterSheet,
 } from "./roster.js";
 
@@ -180,13 +180,23 @@ describe("reading a class list", () => {
 });
 
 describe("the sample tệp and the .xlsx reader", () => {
-  it("reads its own template (the example row refused) and never the other columns of a real workbook", async () => {
-    const template = await readRosterWorkbook(await rosterTemplate("71K29CNTT99"), "71K29CNTT99");
+  it("reads its own template (the school's columns, the example row refused) and never the other columns of a real workbook", async () => {
+    const file = await rosterTemplate("71K29CNTT99");
+    const template = await readRosterWorkbook(file, "71K29CNTT99");
     expect(template.items).toHaveLength(1);
     expect(template.items[0]).toMatchObject({ studentCode: EXAMPLE_STUDENT_CODE, className: "71K29CNTT99" });
     expect(template.items[0]!.problems).toEqual(["Dòng 6: dòng ví dụ của tệp mẫu; xóa dòng này trước khi import."]);
+    expect(JSON.stringify(template)).not.toMatch(/2005/);
 
     const { default: ExcelJS } = await import("exceljs");
+    const sample = new ExcelJS.Workbook();
+    await sample.xlsx.load(file as never);
+    const sheet = sample.getWorksheet("Danh sách lớp")!;
+    expect((sheet.getRow(5).values as unknown[]).slice(1)).toEqual(["STT", "Mã sinh viên", "Họ lót", "Tên", "Ngày sinh", "Lớp học phần"]);
+    expect([...ROSTER_TEMPLATE_HEADER]).toEqual(["STT", "Mã sinh viên", "Họ lót", "Tên", "Ngày sinh", "Lớp học phần"]);
+    expect(sheet.getCell(6, 6).value).toBe("71K29CNTT99");
+    expect(sheet.getCell("A3").value).toBe("DANH SÁCH SINH VIÊN LỚP 71K29CNTT99");
+
     const workbook = new ExcelJS.Workbook();
     const list = workbook.addWorksheet("DS lớp");
     list.addRow(["DANH SÁCH SINH VIÊN"]);
@@ -273,9 +283,95 @@ describe("the school's list as a web page (.xls)", () => {
     expect(result.notes).toContainEqual({ tone: "warn", text: "Tệp có 1 dòng đang ẩn (dòng 4) vẫn được đọc; xóa các dòng đó nếu không phải sinh viên của lớp." });
   });
 
-  it("refuses an Excel web page whose list is in the folder beside it, a single-file web page and a page without a table", async () => {
+  it("names the sheet001.htm to choose for the frameset of an Excel web page, as the Khoa keeps its lists", async () => {
+    // The main tệp of a list opened from the school's .xls and saved by Excel (the user's samples, 2026-12-13), made up.
+    const name = "DanhSachDiemRenLuyenLop71K29CNTT99NamHoc2026-2027HocKyHK01";
+    const frameset = Buffer.from(`<html xmlns:v="urn:schemas-microsoft-com:vml"
+xmlns:o="urn:schemas-microsoft-com:office:office"
+xmlns:x="urn:schemas-microsoft-com:office:excel"
+xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta name="Excel Workbook Frameset">
+<meta http-equiv=Content-Type content="text/html; charset=utf-8">
+<meta name=ProgId content=Excel.Sheet>
+<meta name=Generator content="Microsoft Excel 15">
+<link rel=File-List
+href="${name}_files/filelist.xml">
+<![if !supportTabStrip]>
+<link id="shLink" href="${name}_files/sheet001.htm">
+
+<link id="shLink">
+
+<script language="JavaScript">
+<!--
+ var c_lTabs=1;
+ function fnBuildFrameset()
+ {
+  var szHTML="<frameset rows=\\"*,18\\" border=0 width=0 frameborder=no framespacing=0>"+
+   "<frame src=\\""+document.all.item("shLink")[0].href+"\\" name=\\"frSheet\\" noresize>"+
+   "</frameset><plaintext>";
+ }
+//-->
+</script>
+<![endif]><!--[if gte mso 9]><xml>
+ <x:ExcelWorkbook>
+  <x:ExcelWorksheets>
+   <x:ExcelWorksheet>
+    <x:Name>DanhSachDiemRenLuyenLop71K29CNT</x:Name>
+    <x:WorksheetSource HRef="${name}_files/sheet001.htm"/>
+   </x:ExcelWorksheet>
+  </x:ExcelWorksheets>
+ </x:ExcelWorkbook>
+</xml><![endif]-->
+</head>
+
+<frameset rows="*,39" border=0 width=0 frameborder=no framespacing=0>
+ <frame src="${name}_files/sheet001.htm" name="frSheet">
+ <frame src="${name}_files/tabstrip.htm" name="frTabs" marginwidth=0 marginheight=0>
+ <noframes>
+  <body>
+   <p>This page uses frames, but your browser doesn't support them.</p>
+  </body>
+ </noframes>
+</frameset>
+</html>`, "utf8");
+    await expect(readRosterWorkbook(frameset, "71K29CNTT99")).rejects.toMatchObject({ code: "web_page_frameset", details: { message:
+      `Tệp .xls này chỉ là phần khung Excel tạo ra khi lưu danh sách dạng trang web; danh sách nằm trong tệp sheet001.htm ở thư mục “${name}_files” nằm cạnh tệp này. `
+      + `Bấm chọn tệp lần nữa, mở thư mục “${name}_files” rồi chọn tệp sheet001.htm.` } });
+    // Several sheets, a folder name written as a URL.
+    const two = Buffer.from(`<html><head><link id=shLink href="%C4%90S%20l%E1%BB%9Bp_files/sheet001.htm"><link id=shLink href="%C4%90S%20l%E1%BB%9Bp_files/sheet002.htm">
+</head><frameset><frame src="%C4%90S%20l%E1%BB%9Bp_files/sheet001.htm"></frameset></html>`, "utf8");
+    await expect(readRosterWorkbook(two, "71K29CNTT99")).rejects.toMatchObject({ code: "web_page_frameset", details: { message:
+      "Tệp .xls này chỉ là phần khung Excel tạo ra khi lưu danh sách dạng trang web; danh sách nằm trong các tệp sheet001.htm, sheet002.htm ở thư mục “ĐS lớp_files” nằm cạnh tệp này. "
+      + "Bấm chọn tệp lần nữa, mở thư mục “ĐS lớp_files” rồi chọn tệp sheet001.htm (hoặc tệp của trang có danh sách lớp)." } });
+  });
+
+  it("reads the sheet001.htm of the folder as Excel writes it, an MSSV it shortened refused", async () => {
+    const sheet = Buffer.from(`<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta name=ProgId content=Excel.Sheet>
+<meta name=Generator content="Microsoft Excel 15"><link id=Main-File rel=Main-File href="../ds.xls"><link rel=File-List href=filelist.xml>
+<link rel=Stylesheet href=stylesheet.css><style>td { mso-number-format:General; }</style></head><body link="#0563C1" vlink="#954F72">
+<table border=0 cellpadding=0 cellspacing=0 width=460 style='border-collapse:collapse;table-layout:fixed;width:345pt'>
+ <col width=36 style='width:27pt'><col width=110 style='width:83pt'>
+ <tr height=20 style='height:15.0pt'><td height=20 class=xl65 width=36 style='height:15.0pt;width:27pt'>STT</td><td class=xl65>Mã sinh viên</td>
+  <td class=xl65>Họ lót</td><td class=xl65>Tên</td><td class=xl65>Ngày sinh</td><td class=xl65>Lớp học phần</td></tr>
+ <tr height=20 style='height:15.0pt'><td height=20 class=xl66 align=right style='height:15.0pt'>1</td><td class=xl66 align=right>2.3748E+12</td>
+  <td class=xl66>Nguyễn Văn</td><td class=xl66>An</td><td class=xl67 align=right>01/02/2005</td><td class=xl66>71K29CNTT99</td></tr>
+ <tr height=20 style='height:15.0pt'><td height=20 class=xl66 align=right style='height:15.0pt'>2</td><td class=xl68>2374802010992</td>
+  <td class=xl66>Trần Thị</td><td class=xl66>Bình</td><td class=xl67 align=right>03/04/2005</td><td class=xl66>71K29CNTT99</td></tr>
+ <![if supportMisalignedColumns]><tr height=0 style='display:none'><td width=36 style='width:27pt'></td><td width=110 style='width:83pt'></td></tr><![endif]>
+</table></body></html>`, "utf8");
+    const result = await readRosterWorkbook(sheet, "71K29CNTT99");
+    expect(result.items.map((item) => [item.studentCode, item.name, item.className, item.problems])).toEqual([
+      ["2.3748E+12", "Nguyễn Văn An", "71K29CNTT99", ["Dòng 2, cột MSSV: “2.3748E+12” là MSSV đã bị Excel đổi sang dạng số mũ nên mất các chữ số cuối."]],
+      ["2374802010992", "Trần Thị Bình", "71K29CNTT99", []],
+    ]);
+    expect(result.notes.map((note) => note.tone)).toEqual(["warn"]);
+    expect(JSON.stringify(result)).not.toMatch(/2005/);
+  });
+
+  it("refuses an Excel web page that names no sheet, a single-file web page and a page without a table", async () => {
     const frameset = Buffer.from(`<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta name=Generator content="Microsoft Excel 15">
-<link rel=File-List href="ds_files/filelist.xml"></head><frameset rows="*,39"><frame src="ds_files/sheet001.htm" name="frSheet">
+<link rel=File-List href="ds_files/filelist.xml"></head><frameset rows="*,39"><frame src="ds_files/tabstrip.htm" name="frTabs">
 <noframes><body><p>This page uses frames.</p></body></noframes></frameset></html>`, "utf8");
     await expect(readRosterWorkbook(frameset, "71K29CNTT99")).rejects.toMatchObject({ code: "web_page_workbook" });
     const mhtml = Buffer.from("MIME-Version: 1.0\r\nX-Document-Type: Workbook\r\nContent-Type: multipart/related; boundary=\"----=_NextPart\"\r\n\r\n", "utf8");

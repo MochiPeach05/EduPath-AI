@@ -13,11 +13,11 @@ test.use(signedInAs("cvht"));
 const CLASS = "71K29CNTT99";
 const ADVISOR_HEADER = "X-Advisor-Student";
 const ROSTER = [
-  { code: "2374802010981", name: "Sinh viên Kiểm thử Nhập 81", className: CLASS, email: "kiemthu.2374802010981@vanlanguni.vn" },
-  { code: "2374802010982", name: "Sinh viên Kiểm thử Nhập 82", className: CLASS, email: "" },
+  { code: "2374802010981", name: "Sinh viên Kiểm thử Nhập 81", className: CLASS },
+  { code: "2374802010982", name: "Sinh viên Kiểm thử Nhập 82", className: CLASS },
 ];
 // Dòng lỗi: lớp không do cvht phụ trách (và MSSV khóa K29 không thuộc lớp K30).
-const ROSTER_ERROR = { code: "2374802010983", name: "Sinh viên Kiểm thử Nhập 83", className: "71K30CNTT99", email: "" };
+const ROSTER_ERROR = { code: "2374802010983", name: "Sinh viên Kiểm thử Nhập 83", className: "71K30CNTT99" };
 
 type Advised = { userId: string | null; studentCode: string; name: string; className: string; signedIn: boolean; hasTranscript: boolean };
 async function advisedStudents(request: APIRequestContext, query: Record<string, string> = {}) {
@@ -137,10 +137,22 @@ test("AD-AST-05 · Lọc danh sách sinh viên thuộc lớp phụ trách", asyn
 });
 
 test("AD-AST-01 · Import danh sách sinh viên của lớp được phân công phụ trách", async ({ page }) => {
-  // Tệp theo đúng mẫu tải từ trang (Tải tệp mẫu: STT | MÃ SINH VIÊN | HỌ LÓT | TÊN | LỚP | EMAIL | GHI CHÚ), chỉ có dòng tổng hợp.
+  // Tệp theo đúng mẫu tải từ trang, các cột của danh sách lớp của trường (STT | Mã sinh viên | Họ lót | Tên | Ngày sinh |
+  // Lớp học phần, người dùng 13/12/2026), chỉ có dòng tổng hợp.
   const split = (name: string) => [name.split(" ").slice(0, -1).join(" "), name.split(" ").at(-1)!];
+  const rows = [...ROSTER, ROSTER_ERROR];
   const file = await workbookFromTemplate(page.request, `/api/admin/advisor-portal/roster/template?class=${CLASS}`, `danh-sach-lop-${CLASS}.xlsx`,
-    [...ROSTER, ROSTER_ERROR].map((row, index) => [index + 1, row.code, ...split(row.name), row.className, row.email, ""]));
+    rows.map((row, index) => [index + 1, row.code, ...split(row.name), "", row.className]));
+  // Danh sách lớp đã được Excel lưu lại dạng trang web: tệp .xls chỉ là khung, danh sách ở sheet001.htm trong thư mục _files.
+  const folder = `DanhSachLop${CLASS}_files`;
+  const frameset = { name: `DanhSachLop${CLASS}.xls`, mimeType: "application/vnd.ms-excel", buffer: Buffer.from(`<html><head>
+<meta name="Excel Workbook Frameset"><meta name=Generator content="Microsoft Excel 15"><link id="shLink" href="${folder}/sheet001.htm"></head>
+<frameset rows="*,39"><frame src="${folder}/sheet001.htm" name="frSheet"><frame src="${folder}/tabstrip.htm" name="frTabs"></frameset></html>`, "utf8") };
+  const sheet001 = { name: "sheet001.htm", mimeType: "text/html", buffer: Buffer.from(`<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head>
+<meta http-equiv=Content-Type content="text/html; charset=utf-8"><meta name=ProgId content=Excel.Sheet></head><body><table>
+<tr><td>STT</td><td>Mã sinh viên</td><td>Họ lót</td><td>Tên</td><td>Ngày sinh</td><td>Lớp học phần</td></tr>
+${rows.map((row, index) => `<tr><td>${index + 1}</td><td>${row.code}</td><td>${split(row.name).join("</td><td>")}</td><td></td><td>${row.className}</td></tr>`).join("\n")}
+</table></body></html>`, "utf8") };
   await openAdmin(page, "quan-ly-sinh-vien");
   const before = (await advisedStudents(page.request, { class: CLASS })).total;
   // Nút Import danh sách sinh viên của trang: chọn lớp trước rồi mới chọn tệp (người dùng 12/12/2026).
@@ -152,8 +164,16 @@ test("AD-AST-01 · Import danh sách sinh viên của lớp được phân công
   const pick = dialog.getByLabel("Lớp cần import danh sách");
   await expect(pick).toHaveValue(CLASS);
   await pick.selectOption(CLASS);
-  await dialog.locator('input[type="file"]').setInputFiles(file);
+  const input = dialog.locator('input[type="file"]');
   const preview = dialog.getByRole("region", { name: "Xem trước danh sách sinh viên" });
+  // Tệp .xls chỉ là khung: trang chỉ đúng thư mục và tệp cần chọn; chọn sheet001.htm trong thư mục đó thì đọc được danh sách.
+  await input.setInputFiles(frameset);
+  await expect(dialog.getByRole("alert")).toContainText(`danh sách nằm trong tệp sheet001.htm ở thư mục “${folder}” nằm cạnh tệp này`);
+  await input.setInputFiles(sheet001);
+  await expect(preview).toContainText(/Đọc 3 dòng · 2 thêm mới · 1 lỗi/);
+  await expect(preview.getByRole("heading", { name: "sheet001.htm" })).toBeVisible();
+  await input.setInputFiles(file);
+  await expect(preview.getByRole("heading", { name: `danh-sach-lop-${CLASS}.xlsx` })).toBeVisible();
   await expect(preview).toContainText(/Đọc 3 dòng · 2 thêm mới · 1 lỗi/);
   for (const row of ROSTER) await expect(preview.getByRole("row").filter({ hasText: row.code })).toContainText("Thêm mới");
   // Dòng ghi lớp khác với lớp đã chọn không được import.

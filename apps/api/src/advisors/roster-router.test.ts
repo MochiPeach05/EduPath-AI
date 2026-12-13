@@ -57,6 +57,24 @@ describe("Import danh sách sinh viên: routes", () => {
     expect(repository.access).toHaveBeenCalled();
   }, WORKBOOK_TIMEOUT);
 
+  it("takes the sheet001.htm of an Excel web page, and says which tệp to choose for its frameset .xls", async () => {
+    const { app, roster } = setup("advisor");
+    const sheet = Buffer.from(`<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta name=ProgId content=Excel.Sheet>
+<link rel=File-List href=filelist.xml></head><body><table><tr><td>STT</td><td>Mã sinh viên</td><td>Họ lót</td><td>Tên</td><td>Ngày sinh</td><td>Lớp học phần</td></tr>
+<tr><td>1</td><td>2374802010991</td><td>Nguyễn Văn</td><td>An</td><td>01/02/2005</td><td>71K29CNTT99</td></tr></table></body></html>`, "utf8");
+    const preview = await request(app).post("/api/admin/advisor-portal/roster/import/preview?class=71K29CNTT99").set("Origin", origin)
+      .set("Content-Type", XLSX).set("x-filename", "sheet001.htm").send(sheet).expect(200);
+    expect((preview.body.sheet as RosterSheet).items.map((item) => [item.studentCode, item.name, item.className])).toEqual([["2374802010991", "Nguyễn Văn An", "71K29CNTT99"]]);
+    expect(roster.preview).toHaveBeenCalledWith(expect.anything(), "sheet001.htm", expect.anything());
+    const frameset = Buffer.from(`<html><head><link id="shLink" href="DS_files/sheet001.htm"></head>
+<frameset rows="*,39"><frame src="DS_files/sheet001.htm" name="frSheet"><frame src="DS_files/tabstrip.htm" name="frTabs"></frameset></html>`, "utf8");
+    const refused = await request(app).post("/api/admin/advisor-portal/roster/import/preview?class=71K29CNTT99").set("Origin", origin)
+      .set("Content-Type", XLSX).set("x-filename", "DS.xls").send(frameset).expect(400);
+    expect(refused.body.error).toBe("web_page_frameset");
+    expect(refused.body.message).toContain("thư mục “DS_files”");
+    expect(roster.preview).toHaveBeenCalledTimes(1);
+  }, WORKBOOK_TIMEOUT);
+
   it("serves the sample tệp to an advisor, with the class in it", async () => {
     const { app } = setup("advisor");
     const answer = await request(app).get("/api/admin/advisor-portal/roster/template?class=71K29CNTT99").buffer(true)
@@ -76,6 +94,8 @@ describe("Import danh sách sinh viên: routes", () => {
       .send(Buffer.from("MSSV;Họ và tên")).expect(400, { error: "invalid_workbook" });
     await request(app).post("/api/admin/advisor-portal/roster/import/preview").set("Origin", origin).set("Content-Type", XLSX)
       .set("x-filename", "ds.csv").send(await workbook()).expect(400, { error: "invalid_filename" });
+    await request(app).post("/api/admin/advisor-portal/roster/import/preview").set("Origin", origin).set("Content-Type", XLSX)
+      .set("x-filename", "ds.htm.txt").send(await workbook()).expect(400, { error: "invalid_filename" });
     expect(roster.preview).not.toHaveBeenCalled();
     expect(roster.apply).not.toHaveBeenCalled();
   }, WORKBOOK_TIMEOUT);

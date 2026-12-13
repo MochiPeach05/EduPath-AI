@@ -4,14 +4,16 @@
 // scanned once from left to right (no regular expression runs over the whole tệp), a cell merged with colspan/rowspan lands
 // in the column Excel shows it in, and a hidden row (display:none) is named. Two web pages hold no table to read and are
 // told apart, for the import to say how to get a readable tệp: the main tệp of an Excel "Web Page" saved in several files
-// (Lưu thành → Web Page: a frameset, its sheets in the folder beside it; the three samples had been saved so) and a
-// single-file web page (MHTML).
+// (Lưu thành → Web Page, or Lưu of a list opened from the school's .xls: a frameset whose sheets are the sheet001.htm…
+// of the folder beside it; the lists the Khoa keeps are so, user 2026-12-13: "đây là định dạng chuẩn"), named with the
+// paths of its sheets for the import to say which tệp to choose instead, and a single-file web page (MHTML).
 
 /** One table: its cell texts (grid[0] is its first row) and its hidden rows (numbered from 1). */
 export type WebPageTable = { grid: string[][]; hiddenRows: number[] };
 export type WebPage =
   | { kind: "tables"; tables: WebPageTable[] }
-  | { kind: "frameset" }
+  /** sheets: where the frameset says its sheets are ("ds_files/sheet001.htm"), in its order; empty when it names none. */
+  | { kind: "frameset"; sheets: string[] }
   | { kind: "mhtml" };
 
 const MAX_COLUMNS = 40;
@@ -103,6 +105,20 @@ const span = (value: string | undefined, max: number) => {
 /** A number Excel shows in scientific notation ("2.3748E+12", "2,37E+12"). */
 export const SCIENTIFIC = /^\d+(?:[.,]\d+)?E\+?\d+$/i;
 
+/**
+ * A sheet of an Excel frameset as the page names it (<link id=shLink href>, <frame src>): its last folder and its name
+ * ("ds_files/sheet001.htm", "%C4%90S_files/sheet001.htm" → "ĐS_files/sheet001.htm"); null for anything else (the tab strip).
+ */
+function sheetPath(value: string | undefined): string | null {
+  if (!value || value.length > 1000) return null;
+  let path = decodeEntities(value).trim();
+  try { path = decodeURIComponent(path); } catch { /* left as written */ }
+  const parts = path.replace(/[\x00-\x1f\x7f]/g, "").split(/[\\/]+/).filter(Boolean);
+  const name = parts.at(-1) ?? "";
+  if (!/^sheet\d{1,4}\.html?$/i.test(name)) return null;
+  return [...parts.slice(-2, -1).map((folder) => folder.slice(0, 160)), name].join("/");
+}
+
 type Cell = { row: number; column: number; parts: string[]; number: string | undefined };
 type Table = { grid: string[][]; hiddenRows: number[]; row: number; cursor: number; busyUntil: number[]; cell: Cell | null };
 
@@ -118,6 +134,11 @@ export function readWebPage(buffer: Buffer): WebPage | null {
   const tables: Table[] = [];
   const open: Table[] = [];
   let frameset = false;
+  const sheets: string[] = [];
+  const addSheet = (value: string | undefined) => {
+    const path = sheetPath(value);
+    if (path && !sheets.includes(path) && sheets.length < 20) sheets.push(path);
+  };
 
   const closeCell = (table: Table) => {
     const cell = table.cell;
@@ -167,7 +188,17 @@ export function readWebPage(buffer: Buffer): WebPage | null {
       index = found.index + found[0].length;
       continue;
     }
-    if (name === "frameset" || name === "frame") { frameset = true; continue; }
+    if (name === "frameset" || name === "frame") {
+      frameset = true;
+      if (name === "frame" && !closing) addSheet(attributes(tag).get("src"));
+      continue;
+    }
+    // Excel's frameset lists its sheets in its head: <link id="shLink" href="ds_files/sheet001.htm">.
+    if (name === "link") {
+      const found = attributes(tag);
+      if (!closing && found.get("id")?.toLowerCase() === "shlink") addSheet(found.get("href"));
+      continue;
+    }
     if (name === "table") {
       if (closing) {
         const done = open.pop();
@@ -208,6 +239,6 @@ export function readWebPage(buffer: Buffer): WebPage | null {
   const read = tables
     .map((table) => ({ grid: Array.from(table.grid, (cells) => Array.from(cells ?? [], (cell) => cell ?? "")), hiddenRows: table.hiddenRows }))
     .filter((table) => table.grid.some((cells) => cells.some(Boolean)));
-  if (!read.length && frameset) return { kind: "frameset" };
+  if (!read.length && frameset) return { kind: "frameset", sheets };
   return { kind: "tables", tables: read };
 }

@@ -66,7 +66,6 @@ export const STUDENT_CODE = /^(?:\d{8,32}|\d{3}[A-Z]{2}\d{5})$/;
 const EMAIL = /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[^\s@<>()",;]+$/;
 /** The example row of the template ("Tải tệp mẫu"): refused if left in the file. */
 export const EXAMPLE_STUDENT_CODE = "2374802019999";
-const EXAMPLE_NOTE = "Dòng ví dụ, xóa trước khi import";
 
 const fold = (text: string) => foldText(text).replace(/[^a-z0-9]+/g, " ").trim();
 /** The refusal of a tệp that holds no class list to read, with its reason as the dialog shows it (advisor-admin.ts). */
@@ -387,11 +386,29 @@ function cellText(cell: import("exceljs").Cell): string {
 const OLE = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
 
 /**
- * A class list the school's system gave as a web page (.xls, roster-html.ts): its tables with a list header as the sheets
- * of a workbook, below the header only the columns of the list (as from an .xlsx). The main tệp of an Excel "Web Page" and
- * a single-file web page hold no table to read (web_page_workbook says how to get a readable tệp).
+ * Why the main tệp of an Excel "Web Page" holds no list, and which tệp to choose instead: the sheet001.htm of the folder
+ * beside it, as the frameset names them (user 2026-12-13: the lists the Khoa keeps are so); null when it names none.
+ */
+function framesetMessage(sheets: readonly string[]): string | null {
+  const [first] = sheets;
+  if (!first) return null;
+  const folder = first.includes("/") ? first.slice(0, first.lastIndexOf("/")) : "";
+  const names = uniq(sheets.map((path) => path.slice(path.lastIndexOf("/") + 1)));
+  const where = folder ? `thư mục “${folder}” nằm cạnh tệp này` : "thư mục nằm cạnh tệp này (tên tệp .xls thêm _files)";
+  return `Tệp .xls này chỉ là phần khung Excel tạo ra khi lưu danh sách dạng trang web; danh sách nằm trong ${names.length > 1 ? `các tệp ${names.join(", ")}` : `tệp ${names[0]}`} ở ${where}. `
+    + `Bấm chọn tệp lần nữa, mở ${folder ? `thư mục “${folder}”` : "thư mục đó"} rồi chọn tệp ${names[0]}${names.length > 1 ? " (hoặc tệp của trang có danh sách lớp)" : ""}.`;
+}
+
+/**
+ * A class list the school's system gave as a web page (.xls, roster-html.ts), or a sheet of an Excel "Web Page" chosen
+ * from its folder (sheet001.htm): its tables with a list header as the sheets of a workbook, below the header only the
+ * columns of the list (as from an .xlsx). The main tệp of an Excel "Web Page" says which tệp of its folder to choose
+ * (web_page_frameset); one that names none and a single-file web page hold no table to read (web_page_workbook says how
+ * to get a readable tệp).
  */
 function readRosterPage(page: WebPage, defaultClass: string | null): RosterSheet {
+  const frameset = page.kind === "frameset" ? framesetMessage(page.sheets) : null;
+  if (frameset) throw new AdvisorError("web_page_frameset", 400, { message: frameset });
   if (page.kind !== "tables") throw new AdvisorError("web_page_workbook", 400);
   if (!page.tables.length) throw emptyList("Tệp là trang web nhưng không có bảng danh sách nào. Chọn tệp danh sách lớp tải từ hệ thống của trường hoặc điền theo tệp mẫu.");
   const notes: RosterNote[] = [];
@@ -474,31 +491,39 @@ export async function readRosterWorkbook(buffer: Buffer, defaultClass: string | 
   return readRosterSheets(lists, defaultClass, notes);
 }
 
+/** The header of the school's class lists (user 2026-12-13: "Nó là STT Mã sinh viên Họ lót Tên Ngày sinh Lớp học phần"). */
+export const ROSTER_TEMPLATE_HEADER = ["STT", "Mã sinh viên", "Họ lót", "Tên", "Ngày sinh", "Lớp học phần"] as const;
+
 /**
- * The template "Tải tệp mẫu", laid out as the advisor import's (title rows, the header, one made-up row, a sheet of
- * instructions) with the columns of the school's class lists (user 2026-12-12): STT | MÃ SINH VIÊN | HỌ LÓT | TÊN | LỚP,
- * then EMAIL and GHI CHÚ. className: the class the import is for (the example row and the title).
+ * The template "Tải tệp mẫu": the columns of the school's class lists, in their order and words (ROSTER_TEMPLATE_HEADER),
+ * under title rows as the advisor import's, one made-up row (its class in Lớp học phần, as the school's lists write it)
+ * and a sheet of instructions. It stays an .xlsx: a list typed into the school's own .xls (a web page) becomes, once saved
+ * by Excel, a frameset and a folder that cannot be sent as one tệp. className: the class the import is for (the example
+ * row and the title).
  */
 export async function rosterTemplate(className: string | null = null): Promise<Buffer> {
   const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   const example = className ?? "71K29CNTT01";
+  const width = ROSTER_TEMPLATE_HEADER.length;
   const sheet = workbook.addWorksheet("Danh sách lớp");
-  sheet.columns = [{ width: 6 }, { width: 18 }, { width: 22 }, { width: 12 }, { width: 16 }, { width: 36 }, { width: 34 }];
+  sheet.columns = [{ width: 6 }, { width: 18 }, { width: 22 }, { width: 12 }, { width: 14 }, { width: 18 }];
   sheet.getColumn(2).numFmt = "@";
+  sheet.getColumn(5).numFmt = "dd/mm/yyyy";
   sheet.getCell("A1").value = "TRƯỜNG ĐẠI HỌC VĂN LANG";
   sheet.getCell("A2").value = "KHOA CÔNG NGHỆ THÔNG TIN";
-  sheet.mergeCells("A3:G3");
+  sheet.mergeCells(3, 1, 3, width);
   sheet.getCell("A3").value = className ? `DANH SÁCH SINH VIÊN LỚP ${className}` : "DANH SÁCH SINH VIÊN";
   for (const ref of ["A1", "A2"]) sheet.getCell(ref).font = { bold: true };
   sheet.getCell("A3").font = { bold: true, size: 14 };
   sheet.getCell("A3").alignment = { horizontal: "center" };
-  sheet.getRow(5).values = ["STT", "MÃ SINH VIÊN", "HỌ LÓT", "TÊN", "LỚP", "EMAIL", "GHI CHÚ"];
+  sheet.getRow(5).values = [...ROSTER_TEMPLATE_HEADER];
   sheet.getRow(5).font = { bold: true };
   sheet.getRow(5).alignment = { horizontal: "center", vertical: "middle" };
-  sheet.getRow(6).values = [1, EXAMPLE_STUDENT_CODE, "Nguyễn Văn", "A", example, `a.${EXAMPLE_STUDENT_CODE}@${STUDENT_EMAIL_DOMAIN}`, EXAMPLE_NOTE];
+  sheet.getRow(6).values = [1, EXAMPLE_STUDENT_CODE, "Nguyễn Văn", "A", new Date(Date.UTC(2005, 0, 1)), example];
+  sheet.getCell(6, 5).numFmt = "dd/mm/yyyy";
   for (const row of [5, 6]) {
-    for (let column = 1; column <= 7; column++) {
+    for (let column = 1; column <= width; column++) {
       sheet.getCell(row, column).border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } };
     }
   }
@@ -506,11 +531,11 @@ export async function rosterTemplate(className: string | null = null): Promise<B
   help.getColumn(1).width = 120;
   for (const line of [
     "Có thể chọn thẳng tệp danh sách lớp tải từ hệ thống của trường (.xls, các cột STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần) mà không cần chép sang tệp này.",
-    "Mỗi dòng là một sinh viên. Cột bắt buộc: MÃ SINH VIÊN (hoặc MSSV) và HỌ LÓT, TÊN (hoặc một cột HỌ VÀ TÊN). Các dòng tiêu đề phía trên dòng STT | MÃ SINH VIÊN… được bỏ qua.",
-    "Cột MÃ SINH VIÊN để dạng Text (Văn bản) để Excel không đổi MSSV sang dạng số mũ (2,37E+12); MSSV đã bị đổi như vậy thì mất số thật và không import được.",
-    `Mọi sinh viên trong tệp được nhập vào lớp bạn chọn ở bước 1 khi import (ví dụ ${example}). LỚP (hoặc Lớp học phần ghi mã lớp) có thể để trống; nếu ghi lớp khác thì dòng đó không được import.`,
-    `EMAIL là email sinh viên của trường (@${STUDENT_EMAIL_DOMAIN}) và có thể để trống; email khác không được lưu.`,
-    "EduPath AI chỉ lưu MSSV, họ và tên, lớp và email trường. Các cột khác (ngày sinh, giới tính, số điện thoại, địa chỉ…) không được đọc; tốt nhất không đưa vào tệp.",
+    "Nếu tệp .xls đó đã được mở rồi lưu lại bằng Excel (bên cạnh có thư mục cùng tên thêm _files), tệp .xls chỉ còn là phần khung: hãy chọn tệp sheet001.htm trong thư mục _files đó.",
+    `Mỗi dòng là một sinh viên, theo các cột ${ROSTER_TEMPLATE_HEADER.join(" | ")}. Cột bắt buộc: Mã sinh viên, Họ lót và Tên. Các dòng tiêu đề phía trên dòng STT | Mã sinh viên… được bỏ qua.`,
+    "Cột Mã sinh viên để dạng Text (Văn bản) để Excel không đổi MSSV sang dạng số mũ (2,37E+12); MSSV đã bị đổi như vậy thì mất số thật và không import được.",
+    `Mọi sinh viên trong tệp được nhập vào lớp bạn chọn ở bước 1 khi import (ví dụ ${example}). Cột Lớp học phần ghi mã lớp như ${example} hoặc để trống; nếu ghi lớp khác thì dòng đó không được import.`,
+    `EduPath AI chỉ lưu MSSV, họ và tên, lớp và email sinh viên của trường (@${STUDENT_EMAIL_DOMAIN}) nếu tệp có thêm cột Email. Cột Ngày sinh và các cột khác (giới tính, số điện thoại, địa chỉ…) không được đọc và không được lưu.`,
     "Cố vấn học tập import được sinh viên của các lớp mình phụ trách; quản trị viên và Ban chủ nhiệm khoa import được mọi lớp.",
     "Sinh viên chưa đăng nhập EduPath AI hiện \"Chưa đăng nhập\" ở trang Quản lý sinh viên. Khi sinh viên đăng nhập lần đầu bằng tài khoản Microsoft của trường, tài khoản được ghép với dòng của danh sách lớp theo MSSV, không thành hai dòng.",
     "Có thể import lại tệp sau khi sửa: dòng không thay đổi được giữ nguyên, dòng có nội dung thay đổi được cập nhật; sinh viên không có trong tệp vẫn ở lớp của mình.",
