@@ -6,7 +6,7 @@
 // again changes nothing and an edited tệp updates only what changed; "Xóa khỏi danh sách lớp" removes only a student who
 // never signed in, of a class the account may import; the listed students are no accounts, so the pages built on accounts
 // (Sinh viên, Thống kê, notifications, AI, acting) do not see them. Since 2026-12-16 the tệp has the six columns of the
-// school's class list (STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần; Email optional, other columns passed over):
+// school's class list (STT, Mã sinh viên, Họ lót, Tên, Lớp học phần; Email optional, other columns such as Ngày sinh passed over):
 // the page's Import danh sách sinh viên button puts each student in the class of their row, the ⋮ menu of a class imports
 // into that class only. Names and codes are made up.
 // Usage (after npm run build -w @edupath/api): node scripts/verify-class-rosters.mjs

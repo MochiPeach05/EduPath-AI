@@ -13,7 +13,7 @@ const classQuery = (className: string | null) => (className ? `?class=${encodeUR
  */
 export const rosterImportUrl = (className: string | null, preview: boolean) => `${ROSTER_API}/import${preview ? "/preview" : ""}${classQuery(className)}`;
 /**
- * "Tải tệp mẫu": the columns of the school's class lists (STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần) and the
+ * "Tải tệp mẫu": the columns of a class list (STT, Mã sinh viên, Họ lót, Tên, Lớp học phần) and the
  * optional Email, the class of the import (if any) in its example row.
  */
 export const rosterTemplateUrl = (className: string | null = null) => `${ROSTER_API}/template${classQuery(className)}`;

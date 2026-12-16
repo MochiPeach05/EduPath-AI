@@ -26,8 +26,8 @@ describe("advisor admin helpers", () => {
     expect(advisorErrorText("class_taken")).toBe("Có lớp đang do cố vấn học tập khác phụ trách.");
     expect(advisorErrorText("read_only_role")).toBe("Cố vấn học tập chỉ có quyền xem ở trang quản trị.");
     // Import danh sách sinh viên: the API names the columns missing, or why a saved-again .xls cannot be read.
-    expect(advisorErrorText("missing_roster_columns", { message: "Tệp thiếu cột Ngày sinh (dòng tiêu đề ở dòng 1)." }, 400)).toBe("Tệp thiếu cột Ngày sinh (dòng tiêu đề ở dòng 1).");
-    expect(advisorErrorText("missing_roster_columns", {}, 400)).toMatch(/^Tệp thiếu cột của danh sách sinh viên\. Danh sách cần đủ các cột STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần/);
+    expect(advisorErrorText("missing_roster_columns", { message: "Tệp thiếu cột Lớp học phần (dòng tiêu đề ở dòng 1)." }, 400)).toBe("Tệp thiếu cột Lớp học phần (dòng tiêu đề ở dòng 1).");
+    expect(advisorErrorText("missing_roster_columns", {}, 400)).toMatch(/^Tệp thiếu cột của danh sách sinh viên\. Danh sách cần đủ các cột STT, Mã sinh viên, Họ lót, Tên, Lớp học phần/);
     expect(advisorErrorText("web_page_frameset", { message: "Tệp .xls này đã được Excel lưu lại dạng trang web…" }, 400)).toBe("Tệp .xls này đã được Excel lưu lại dạng trang web…");
     // Any other code is worded by the status, as on every admin page (admin-errors.ts).
     expect(advisorErrorText("something_else")).toBe("Hệ thống đang bận hoặc gặp lỗi. Vui lòng thử lại sau.");

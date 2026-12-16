@@ -6,13 +6,14 @@
 //
 // The tệp (user 2026-12-16: "file import phải có tối thiểu các cột như STT Mã sinh viên Họ lót Tên Ngày sinh Lớp học phần
 // còn cột mail sinh viên thì có cũng được và không có cũng được … các cột không liên quan sẽ tự động xóa … cho dù cột đổi thứ
-// tự vị trí mà đủ cột tối thiểu đó nó cũng sẽ nhận"): a sheet is a class list when one of its top rows names the six
-// columns of the school's lists (ROSTER_TEMPLATE_HEADER), in any order, under title rows or not. An Email column is read
-// when there is one; every other column (the scores of a Điểm rèn luyện list, giới tính, điện thoại…) is passed over and
+// tự vị trí mà đủ cột tối thiểu đó nó cũng sẽ nhận"; later the same day: "ngày sinh cũng không còn trong cột bắt buộc nữa"):
+// a sheet is a class list when one of its top rows names the five columns STT, Mã sinh viên, Họ lót, Tên, Lớp học phần
+// (ROSTER_TEMPLATE_HEADER), in any order, under title rows or not. An Email column is read
+// when there is one; every other column (Ngày sinh, the scores of a Điểm rèn luyện list, giới tính, điện thoại…) is passed over and
 // never read past its header. The school's system gives its lists as web pages under an .xls name (roster-html.ts); an
 // .xlsx is read too. Each student goes to the class of their row's Lớp học phần (the student's own class in the school's
 // lists: 71K27CNTT01); an import opened from a class's ⋮ menu is for that class, and a row naming another class is refused.
-// STT and Ngày sinh must be there but are not kept: only the MSSV, the name (Họ lót + Tên), the class and a school email
+// STT must be there but is not kept: only the MSSV, the name (Họ lót + Tên), the class and a school email
 // are. planRoster then says, from what the database holds (roster-repository.ts), what importing does to each student: add
 // them to the class list, update their row (a new name or email, another class), nothing, or why they cannot be imported
 // (a class the account does not advise, among others). The file is authoritative for the students it lists; the others
@@ -26,13 +27,13 @@ import { AdvisorError, CLASS_PATTERN } from "./model.js";
 import { readWebPage, SCIENTIFIC, type WebPage } from "./roster-html.js";
 import { uniq } from "../text.js";
 
-type Field = "stt" | "studentCode" | "lastName" | "firstName" | "birthDate" | "className" | "email";
+type Field = "stt" | "studentCode" | "lastName" | "firstName" | "className" | "email";
 /** The columns every class list must have, in the order of the school's lists. */
-const REQUIRED: readonly Field[] = ["stt", "studentCode", "lastName", "firstName", "birthDate", "className"];
-/** The columns read below the header (STT and Ngày sinh only show that the sheet is a class list). */
+const REQUIRED: readonly Field[] = ["stt", "studentCode", "lastName", "firstName", "className"];
+/** The columns read below the header (STT only shows that the sheet is a class list). */
 const READ: readonly Field[] = ["studentCode", "lastName", "firstName", "className", "email"];
 const COLUMN_NAMES: Record<Field, string> = {
-  stt: "STT", studentCode: "Mã sinh viên", lastName: "Họ lót", firstName: "Tên", birthDate: "Ngày sinh", className: "Lớp học phần", email: "Email",
+  stt: "STT", studentCode: "Mã sinh viên", lastName: "Họ lót", firstName: "Tên", className: "Lớp học phần", email: "Email",
 };
 /** The required columns in the words and the order of the school's lists, as the template ("Tải tệp mẫu") writes them. */
 export const ROSTER_TEMPLATE_HEADER: readonly string[] = REQUIRED.map((field) => COLUMN_NAMES[field]);
@@ -40,14 +41,13 @@ export const ROSTER_TEMPLATE_HEADER: readonly string[] = REQUIRED.map((field) =>
 export const ROSTER_TEMPLATE_EMAIL = "Email (không bắt buộc)";
 // Header names, folded (lower case, no diacritics, punctuation as spaces), each field's in the order it is preferred when
 // a row has two of its columns ("Lớp học phần" before "Lớp"). A name ending in * is also met followed by more words
-// ("Mã sinh viên (MSSV)", "Email sinh viên", "Ngày sinh (dd/mm/yyyy)"); the others only as they are: "Tên" is the given name
+// ("Mã sinh viên (MSSV)", "Email sinh viên"); the others only as they are: "Tên" is the given name
 // and "Tên lớp" the class, "Lớp" the class and "Lớp trưởng" nothing, "Mã lớp học phần" (a course's class) nothing.
 const HEADERS: readonly (readonly [Field, readonly string[]])[] = [
   ["stt", ["stt", "so tt", "tt", "so thu tu"]],
   ["studentCode", ["ma sinh vien*", "mssv*", "ma sv*", "ma so sinh vien*", "ma so sv*", "msv", "student id*"]],
   ["lastName", ["ho lot", "ho dem", "ho va ten lot", "ho va ten dem", "ho va chu lot", "ho va dem", "ho"]],
   ["firstName", ["ten"]],
-  ["birthDate", ["ngay sinh*", "ngay thang nam sinh*", "sinh ngay"]],
   ["className", ["lop hoc phan", "lop", "ma lop", "ten lop", "lop sinh hoat", "lop chu nhiem", "lop quan ly", "lop hanh chinh", "class"]],
   ["email", ["email*", "e mail*", "mail*", "dia chi email*", "thu dien tu*", "hop thu*"]],
 ];
@@ -546,15 +546,13 @@ export async function rosterTemplate(className: string | null = null): Promise<B
   const example = className ?? "71K29CNTT01";
   const header = [...ROSTER_TEMPLATE_HEADER, ROSTER_TEMPLATE_EMAIL];
   const sheet = workbook.addWorksheet("Danh sách lớp");
-  sheet.columns = [{ width: 6 }, { width: 18 }, { width: 22 }, { width: 12 }, { width: 14 }, { width: 18 }, { width: 38 }];
+  sheet.columns = [{ width: 6 }, { width: 18 }, { width: 22 }, { width: 12 }, { width: 18 }, { width: 38 }];
   sheet.getColumn(2).numFmt = "@";
-  sheet.getColumn(5).numFmt = "dd/mm/yyyy";
   sheet.getRow(1).values = header;
   sheet.getRow(1).font = { bold: true };
   sheet.getRow(1).alignment = { horizontal: "center", vertical: "middle" };
   sheet.getCell(1, header.length).font = { bold: true, italic: true, color: { argb: "FF6B7280" } };
-  sheet.getRow(2).values = [1, EXAMPLE_STUDENT_CODE, "Nguyễn Văn", "A", new Date(Date.UTC(2005, 0, 1)), example, `a.${EXAMPLE_STUDENT_CODE}@${STUDENT_EMAIL_DOMAIN}`];
-  sheet.getCell(2, 5).numFmt = "dd/mm/yyyy";
+  sheet.getRow(2).values = [1, EXAMPLE_STUDENT_CODE, "Nguyễn Văn", "A", example, `a.${EXAMPLE_STUDENT_CODE}@${STUDENT_EMAIL_DOMAIN}`];
   for (const row of [1, 2]) {
     for (let column = 1; column <= header.length; column++) {
       sheet.getCell(row, column).border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } };
@@ -566,10 +564,10 @@ export async function rosterTemplate(className: string | null = null): Promise<B
   for (const line of [
     `Mỗi dòng là một sinh viên. Danh sách cần đủ ${ROSTER_TEMPLATE_HEADER.length} cột: ${ROSTER_TEMPLATE_HEADER.join(", ")}; thứ tự các cột tùy ý.`,
     `Cột Email là email sinh viên của trường (@${STUDENT_EMAIL_DOMAIN}), có hoặc không đều được; email khác không được lưu.`,
-    "Có thể chọn thẳng tệp danh sách lớp tải từ hệ thống của trường (tệp .xls, ví dụ danh sách điểm rèn luyện của lớp): các cột khác như Điểm sinh viên, Điểm GVCN, Điểm Khoa, Điểm cuối được tự động bỏ qua.",
+    "Có thể chọn thẳng tệp danh sách lớp tải từ hệ thống của trường (tệp .xls, ví dụ danh sách điểm rèn luyện của lớp): các cột khác như Ngày sinh, Điểm sinh viên, Điểm GVCN, Điểm Khoa, Điểm cuối được tự động bỏ qua.",
     `Lớp học phần ghi đủ mã lớp (ví dụ ${example}); mỗi sinh viên được nhập vào đúng lớp ghi ở cột này.`,
     "Cột Mã sinh viên nên để dạng Text (Văn bản) để Excel không đổi MSSV sang dạng số mũ (2,37E+12); MSSV đã bị đổi như vậy thì mất số thật và không import được.",
-    `EduPath AI chỉ lưu MSSV, họ và tên, lớp và email sinh viên của trường; STT và Ngày sinh chỉ để nhận đúng danh sách, không được lưu.`,
+    `EduPath AI chỉ lưu MSSV, họ và tên, lớp và email sinh viên của trường; STT chỉ để nhận đúng danh sách, không được lưu.`,
     "Cố vấn học tập import được sinh viên của các lớp mình phụ trách; quản trị viên và Ban chủ nhiệm khoa import được mọi lớp.",
     "Sinh viên chưa đăng nhập EduPath AI hiện \"Chưa đăng nhập\" ở trang Quản lý sinh viên. Khi sinh viên đăng nhập lần đầu bằng tài khoản Microsoft của trường, tài khoản được ghép với dòng của danh sách lớp theo MSSV, không thành hai dòng.",
     "Có thể import lại tệp sau khi sửa: dòng không thay đổi được giữ nguyên, dòng có nội dung thay đổi được cập nhật; sinh viên không có trong tệp vẫn ở lớp của mình.",

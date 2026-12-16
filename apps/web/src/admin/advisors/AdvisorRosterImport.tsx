@@ -16,8 +16,8 @@ import "./advisors.css";
 // Import danh sách sinh viên (reviewer note 2026-11-14, user: "Cố vấn có thể import trước danh sách sinh viên đầy đủ của lớp,
 // kể cả sinh viên chưa tạo tài khoản hoặc chưa đăng nhập"), opened from the button "Import danh sách sinh viên" of Quản lý
 // sinh viên (user 2026-12-16: each student goes to the class of their row) or from the ⋮ menu of a class (that class only):
-// 1. Chọn tệp Excel (the columns STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần in any order, Email if any, the
-// others passed over; an .xlsx or the school's list as downloaded, .xls; "Tải tệp mẫu" in the dialog) → 2. Xem trước và rà
+// 1. Chọn tệp Excel (the columns STT, Mã sinh viên, Họ lót, Tên, Lớp học phần in any order, Email if any, the others,
+// Ngày sinh among them, passed over (user 2026-12-16: "ngày sinh cũng không còn trong cột bắt buộc nữa"); an .xlsx or the school's list as downloaded, .xls; "Tải tệp mẫu" in the dialog) → 2. Xem trước và rà
 // soát (each student: add, update, unchanged or error, with the row and the column of each problem) → 3. Xác nhận import.
 // The tệp is read once and the same bytes are previewed and imported (advisor-admin.ts readWorkbook); choosing the edited
 // tệp again previews it again. Contract: advisor-roster-types.ts.
@@ -98,7 +98,7 @@ export function RosterRemoveDialog({ student, close, removed }: { student: Advis
 }
 
 /** The columns every class list must have (advisors/roster.ts ROSTER_TEMPLATE_HEADER). */
-export const ROSTER_COLUMNS = "STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần";
+export const ROSTER_COLUMNS = "STT, Mã sinh viên, Họ lót, Tên, Lớp học phần";
 
 /**
  * The dialog. className: the class of the ⋮ menu it was opened from (every row must be of it; a row with no class goes
@@ -147,13 +147,13 @@ export default function AdvisorRosterImport({ className = null, ownClasses = nul
     <div className="cm-dialog-body av-import">
       <p>1. Chọn tệp Excel → 2. Xem trước và rà soát → 3. Xác nhận import</p>
       <div className="av-roster-format">
-        <p>Tệp cần đủ 6 cột <strong>{ROSTER_COLUMNS}</strong>, thứ tự cột tùy ý. Cột Email sinh viên có hoặc không đều được; các cột khác (như điểm rèn luyện) được tự động bỏ qua.</p>
+        <p>Tệp cần đủ 5 cột <strong>{ROSTER_COLUMNS}</strong>, thứ tự cột tùy ý. Cột Email sinh viên có hoặc không đều được.</p>
         <a className="av-template" href={rosterTemplateUrl(className)} download><Icon name="download" /> Tải tệp mẫu</a>
       </div>
       <label className="cm-upload">Danh sách sinh viên (.xlsx hoặc .xls · tối đa 5 MB)
         <input type="file" accept=".xlsx,.xls" disabled={busy} onClick={forgetChosenFile} onChange={(event) => void inspect(event.target.files?.[0] ?? null)} /></label>
       <p className="cm-help">{where} Có thể chọn thẳng tệp danh sách lớp tải từ hệ thống của trường (.xls). EduPath AI chỉ lưu MSSV, họ và tên, lớp và email @vanlanguni.vn;
-        STT và Ngày sinh chỉ để nhận đúng danh sách, không được lưu.</p>
+        STT chỉ để nhận đúng danh sách, không được lưu.</p>
       <p className="cm-help">Có thể import lại tệp nhiều lần sau khi sửa: dòng không thay đổi được giữ nguyên, dòng có nội dung thay đổi được cập nhật tương ứng.
         Sinh viên chưa đăng nhập hiện “Chưa đăng nhập”; khi đăng nhập lần đầu, tài khoản của sinh viên được ghép với dòng này theo MSSV.</p>
       {busy && <p role="status">{saving ? "Đang lưu danh sách sinh viên…" : "Đang đọc tệp Excel…"}</p>}

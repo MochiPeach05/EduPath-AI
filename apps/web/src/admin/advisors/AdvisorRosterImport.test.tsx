@@ -52,14 +52,17 @@ describe("Import danh sách sinh viên: the dialog (reviewer note 2026-11-14)", 
     const html = renderToStaticMarkup(<AdvisorRosterImport ownClasses={["71K29CNTT98", "71K29CNTT99"]} close={() => undefined} imported={() => undefined} />);
     expect(html).toContain(">Import danh sách sinh viên<");
     expect(html).not.toContain("Import danh sách sinh viên lớp");
-    expect(html).toContain("Tệp cần đủ 6 cột <strong>STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần</strong>, thứ tự cột tùy ý.");
-    expect(html).toContain("Cột Email sinh viên có hoặc không đều được; các cột khác (như điểm rèn luyện) được tự động bỏ qua.");
+    expect(html).toContain("Tệp cần đủ 5 cột <strong>STT, Mã sinh viên, Họ lót, Tên, Lớp học phần</strong>, thứ tự cột tùy ý.");
+    expect(html).toContain("Cột Email sinh viên có hoặc không đều được.</p>");
+    // User 2026-12-16: the sentence about the other columns is gone, and Ngày sinh is no column of a class list.
+    expect(html).not.toContain("điểm rèn luyện");
+    expect(html).not.toContain("Ngày sinh");
     // "Tải tệp mẫu" sits in the dialog, before the tệp input.
     expect(html.indexOf("Tải tệp mẫu")).toBeLessThan(html.indexOf("type=\"file\""));
     expect(html).toContain(`href="${rosterTemplateUrl()}"`);
     expect(html).toContain("accept=\".xlsx,.xls\"");
     expect(html).toContain("Mỗi sinh viên được nhập vào đúng lớp ghi ở cột Lớp học phần; bạn import được sinh viên các lớp mình phụ trách (71K29CNTT98, 71K29CNTT99), dòng của lớp khác sẽ báo lỗi.");
-    expect(html).toContain("STT và Ngày sinh chỉ để nhận đúng danh sách, không được lưu.");
+    expect(html).toContain("STT chỉ để nhận đúng danh sách, không được lưu.");
     expect(html.replace(/<[^>]*>/g, " ")).not.toMatch(/\bfile\b/i);
     expect(rosterTemplateUrl()).toBe("/api/admin/advisor-portal/roster/template");
     expect(rosterImportUrl(null, true)).toBe("/api/admin/advisor-portal/roster/import/preview");

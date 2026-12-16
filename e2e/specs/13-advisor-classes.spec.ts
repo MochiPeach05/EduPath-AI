@@ -25,7 +25,7 @@ const nameParts = (name: string) => [name.slice(0, name.lastIndexOf(" ")), name.
 const SCORE_COLUMNS = ["Điểm sinh viên", "Điểm GVCN", "Điểm Khoa", "Điểm cuối"];
 /**
  * The school's class list as it is downloaded (DanhSachDiemRenLuyenLop….xls: an HTML table saved as .xls), here with the
- * columns in another order and the four score columns that the import passes over.
+ * columns in another order, Ngày sinh and the four score columns that the import passes over.
  */
 function schoolList(name: string, rows: RosterRow[]) {
   const line = (cells: string[]) => `<tr>${cells.map((cell) => `<td>${cell || "&nbsp;"}</td>`).join("")}</tr>`;
@@ -156,20 +156,20 @@ test("AD-AST-05 · Lọc danh sách sinh viên thuộc lớp phụ trách", asyn
 });
 
 test("AD-AST-01 · Import danh sách sinh viên của lớp được phân công phụ trách", async ({ page }) => {
-  // Tệp theo tệp mẫu (link Tải tệp mẫu trong ô import): STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần, Email.
+  // Tệp theo tệp mẫu (link Tải tệp mẫu trong ô import): STT, Mã sinh viên, Họ lót, Tên, Lớp học phần, Email.
   const file = await workbookFromTemplate(page.request, "/api/admin/advisor-portal/roster/template", `danh-sach-lop-${CLASS}.xlsx`,
-    [...ROSTER, ROSTER_ERROR].map((row, index) => [index + 1, row.code, ...nameParts(row.name), "01/01/2005", row.className, row.email]));
+    [...ROSTER, ROSTER_ERROR].map((row, index) => [index + 1, row.code, ...nameParts(row.name), row.className, row.email]));
   await openAdmin(page, "quan-ly-sinh-vien");
   const before = (await advisedStudents(page.request, { class: CLASS })).total;
   // Nút Import danh sách sinh viên ở đầu bảng lớp: mỗi sinh viên vào đúng lớp ghi ở cột Lớp học phần của dòng.
   await page.getByRole("button", { name: "Import danh sách sinh viên", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Import danh sách sinh viên" });
   await expect(dialog.getByRole("link", { name: "Tải tệp mẫu" })).toHaveAttribute("href", "/api/admin/advisor-portal/roster/template");
-  // Danh sách điểm rèn luyện tải từ hệ thống của trường (.xls): cột đổi chỗ vẫn nhận, các cột điểm được bỏ qua.
+  // Danh sách điểm rèn luyện tải từ hệ thống của trường (.xls): cột đổi chỗ vẫn nhận, Ngày sinh và các cột điểm được bỏ qua.
   await dialog.locator('input[type="file"]').setInputFiles(schoolList(`DanhSachDiemRenLuyenLop${CLASS}.xls`, [...ROSTER, ROSTER_ERROR]));
   const preview = dialog.getByRole("region", { name: "Xem trước danh sách sinh viên" });
   await expect(preview).toContainText(/Đọc 3 dòng · 2 thêm mới · 1 lỗi/);
-  await expect(preview).toContainText(`Bỏ qua 4 cột không dùng cho danh sách lớp: ${SCORE_COLUMNS.join(", ")}.`);
+  await expect(preview).toContainText(`Bỏ qua 5 cột không dùng cho danh sách lớp: Ngày sinh, ${SCORE_COLUMNS.join(", ")}.`);
   await shot(page, "AD-AST-01-tep-cua-truong");
   await dialog.locator('input[type="file"]').setInputFiles(file);
   await expect(preview).toContainText('Đọc trang tính "Danh sách lớp".');
