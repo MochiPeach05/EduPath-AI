@@ -1,8 +1,10 @@
 // Import danh sách sinh viên (reviewer note 2026-11-14, migration 065; contract: apps/web/src/admin/advisors/advisor-roster-types.ts),
 // mounted on /api/admin/advisor-portal/roster after the portal router's own checks (an active admin-portal account, the
 // web app's exact Origin for a change). GET /template is the sample tệp ("Tải tệp mẫu"); POST /import/preview reads a tệp
-// and says what importing it would do, POST /import imports it. Both take the raw .xlsx with its name in x-filename and
-// ?class=, the class the import was opened for (the rows without a class go there). DELETE /students/:code removes a
+// and says what importing it would do, POST /import imports it. Both take the raw tệp (an .xlsx, or the school's list as
+// it is downloaded: a web page under an .xls name) with its name in x-filename, and ?class= when the import was opened from
+// a class's ⋮ menu (every row must be of that class; without it, each student goes to the class of their row). The
+// template takes ?class= too, for its example row. DELETE /students/:code removes a
 // student who never signed in from their class list ("Xóa khỏi danh sách lớp"). Which classes the account may import or
 // change is checked on the server (roster-repository.ts); the role 'advisor' may send these requests at all because
 // access.ts lists them (ADVISOR_ADMIN_READS, ADVISOR_ADMIN_WRITES). Both changes are logged by the admin log
@@ -35,7 +37,7 @@ export function createRosterRouter(repository: RosterRepository) {
   const fileName = (header: string | undefined) => {
     let name = "danh-sach-lop.xlsx";
     try { name = decodeURIComponent(header ?? name); } catch { throw new AdvisorError("invalid_filename", 400); }
-    if (!/\.xlsx$/i.test(name) || name.length > 240 || /[\x00-\x1f/\\]/.test(name)) throw new AdvisorError("invalid_filename", 400);
+    if (!/\.xlsx?$/i.test(name) || name.length > 240 || /[\x00-\x1f/\\]/.test(name)) throw new AdvisorError("invalid_filename", 400);
     return name;
   };
 

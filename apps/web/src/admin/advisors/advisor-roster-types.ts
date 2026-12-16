@@ -5,11 +5,18 @@
 import { ADVISOR_PORTAL_API } from "../../shared/advisor-types";
 
 export const ROSTER_API = `${ADVISOR_PORTAL_API}/roster`;
-/** POST …/import/preview (step 2) or …/import (step 3); className: the class the import is for (rows without a class). */
-export const rosterImportUrl = (className: string, preview: boolean) =>
-  `${ROSTER_API}/import${preview ? "/preview" : ""}?class=${encodeURIComponent(className)}`;
-/** "Tải tệp mẫu" of a class: the school's layout with the class in its example row. */
-export const rosterTemplateUrl = (className: string) => `${ROSTER_API}/template?class=${encodeURIComponent(className)}`;
+/** "?class=71K29CNTT99", or nothing without a class. */
+const classQuery = (className: string | null) => (className ? `?class=${encodeURIComponent(className)}` : "");
+/**
+ * POST …/import/preview (step 2) or …/import (step 3). className: the class of the ⋮ menu the import was opened from (every
+ * row must be of it); null for the page's button "Import danh sách sinh viên" (each student goes to the class of their row).
+ */
+export const rosterImportUrl = (className: string | null, preview: boolean) => `${ROSTER_API}/import${preview ? "/preview" : ""}${classQuery(className)}`;
+/**
+ * "Tải tệp mẫu": the columns of the school's class lists (STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần) and the
+ * optional Email, the class of the import (if any) in its example row.
+ */
+export const rosterTemplateUrl = (className: string | null = null) => `${ROSTER_API}/template${classQuery(className)}`;
 /** DELETE: "Xóa khỏi danh sách lớp" of a student who never signed in (user 2026-11-14: "Có, làm luôn"). */
 export const rosterStudentUrl = (studentCode: string) => `${ROSTER_API}/students/${encodeURIComponent(studentCode)}`;
 
@@ -69,9 +76,26 @@ export function rosterSummaryText(summary: RosterImportPreview["summary"]): stri
 export const rosterRemovedText = (student: { name: string; studentCode: string | null; className: string }) =>
   `Đã xóa ${student.name}${student.studentCode ? ` (MSSV ${student.studentCode})` : ""} khỏi danh sách lớp ${student.className}.`;
 
-/** "Đã import danh sách sinh viên lớp 71K29CNTT99: 40 thêm mới, 2 cập nhật, 3 không đổi; bỏ qua 1 sinh viên có lỗi." */
-export function rosterResultText(className: string, result: Pick<RosterImportResult, "added" | "updated" | "unchanged" | "skipped">): string {
+/** The classes a preview puts its students in (the rows with errors left out), in order. */
+export const rosterClassesOf = (preview: Pick<RosterImportPreview, "items">) =>
+  [...new Set(preview.items.filter((item) => item.status !== "error" && item.className).map((item) => item.className))]
+    .sort((a, b) => a.localeCompare(b, "vi", { numeric: true }));
+
+/** "lớp 71K29CNTT99", "các lớp 71K29CNTT98, 71K29CNTT99", "5 lớp"; "" without a class. */
+function classesText(classes: readonly string[]): string {
+  if (!classes.length) return "";
+  if (classes.length === 1) return `lớp ${classes[0]}`;
+  return classes.length <= 4 ? `các lớp ${classes.join(", ")}` : `${classes.length} lớp`;
+}
+
+/**
+ * "Đã import danh sách sinh viên lớp 71K29CNTT99: 40 thêm mới, 2 cập nhật, 3 không đổi; bỏ qua 1 sinh viên có lỗi."
+ * className: the class of the import, else (the page's button) the classes of its students (rosterClassesOf).
+ */
+export function rosterResultText(className: string | null, result: Pick<RosterImportResult, "added" | "updated" | "unchanged" | "skipped">,
+  classes: readonly string[] = []): string {
   const done = [result.added ? `${result.added} thêm mới` : "", result.updated ? `${result.updated} cập nhật` : "", result.unchanged ? `${result.unchanged} không đổi` : ""]
     .filter(Boolean);
-  return `Đã import danh sách sinh viên lớp ${className}${done.length ? `: ${done.join(", ")}` : ""}${result.skipped ? `; bỏ qua ${result.skipped} sinh viên có lỗi` : ""}.`;
+  const where = classesText(className ? [className] : classes);
+  return `Đã import danh sách sinh viên${where ? ` ${where}` : ""}${done.length ? `: ${done.join(", ")}` : ""}${result.skipped ? `; bỏ qua ${result.skipped} sinh viên có lỗi` : ""}.`;
 }

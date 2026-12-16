@@ -3,7 +3,7 @@ import { Modal } from "../common/admin-ui";
 import { Icon } from "../common/admin-account-shared";
 import { sortRows, useTableSort, type SortRule } from "../common/table-sort";
 import {
-  IMPORT_STATUS_TEXT, advisorFileProblem, advisorRequest, forgetChosenFile, importNothingText, readWorkbook, rowsText, uploadWorkbook, type ChosenWorkbook,
+  IMPORT_STATUS_TEXT, advisorRequest, forgetChosenFile, importNothingText, readWorkbook, rosterFileProblem, rowsText, uploadWorkbook, type ChosenWorkbook,
 } from "./advisor-admin";
 import {
   rosterImportUrl, rosterImportableCount, rosterStudentUrl, rosterSummaryText, rosterTemplateUrl, type RosterImportItem, type RosterImportPreview,
@@ -14,10 +14,13 @@ import "../curricula/curricula.css";
 import "./advisors.css";
 
 // Import danh sách sinh viên (reviewer note 2026-11-14, user: "Cố vấn có thể import trước danh sách sinh viên đầy đủ của lớp,
-// kể cả sinh viên chưa tạo tài khoản hoặc chưa đăng nhập"), opened from the ⋮ menu of a class on Quản lý sinh viên: 1. Chọn
-// tệp Excel → 2. Xem trước và rà soát (each student: add, update, unchanged or error, with the row and the column of each
-// problem) → 3. Xác nhận import. The tệp is read once and the same bytes are previewed and imported (advisor-admin.ts
-// readWorkbook); choosing the edited tệp again previews it again. Contract: advisor-roster-types.ts.
+// kể cả sinh viên chưa tạo tài khoản hoặc chưa đăng nhập"), opened from the button "Import danh sách sinh viên" of Quản lý
+// sinh viên (user 2026-12-16: each student goes to the class of their row) or from the ⋮ menu of a class (that class only):
+// 1. Chọn tệp Excel (the columns STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần in any order, Email if any, the
+// others passed over; an .xlsx or the school's list as downloaded, .xls; "Tải tệp mẫu" in the dialog) → 2. Xem trước và rà
+// soát (each student: add, update, unchanged or error, with the row and the column of each problem) → 3. Xác nhận import.
+// The tệp is read once and the same bytes are previewed and imported (advisor-admin.ts readWorkbook); choosing the edited
+// tệp again previews it again. Contract: advisor-roster-types.ts.
 
 // A preview is read for its errors first: Lỗi, then what changes, then what stays.
 const previewSort: Record<string, SortRule<RosterImportItem>> = {
@@ -65,7 +68,7 @@ export function RosterPreview({ preview }: { preview: RosterImportPreview }) {
     </table></div>}
     {nothing && <p className="cm-help" role="status">{nothing}</p>}
     {preview.summary.error > 0 && <p className="cm-help">Các sinh viên có Lỗi sẽ được bỏ qua; sửa tệp rồi chọn lại để import cả những dòng đó.</p>}
-    <p className="cm-help">Sinh viên có trong tệp được xếp vào đúng lớp của tệp; sinh viên không có trong tệp vẫn ở lớp của mình.</p>
+    <p className="cm-help">Sinh viên có trong tệp được xếp vào đúng lớp ghi ở cột Lớp học phần; sinh viên không có trong tệp vẫn ở lớp của mình.</p>
   </section>;
 }
 
@@ -94,9 +97,16 @@ export function RosterRemoveDialog({ student, close, removed }: { student: Advis
   </Modal>;
 }
 
-/** The dialog of one class (className: the class of the ⋮ menu; rows without a class go there). */
-export default function AdvisorRosterImport({ className, close, imported }: {
-  className: string; close: () => void; imported: (result: RosterImportResult) => void;
+/** The columns every class list must have (advisors/roster.ts ROSTER_TEMPLATE_HEADER). */
+export const ROSTER_COLUMNS = "STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần";
+
+/**
+ * The dialog. className: the class of the ⋮ menu it was opened from (every row must be of it; a row with no class goes
+ * there), null for the page's button (each student goes to the class of their row's Lớp học phần). ownClasses: a cố vấn
+ * học tập's classes, named in the dialog; null for admins and Ban chủ nhiệm khoa (every class). The API checks both again.
+ */
+export default function AdvisorRosterImport({ className = null, ownClasses = null, close, imported }: {
+  className?: string | null; ownClasses?: readonly string[] | null; close: () => void; imported: (result: RosterImportResult) => void;
 }) {
   const [file, setFile] = useState<ChosenWorkbook | null>(null);
   const [preview, setPreview] = useState<RosterImportPreview | null>(null);
@@ -109,8 +119,8 @@ export default function AdvisorRosterImport({ className, close, imported }: {
     const own = ++generation.current;
     setFile(null); setPreview(null); setError("");
     if (!chosen) return;
-    // An .xls, a .csv, an empty tệp or one over 5 MB is refused at once, with how to fix it (as the advisor import).
-    const problem = advisorFileProblem(chosen);
+    // A .csv, another type, an empty tệp or one over 5 MB is refused at once, with how to fix it (as the advisor import).
+    const problem = rosterFileProblem(chosen);
     if (problem) { setError(problem); return; }
     setBusy(true);
     try {
@@ -130,14 +140,20 @@ export default function AdvisorRosterImport({ className, close, imported }: {
     finally { setBusy(false); setSaving(false); }
   }
   const count = preview ? rosterImportableCount(preview) : 0;
-  return <Modal title={`Import danh sách sinh viên lớp ${className}`} onClose={close} busy={busy}>
+  const where = className
+    ? `Mọi sinh viên trong tệp phải thuộc lớp ${className}; dòng để trống Lớp học phần được nhập vào lớp này.`
+    : `Mỗi sinh viên được nhập vào đúng lớp ghi ở cột Lớp học phần${ownClasses ? `; bạn import được sinh viên các lớp mình phụ trách (${ownClasses.join(", ")}), dòng của lớp khác sẽ báo lỗi` : ""}.`;
+  return <Modal title={className ? `Import danh sách sinh viên lớp ${className}` : "Import danh sách sinh viên"} onClose={close} busy={busy}>
     <div className="cm-dialog-body av-import">
       <p>1. Chọn tệp Excel → 2. Xem trước và rà soát → 3. Xác nhận import</p>
-      <label className="cm-upload">Danh sách sinh viên của lớp (.xlsx · tối đa 5 MB)
-        <input type="file" accept=".xlsx" disabled={busy} onClick={forgetChosenFile} onChange={(event) => void inspect(event.target.files?.[0] ?? null)} /></label>
-      <p className="cm-help">Tệp có cột MSSV và Họ và tên (hoặc Họ lót và Tên), thêm cột Lớp và Email trường nếu có; các dòng tiêu đề phía trên được bỏ qua.
-        Dòng không ghi lớp được nhập vào lớp {className}. EduPath AI chỉ lưu MSSV, họ và tên, lớp và email @vanlanguni.vn; các cột khác như ngày sinh, số điện thoại không được đọc.{" "}
-        <a className="av-template" href={rosterTemplateUrl(className)} download><Icon name="download" /> Tải tệp mẫu</a></p>
+      <div className="av-roster-format">
+        <p>Tệp cần đủ 6 cột <strong>{ROSTER_COLUMNS}</strong>, thứ tự cột tùy ý. Cột Email sinh viên có hoặc không đều được; các cột khác (như điểm rèn luyện) được tự động bỏ qua.</p>
+        <a className="av-template" href={rosterTemplateUrl(className)} download><Icon name="download" /> Tải tệp mẫu</a>
+      </div>
+      <label className="cm-upload">Danh sách sinh viên (.xlsx hoặc .xls · tối đa 5 MB)
+        <input type="file" accept=".xlsx,.xls" disabled={busy} onClick={forgetChosenFile} onChange={(event) => void inspect(event.target.files?.[0] ?? null)} /></label>
+      <p className="cm-help">{where} Có thể chọn thẳng tệp danh sách lớp tải từ hệ thống của trường (.xls). EduPath AI chỉ lưu MSSV, họ và tên, lớp và email @vanlanguni.vn;
+        STT và Ngày sinh chỉ để nhận đúng danh sách, không được lưu.</p>
       <p className="cm-help">Có thể import lại tệp nhiều lần sau khi sửa: dòng không thay đổi được giữ nguyên, dòng có nội dung thay đổi được cập nhật tương ứng.
         Sinh viên chưa đăng nhập hiện “Chưa đăng nhập”; khi đăng nhập lần đầu, tài khoản của sinh viên được ghép với dòng này theo MSSV.</p>
       {busy && <p role="status">{saving ? "Đang lưu danh sách sinh viên…" : "Đang đọc tệp Excel…"}</p>}

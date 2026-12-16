@@ -6,6 +6,11 @@
 .av-heading-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .av-heading-actions :is(.am-primary, .am-outline) { display: inline-flex; align-items: center; gap: 8px; }
 .av-heading-actions svg { width: 20px; height: 20px; }
+/* Quản lý sinh viên keeps "Import danh sách sinh viên" on the right of its heading (user 2026-12-12: "import ở bên phải như
+   vậy nè"): the text wraps in its own column; phones put the button under it (below). */
+.av-workspace.career-workspace .career-list-heading { flex-wrap: nowrap; }
+.av-workspace.career-workspace .career-list-heading > div:first-child { flex: 1 1 auto; }
+.av-workspace.career-workspace .career-list-heading > .av-heading-actions { flex: none; }
 .av-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* The advisors' list: phones scroll the table sideways (.cm-table-scroll) instead of squeezing the columns. */
@@ -43,6 +48,12 @@
 .av-import .cm-help { margin: 8px 0 16px; }
 .av-template { display: inline-flex; align-items: center; gap: 4px; color: var(--cm-accent); font-weight: 650; white-space: nowrap; }
 .av-template svg { width: 16px; height: 16px; }
+/* The columns a class list needs and "Tải tệp mẫu", side by side above the tệp input (user 2026-12-16: "file mẫu có link tải
+   xuống ở trong ô import danh sách sinh viên"). */
+.av-roster-format { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin: 0 0 14px;
+  padding: 12px 14px; border: 1px solid var(--cm-line); border-radius: 10px; background: var(--cm-soft); }
+.av-roster-format p { flex: 1 1 320px; margin: 0; font-size: 14px; line-height: 1.6; }
+.av-roster-format .av-template { flex: none; padding: 8px 12px; border: 1px solid currentColor; border-radius: 8px; text-decoration: none; }
 .av-preview { display: grid; gap: 12px; margin-top: 16px; }
 .av-preview h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
 .av-summary { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--cm-soft); font-size: 13px; font-weight: 600; }
@@ -95,6 +106,7 @@
 
 .av-lead { margin: 0; color: var(--cm-muted); font-size: 14px; }
 @media (max-width: 640px) {
+  .av-workspace.career-workspace .career-list-heading { flex-wrap: wrap; }
   .av-detail-grid,
   .av-form-row { grid-template-columns: minmax(0, 1fr); }
   .av-open-error,

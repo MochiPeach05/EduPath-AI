@@ -2,6 +2,7 @@
 // mở trang của sinh viên ở thẻ mới và làm thay sinh viên (import bảng điểm, Đánh giá năng lực, Lộ trình AI) trong phạm vi
 // được cấp quyền. Cố vấn cvht phụ trách lớp 71K29CNTT99 (sv_moi, sv_k29, sv_khoa); quản trị viên thấy mọi lớp. Làm thay chỉ
 // trên sv_moi (chưa có bảng điểm); danh sách lớp import thử (MSSV 23748020109xx) được xóa ở cuối.
+import { writeFileSync } from "node:fs";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { bodyRows, personName, workbookFromTemplate } from "../support/admin-people.js";
 import { account, apiAs, expect, fixtureFile, openAdmin, shot, signedInAs, test, type AccountKey } from "../support/fixtures.js";
@@ -16,8 +17,26 @@ const ROSTER = [
   { code: "2374802010981", name: "Sinh viên Kiểm thử Nhập 81", className: CLASS, email: "kiemthu.2374802010981@vanlanguni.vn" },
   { code: "2374802010982", name: "Sinh viên Kiểm thử Nhập 82", className: CLASS, email: "" },
 ];
-// Dòng lỗi: lớp không do cvht phụ trách (và MSSV khóa K29 không thuộc lớp K30).
+// Dòng lỗi: lớp không do cvht phụ trách.
 const ROSTER_ERROR = { code: "2374802010983", name: "Sinh viên Kiểm thử Nhập 83", className: "71K30CNTT99", email: "" };
+type RosterRow = typeof ROSTER_ERROR;
+/** Họ lót and Tên of a list row ("Sinh viên Kiểm thử Nhập 81" → "Sinh viên Kiểm thử Nhập", "81"). */
+const nameParts = (name: string) => [name.slice(0, name.lastIndexOf(" ")), name.slice(name.lastIndexOf(" ") + 1)];
+const SCORE_COLUMNS = ["Điểm sinh viên", "Điểm GVCN", "Điểm Khoa", "Điểm cuối"];
+/**
+ * The school's class list as it is downloaded (DanhSachDiemRenLuyenLop….xls: an HTML table saved as .xls), here with the
+ * columns in another order and the four score columns that the import passes over.
+ */
+function schoolList(name: string, rows: RosterRow[]) {
+  const line = (cells: string[]) => `<tr>${cells.map((cell) => `<td>${cell || "&nbsp;"}</td>`).join("")}</tr>`;
+  const html = '<div><table cellspacing="0" rules="all" border="1" style="border-collapse:collapse;">'
+    + line(["Lớp học phần", "STT", "Họ lót", "Tên", "Ngày sinh", "Mã sinh viên", ...SCORE_COLUMNS])
+    + rows.map((row, index) => line([row.className, String(index + 1), ...nameParts(row.name), "01/01/2005", row.code, "80", "80", "80", "80"])).join("")
+    + "</table></div>";
+  const file = fixtureFile(name);
+  writeFileSync(file, html);
+  return file;
+}
 
 type Advised = { userId: string | null; studentCode: string; name: string; className: string; signedIn: boolean; hasTranscript: boolean };
 async function advisedStudents(request: APIRequestContext, query: Record<string, string> = {}) {
@@ -137,16 +156,23 @@ test("AD-AST-05 · Lọc danh sách sinh viên thuộc lớp phụ trách", asyn
 });
 
 test("AD-AST-01 · Import danh sách sinh viên của lớp được phân công phụ trách", async ({ page }) => {
-  // Tệp theo đúng mẫu tải từ trang (Tải tệp mẫu), chỉ có dòng tổng hợp.
-  const file = await workbookFromTemplate(page.request, `/api/admin/advisor-portal/roster/template?class=${CLASS}`, `danh-sach-lop-${CLASS}.xlsx`,
-    [...ROSTER, ROSTER_ERROR].map((row, index) => [index + 1, row.code, row.name, row.className, row.email, ""]));
+  // Tệp theo tệp mẫu (link Tải tệp mẫu trong ô import): STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần, Email.
+  const file = await workbookFromTemplate(page.request, "/api/admin/advisor-portal/roster/template", `danh-sach-lop-${CLASS}.xlsx`,
+    [...ROSTER, ROSTER_ERROR].map((row, index) => [index + 1, row.code, ...nameParts(row.name), "01/01/2005", row.className, row.email]));
   await openAdmin(page, "quan-ly-sinh-vien");
   const before = (await advisedStudents(page.request, { class: CLASS })).total;
-  await page.getByRole("button", { name: `Thao tác với lớp ${CLASS}` }).click();
-  await page.getByRole("menuitem", { name: "Import danh sách sinh viên" }).click();
-  const dialog = page.getByRole("dialog", { name: `Import danh sách sinh viên lớp ${CLASS}` });
-  await dialog.locator('input[type="file"]').setInputFiles(file);
+  // Nút Import danh sách sinh viên ở đầu bảng lớp: mỗi sinh viên vào đúng lớp ghi ở cột Lớp học phần của dòng.
+  await page.getByRole("button", { name: "Import danh sách sinh viên", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Import danh sách sinh viên" });
+  await expect(dialog.getByRole("link", { name: "Tải tệp mẫu" })).toHaveAttribute("href", "/api/admin/advisor-portal/roster/template");
+  // Danh sách điểm rèn luyện tải từ hệ thống của trường (.xls): cột đổi chỗ vẫn nhận, các cột điểm được bỏ qua.
+  await dialog.locator('input[type="file"]').setInputFiles(schoolList(`DanhSachDiemRenLuyenLop${CLASS}.xls`, [...ROSTER, ROSTER_ERROR]));
   const preview = dialog.getByRole("region", { name: "Xem trước danh sách sinh viên" });
+  await expect(preview).toContainText(/Đọc 3 dòng · 2 thêm mới · 1 lỗi/);
+  await expect(preview).toContainText(`Bỏ qua 4 cột không dùng cho danh sách lớp: ${SCORE_COLUMNS.join(", ")}.`);
+  await shot(page, "AD-AST-01-tep-cua-truong");
+  await dialog.locator('input[type="file"]').setInputFiles(file);
+  await expect(preview).toContainText('Đọc trang tính "Danh sách lớp".');
   await expect(preview).toContainText(/Đọc 3 dòng · 2 thêm mới · 1 lỗi/);
   for (const row of ROSTER) await expect(preview.getByRole("row").filter({ hasText: row.code })).toContainText("Thêm mới");
   await expect(preview.getByRole("row").filter({ hasText: ROSTER_ERROR.code })).toContainText("không thuộc các lớp bạn phụ trách");

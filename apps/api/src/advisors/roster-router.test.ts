@@ -15,14 +15,14 @@ const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 const actor = { userId: "22345678-1234-4234-8234-123456789012", tenantId: "tenant", name: "Cố vấn", role: "advisor" } as AuthenticatedUser;
 const WORKBOOK_TIMEOUT = 30_000;
 
-// A made-up class list: two students, the second without a class (it goes to the class the import is for).
+// A made-up class list in the school's columns: two students, the second without a class (it goes to the class the import is for).
 async function workbook(): Promise<Buffer> {
   const { default: ExcelJS } = await import("exceljs");
   const book = new ExcelJS.Workbook();
   const sheet = book.addWorksheet("Danh sách lớp");
-  sheet.addRow(["STT", "MSSV", "Họ và tên", "Lớp"]);
-  sheet.addRow([1, "2374802010991", "Nguyễn Văn An", "71K29CNTT99"]);
-  sheet.addRow([2, "2374802010992", "Trần Thị Bình", ""]);
+  sheet.addRow(["STT", "Mã sinh viên", "Họ lót", "Tên", "Ngày sinh", "Lớp học phần"]);
+  sheet.addRow([1, "2374802010991", "Nguyễn Văn", "An", "", "71K29CNTT99"]);
+  sheet.addRow([2, "2374802010992", "Trần Thị", "Bình", "", ""]);
   return Buffer.from(await book.xlsx.writeBuffer());
 }
 
@@ -57,6 +57,17 @@ describe("Import danh sách sinh viên: routes", () => {
     expect(repository.access).toHaveBeenCalled();
   }, WORKBOOK_TIMEOUT);
 
+  it("takes the school's list as it is downloaded (a web page named .xls), each student in the class of their row", async () => {
+    const { app } = setup("admin");
+    const page = Buffer.from("<table><tr><td>STT</td><td>Mã sinh viên</td><td>Họ lót</td><td>Tên</td><td>Ngày sinh</td><td>Lớp học phần</td><td>Điểm cuối</td></tr>"
+      + "<tr><td>1</td><td>2374802010991</td><td>Nguyễn Văn </td><td>An</td><td>01/02/2005</td><td>71K29CNTT99</td><td>&nbsp;</td></tr>"
+      + "<tr><td>2</td><td>2574802010992</td><td>Trần Thị </td><td>Bình</td><td>03/04/2007</td><td>71K31CNTT99</td><td>&nbsp;</td></tr></table>", "utf8");
+    const preview = await request(app).post("/api/admin/advisor-portal/roster/import/preview").set("Origin", origin).set("Content-Type", XLSX)
+      .set("x-filename", encodeURIComponent("DanhSachDiemRenLuyenLop71K29CNTT99.xls")).send(page).expect(200);
+    expect((preview.body.sheet as RosterSheet).items.map((item) => [item.studentCode, item.name, item.className])).toEqual([
+      ["2374802010991", "Nguyễn Văn An", "71K29CNTT99"], ["2574802010992", "Trần Thị Bình", "71K31CNTT99"]]);
+  });
+
   it("serves the sample tệp to an advisor, with the class in it", async () => {
     const { app } = setup("advisor");
     const answer = await request(app).get("/api/admin/advisor-portal/roster/template?class=71K29CNTT99").buffer(true)
@@ -67,7 +78,7 @@ describe("Import danh sách sinh viên: routes", () => {
     expect((answer.body as Buffer).subarray(0, 2).toString()).toBe("PK");
   }, WORKBOOK_TIMEOUT);
 
-  it("refuses a change from another Origin, a class without its cohort and a file that is no .xlsx", async () => {
+  it("refuses a change from another Origin, a class without its cohort and a file that is no .xlsx or .xls", async () => {
     const { app, roster } = setup("admin");
     await request(app).post("/api/admin/advisor-portal/roster/import").set("Content-Type", XLSX).send(Buffer.from("PK")).expect(403, { error: "invalid_origin" });
     await request(app).post("/api/admin/advisor-portal/roster/import/preview?class=CNTT99").set("Origin", origin).set("Content-Type", XLSX)

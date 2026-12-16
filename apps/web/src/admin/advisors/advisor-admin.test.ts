@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  AdvisorRequestError, advisorErrorText, advisorFileProblem, advisorRequest, advisorTime, classPreview, cohortOfClass, forgetChosenFile, importNothingText, importResultText,
+  AdvisorRequestError, advisorErrorText, advisorFileProblem, rosterFileProblem, advisorRequest, advisorTime, classPreview, cohortOfClass, forgetChosenFile, importNothingText, importResultText,
   importSummaryText, importableCount, isStudentStatus, matchesSearch, openStudentPage, readWorkbook, splitClasses, uploadWorkbook,
 } from "./advisor-admin";
 
@@ -25,6 +25,10 @@ describe("advisor admin helpers", () => {
     expect(advisorErrorText("class_taken", { classes: [{ className: "A" }, { className: "B", advisorName: " " }] })).toMatch(/^Các lớp A, B đang do/);
     expect(advisorErrorText("class_taken")).toBe("Có lớp đang do cố vấn học tập khác phụ trách.");
     expect(advisorErrorText("read_only_role")).toBe("Cố vấn học tập chỉ có quyền xem ở trang quản trị.");
+    // Import danh sách sinh viên: the API names the columns missing, or why a saved-again .xls cannot be read.
+    expect(advisorErrorText("missing_roster_columns", { message: "Tệp thiếu cột Ngày sinh (dòng tiêu đề ở dòng 1)." }, 400)).toBe("Tệp thiếu cột Ngày sinh (dòng tiêu đề ở dòng 1).");
+    expect(advisorErrorText("missing_roster_columns", {}, 400)).toMatch(/^Tệp thiếu cột của danh sách sinh viên\. Danh sách cần đủ các cột STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần/);
+    expect(advisorErrorText("web_page_frameset", { message: "Tệp .xls này đã được Excel lưu lại dạng trang web…" }, 400)).toBe("Tệp .xls này đã được Excel lưu lại dạng trang web…");
     // Any other code is worded by the status, as on every admin page (admin-errors.ts).
     expect(advisorErrorText("something_else")).toBe("Hệ thống đang bận hoặc gặp lỗi. Vui lòng thử lại sau.");
     expect(advisorErrorText("something_else", {}, 400)).toBe("Dữ liệu chưa hợp lệ. Vui lòng kiểm tra lại.");
@@ -126,6 +130,11 @@ describe("Import danh sách cố vấn học tập: a tệp that cannot be read"
     expect(advisorFileProblem({ name: "cvht.pdf", size: 300 })).toBe("Tệp “cvht.pdf” không đúng định dạng. Hãy chọn tệp .xlsx.");
     expect(advisorFileProblem({ name: "rong.xlsx", size: 0 })).toBe("Tệp “rong.xlsx” không có dữ liệu. Hãy chọn lại tệp .xlsx.");
     expect(advisorFileProblem({ name: "lon.xlsx", size: 6 * 1024 * 1024 })).toBe("Tệp “lon.xlsx” lớn hơn 5 MB. Hãy chọn tệp .xlsx không quá 5 MB.");
+    // Import danh sách sinh viên also takes the school's list as it is downloaded (.xls, a web page the API reads).
+    expect(rosterFileProblem({ name: "DanhSachDiemRenLuyenLop71K29CNTT99.xls", size: 4_000 })).toBe("");
+    expect(rosterFileProblem({ name: "DS lớp.XLSX", size: 40_000 })).toBe("");
+    expect(rosterFileProblem({ name: "ds.csv", size: 300 })).toBe("Tệp “ds.csv” là tệp CSV, chưa đọc được. Mở tệp bằng Excel, chọn Lưu thành → Excel Workbook (.xlsx) rồi chọn lại tệp.");
+    expect(rosterFileProblem({ name: "sheet001.htm", size: 300 })).toMatch(/^Tệp “sheet001.htm” không đúng định dạng\. Hãy chọn tệp \.xlsx/);
   });
 
   it("shows what the API found in the tệp (sheet, header row, columns) and words the other refusals itself", () => {

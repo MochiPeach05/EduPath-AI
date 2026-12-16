@@ -6,7 +6,7 @@ import { StudentTable } from "./AdvisorPortal";
 import { useTableSort } from "../common/table-sort";
 import type { AdvisedStudentRow } from "../../shared/advisor-types";
 import {
-  rosterImportUrl, rosterRemovedText, rosterResultText, rosterStudentUrl, rosterSummaryText, rosterTemplateUrl, type RosterImportPreview,
+  rosterClassesOf, rosterImportUrl, rosterRemovedText, rosterResultText, rosterStudentUrl, rosterSummaryText, rosterTemplateUrl, type RosterImportPreview,
 } from "./advisor-roster-types";
 import { STUDENT_STATUS_TEXT } from "./advisor-admin";
 
@@ -48,6 +48,27 @@ describe("Import danh sách sinh viên: the dialog (reviewer note 2026-11-14)", 
     expect(rosterImportUrl("71K29CNTT99", false)).toBe("/api/admin/advisor-portal/roster/import?class=71K29CNTT99");
   });
 
+  it("opens from the page's button for no class: the six columns, the sample tệp, .xlsx or the school's .xls, each student in the class of their row", () => {
+    const html = renderToStaticMarkup(<AdvisorRosterImport ownClasses={["71K29CNTT98", "71K29CNTT99"]} close={() => undefined} imported={() => undefined} />);
+    expect(html).toContain(">Import danh sách sinh viên<");
+    expect(html).not.toContain("Import danh sách sinh viên lớp");
+    expect(html).toContain("Tệp cần đủ 6 cột <strong>STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần</strong>, thứ tự cột tùy ý.");
+    expect(html).toContain("Cột Email sinh viên có hoặc không đều được; các cột khác (như điểm rèn luyện) được tự động bỏ qua.");
+    // "Tải tệp mẫu" sits in the dialog, before the tệp input.
+    expect(html.indexOf("Tải tệp mẫu")).toBeLessThan(html.indexOf("type=\"file\""));
+    expect(html).toContain(`href="${rosterTemplateUrl()}"`);
+    expect(html).toContain("accept=\".xlsx,.xls\"");
+    expect(html).toContain("Mỗi sinh viên được nhập vào đúng lớp ghi ở cột Lớp học phần; bạn import được sinh viên các lớp mình phụ trách (71K29CNTT98, 71K29CNTT99), dòng của lớp khác sẽ báo lỗi.");
+    expect(html).toContain("STT và Ngày sinh chỉ để nhận đúng danh sách, không được lưu.");
+    expect(html.replace(/<[^>]*>/g, " ")).not.toMatch(/\bfile\b/i);
+    expect(rosterTemplateUrl()).toBe("/api/admin/advisor-portal/roster/template");
+    expect(rosterImportUrl(null, true)).toBe("/api/admin/advisor-portal/roster/import/preview");
+    expect(rosterImportUrl(null, false)).toBe("/api/admin/advisor-portal/roster/import");
+    // An admin sees no list of classes.
+    expect(renderToStaticMarkup(<AdvisorRosterImport close={() => undefined} imported={() => undefined} />))
+      .toContain("Mỗi sinh viên được nhập vào đúng lớp ghi ở cột Lớp học phần. Có thể chọn thẳng tệp danh sách lớp tải từ hệ thống của trường (.xls).");
+  });
+
   it("previews each student with Khóa right before Lớp, the status and what changes, errors marked", () => {
     const html = renderToStaticMarkup(<RosterPreview preview={preview} />);
     expect(html).toContain("Đọc 4 dòng · 1 thêm mới · 1 cập nhật · 1 không đổi · 1 lỗi · 1 lớp · 1 sinh viên chuyển lớp · 2 sinh viên đã đăng nhập EduPath AI");
@@ -75,6 +96,12 @@ describe("Import danh sách sinh viên: the dialog (reviewer note 2026-11-14)", 
     expect(rosterResultText("71K29CNTT99", { added: 40, updated: 2, unchanged: 3, skipped: 1 }))
       .toBe("Đã import danh sách sinh viên lớp 71K29CNTT99: 40 thêm mới, 2 cập nhật, 3 không đổi; bỏ qua 1 sinh viên có lỗi.");
     expect(rowsText([2, 3, 4, 7])).toBe("2–4, 7");
+    // The page's button names the classes the students went to.
+    expect(rosterClassesOf(preview)).toEqual(["71K29CNTT99"]);
+    expect(rosterResultText(null, { added: 40, updated: 0, unchanged: 0, skipped: 0 }, ["71K29CNTT98", "71K29CNTT99"]))
+      .toBe("Đã import danh sách sinh viên các lớp 71K29CNTT98, 71K29CNTT99: 40 thêm mới.");
+    expect(rosterResultText(null, { added: 1, updated: 0, unchanged: 0, skipped: 0 }, ["71K29CNTT91", "71K29CNTT92", "71K29CNTT93", "71K29CNTT94", "71K29CNTT95"]))
+      .toBe("Đã import danh sách sinh viên 5 lớp: 1 thêm mới.");
   });
 });
 

@@ -145,8 +145,11 @@ export const ADVISOR_ERRORS: Record<string, string> = {
   missing_columns: "Tệp Excel thiếu cột CVHT (họ và tên), EMAIL hoặc MÃ LỚP. Sửa tên cột cho giống tệp mẫu rồi chọn lại tệp.",
   student_list: "Tệp là danh sách sinh viên (có cột MSSV), không phải danh sách cố vấn học tập.",
   too_many_rows: "Tệp có quá nhiều dòng (tối đa 2.000 dòng mỗi trang tính). Chia danh sách thành nhiều tệp rồi import lần lượt.",
-  // Import danh sách sinh viên (advisors/roster.ts); empty_workbook and too_many_rows of a class list come with the API's own message.
-  missing_roster_columns: "Tệp Excel thiếu cột MSSV hoặc cột Họ và tên (hoặc hai cột Họ lót và Tên). Sửa tên cột cho giống tệp mẫu rồi chọn lại tệp.",
+  // Import danh sách sinh viên (advisors/roster.ts); missing_roster_columns, web_page_frameset, empty_workbook and too_many_rows
+  // of a class list come with the API's own message (the columns missing, the folder…), these texts only stand in for it.
+  missing_roster_columns: "Tệp thiếu cột của danh sách sinh viên. Danh sách cần đủ các cột STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần (thứ tự cột tùy ý; cột Email có hoặc không đều được). Sửa tên cột cho giống tệp mẫu rồi chọn lại tệp.",
+  web_page_frameset: "Tệp .xls này đã được Excel lưu lại dạng trang web nên chỉ còn phần khung. Hãy tải lại danh sách từ hệ thống của trường rồi chọn thẳng tệp .xls vừa tải (không mở rồi lưu lại bằng Excel), hoặc điền danh sách theo tệp mẫu.",
+  web_page_workbook: "Tệp là bản Excel lưu dạng trang web (Web Page) nên không đọc được danh sách trong đó. Hãy chọn thẳng tệp .xls tải từ hệ thống của trường, hoặc mở tệp bằng Excel, chọn Lưu thành → Excel Workbook (.xlsx) rồi chọn tệp đó.",
   // Xóa khỏi danh sách lớp (advisors/roster-repository.ts).
   listed_student_not_found: "Sinh viên này không còn trong danh sách lớp. Vui lòng tải lại trang.",
   listed_student_signed_in: "Sinh viên đã đăng nhập EduPath AI nên không xóa khỏi danh sách lớp được.",

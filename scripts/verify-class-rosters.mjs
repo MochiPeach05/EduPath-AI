@@ -5,7 +5,10 @@
 // list's class); a student moved by a list belongs to the new class for the advisors' rights too; importing the same tệp
 // again changes nothing and an edited tệp updates only what changed; "Xóa khỏi danh sách lớp" removes only a student who
 // never signed in, of a class the account may import; the listed students are no accounts, so the pages built on accounts
-// (Sinh viên, Thống kê, notifications, AI, acting) do not see them. Names and codes are made up.
+// (Sinh viên, Thống kê, notifications, AI, acting) do not see them. Since 2026-12-16 the tệp has the six columns of the
+// school's class list (STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần; Email optional, other columns passed over):
+// the page's Import danh sách sinh viên button puts each student in the class of their row, the ⋮ menu of a class imports
+// into that class only. Names and codes are made up.
 // Usage (after npm run build -w @edupath/api): node scripts/verify-class-rosters.mjs
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -48,8 +51,12 @@ async function workbook(rows) {
   const book = new ExcelJS.Workbook();
   const sheet = book.addWorksheet("Danh sách lớp");
   sheet.addRow(["TRƯỜNG ĐẠI HỌC VĂN LANG"]);
-  sheet.addRow(["STT", "MSSV", "Họ và tên", "Ngày sinh", "Lớp", "Email"]);
-  rows.forEach((row, index) => sheet.addRow([index + 1, row[0], row[1], "01/01/2005", row[2] ?? "", row[3] ?? ""]));
+  // The school's columns in another order, with a score column the import passes over.
+  sheet.addRow(["STT", "Mã sinh viên", "Họ lót", "Tên", "Lớp học phần", "Ngày sinh", "Điểm cuối", "Email"]);
+  rows.forEach((row, index) => {
+    const cut = row[1].lastIndexOf(" ");
+    sheet.addRow([index + 1, row[0], row[1].slice(0, cut), row[1].slice(cut + 1), row[2] ?? "", "01/01/2005", 80, row[3] ?? ""]);
+  });
   return Buffer.from(await book.xlsx.writeBuffer());
 }
 const listQuery = { q: "", status: "all", page: 1, pageSize: 100 };
@@ -85,11 +92,12 @@ try {
   const advisors = new PostgresAdvisorRepository(pool, new Set(["vlu.edu.vn"]));
   const file = await workbook([
     ["2374802010991", "Nguyễn Văn An", "71K29CNTT99", "an.2374802010991@vanlanguni.vn"],
-    ["2374802010992", "TRẦN THỊ BÌNH", "", ""],
+    ["2374802010992", "TRẦN THỊ BÌNH", "71K29CNTT99", ""],
     ["2374802010994", "Sinh Viên Sớm", "71K29CNTT99", ""],
     ["2374802010995", "Lớp Người Khác", "71K29CNTT98", ""],
   ]);
-  const sheet = await readRosterWorkbook(file, "71K29CNTT99");
+  // The page's Import danh sách sinh viên button: no class, each student in the class of their row.
+  const sheet = await readRosterWorkbook(file, null);
   check("the reader never keeps the date of birth", !JSON.stringify(sheet).includes("01/01/2005"));
   const preview = await roster.preview(one, "ds.xlsx", sheet);
   check("preview by the advisor: 2 add, 1 move of a signed-in student, 1 refused (another advisor's class)",
@@ -146,8 +154,12 @@ try {
   check("the class counts one more signed in", (await advisors.classes(one))[0].signedIn === 2);
   check("the advisor may now open and act for the student", (await advisedStudent(pool, one, signedIn.userId))?.studentCode === "2374802010991");
 
-  // Importing again: the same tệp changes nothing; an edited one updates only what changed.
-  const again = await roster.apply(one, "ds.xlsx", await readRosterWorkbook(file, "71K29CNTT99"));
+  // Importing again from the ⋮ menu of the class: the same tệp changes nothing (the row of another class is refused); an
+  // edited one updates only what changed, and a row without a class goes to the class being imported.
+  const scoped = await readRosterWorkbook(file, "71K29CNTT99");
+  check("the ⋮ import of a class refuses the row of another class", scoped.items.find((row) => row.studentCode === "2374802010995")?.problems[0]
+    ?.endsWith("sinh viên thuộc lớp 71K29CNTT98, không phải lớp 71K29CNTT99 đang import.") === true);
+  const again = await roster.apply(one, "ds.xlsx", scoped);
   check("the same tệp again: nothing added or updated", again.added === 0 && again.updated === 0 && again.unchanged === 3 && again.skipped === 1);
   const edited = await roster.apply(one, "ds-sua.xlsx", await readRosterWorkbook(await workbook([
     ["2374802010991", "Nguyễn Văn An", "71K29CNTT99", "an.2374802010991@vanlanguni.vn"],
