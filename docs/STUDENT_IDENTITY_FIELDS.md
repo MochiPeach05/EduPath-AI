@@ -31,3 +31,13 @@ Khoa có ba ngành riêng, không phải chuyên ngành của CNTT (người dù
 - Hồ sơ sinh viên (Thông tin học tập, dải thông tin ở Tổng quan) và chi tiết sinh viên của quản trị viên hiển thị **Ngành**.
 - CTĐT, KHĐT và tiêu chuẩn xét tốt nghiệp của sinh viên được chọn theo khóa và ngành (xem `docs/curriculum-guide.md`).
 - Kiểm tra: `node scripts/verify-student-identity.mjs` có thêm các ca: ba ngành, `207CT…`, `207LH…`, hồ sơ có trước migration và đổi MSSV.
+
+## MSSV 14 ký tự của sinh viên quốc tế (từ 16/12/2026, migration 074)
+
+Danh sách lớp của trường có sinh viên mang MSSV 14 ký tự: 9 chữ số, 2 chữ cái (`IS`), 3 chữ số, ví dụ dạng `237480201IS999`. Người dùng xác nhận: "Có nó cũng là một sinh viên và mã đó có tồn tại á".
+
+- `edupath_fill_student_identity` đọc tên `237480201IS999 - Họ Tên - 71K27CNTT01` như dạng K27 trở đi: MSSV (ghi chữ hoa), họ tên, khóa `K27`, lớp `CNTT01`, năm nhập học 2021.
+- `edupath_major_of`: ngành là chữ số thứ 3–9 của MSSV này, giống MSSV 13 chữ số (`237480201IS999` → `7480201`). Hai MSSV 14 ký tự trong 8 danh sách thật đều có mã ngành ở đúng vị trí này (chỉ đếm, không ghi mã).
+- `ad_class_students` (danh sách lớp, migration 065) nhận dạng MSSV này; bộ đọc danh sách lớp (`apps/api/src/advisors/roster.ts`, `STUDENT_CODE`) cũng vậy, kể cả khi tệp ghi chữ thường.
+- Migration chạy lại cho các tài khoản đã đăng nhập có tên dạng này (chỉ điền ô còn trống như 005, 044), rồi điền ngành.
+- Kiểm tra: `node scripts/verify-student-identity.mjs` (tài khoản có trước 074, hai tên mới, chữ thường, sai dạng 8 + 2 + 3 và 9 + 2 + 4 ký tự, ngành) và `node scripts/verify-class-rosters.mjs` (import rồi đăng nhập lần đầu: hồ sơ có MSSV, khóa, lớp, ngành và được ghép với dòng của danh sách lớp).

@@ -64,11 +64,12 @@ const MAX_ROWS = 3000;
 const MAX_COLUMNS = 40;
 const HEADER_SEARCH_ROWS = 20;
 /**
- * An MSSV as the sign-in reads it from the Microsoft display name into student_profiles.student_code (migrations 044, 045):
- * 8 to 32 digits (2374802010078), or for K26 three digits, two letters and five digits (207CT12345), upper case. Only
+ * An MSSV as the sign-in reads it from the Microsoft display name into student_profiles.student_code (migrations 044, 045,
+ * 074): 8 to 32 digits (2374802010078), for K26 three digits, two letters and five digits (207CT12345), or, for
+ * international students (user 2026-12-16), nine digits, two letters and three digits (237480201IS999), upper case. Only
  * such a code can ever meet a student's account.
  */
-export const STUDENT_CODE = /^(?:\d{8,32}|\d{3}[A-Z]{2}\d{5})$/;
+export const STUDENT_CODE = /^(?:\d{8,32}|\d{3}[A-Z]{2}\d{5}|\d{9}[A-Z]{2}\d{3})$/;
 const EMAIL = /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[^\s@<>()",;]+$/;
 /** The example row of the template ("Tải tệp mẫu"): refused if left in the file. */
 export const EXAMPLE_STUDENT_CODE = "2374802019999";
@@ -111,8 +112,8 @@ export function nameCase(name: string): string {
 /** "K29" from a class code ("71K29CNTT01"), null without one. */
 export const cohortOfClass = (className: string) => /K\d{2,3}/.exec(className)?.[0] ?? null;
 
-/** The MSSV a school mailbox ends its name with ("an.2374802010078@vanlanguni.vn" → 2374802010078), null otherwise. */
-const codeInEmail = (email: string) => /(?:^|[._-])(\d{8,})@/.exec(email)?.[1] ?? null;
+/** The MSSV a school mailbox ends its name with ("an.2374802010078@vanlanguni.vn" → 2374802010078), upper case, or null. */
+const codeInEmail = (email: string) => /(?:^|[._-])(\d{8,}|\d{3}[a-z]{2}\d{5}|\d{9}[a-z]{2}\d{3})@/i.exec(email)?.[1]?.toUpperCase() ?? null;
 /** A class without its prefix ("72K29CNTT01" → "K29CNTT01"). */
 const unprefixed = (code: string) => code.replace(/^\d+(?=K\d)/, "");
 

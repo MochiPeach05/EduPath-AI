@@ -1,5 +1,6 @@
 // Migrations 044–045: student identity from the Microsoft display name, K26 format included ("207CT12345 - Họ Tên -
-// K26T-IT11" → cohort K26, class IT11). Applies every migration in a throwaway schema of the LOCAL database
+// K26T-IT11" → cohort K26, class IT11); 074 (2026-12-16): the 14-character MSSV of international students (nine digits,
+// two letters, three digits: "237480201IS999 - Họ Tên - 71K27CNTT01"). Applies every migration in a throwaway schema of the LOCAL database
 // (apps/api/.env), inserts synthetic accounts and checks the filled profiles.
 // Names and codes are made up. Usage: node scripts/verify-student-identity.mjs
 import assert from "node:assert/strict";
@@ -40,9 +41,21 @@ try {
   // 044 stored the class with the cohort letters ("T-IT11"); 045 keeps only what follows the hyphen.
   const before045 = await addUser("207CT99900 - Sinh Viên Thử Trước - K26T-IT10");
   assert.equal((await profile(before045)).class, "T-IT10");
-  for (const file of files.filter((name) => name >= "045")) await apply(file);
+  for (const file of files.filter((name) => name >= "045" && name < "074")) await apply(file);
   assert.deepEqual(await profile(before045), { code: "207CT99900", name: "Sinh Viên Thử Trước", cohort: "K26", class: "IT10", year: 2020 });
   checks.push("045 turns a class 044 stored as T-IT10 into IT10");
+
+  // An account with a 14-character MSSV that signed in before 074 had nothing filled; 074 fills it.
+  const before074 = await addUser("237480201IS900 - Sinh Viên Quốc Tế Trước - 71K27CNTT01");
+  assert.equal(await profile(before074), null);
+  for (const file of files.filter((name) => name >= "074")) await apply(file);
+  assert.deepEqual(await profile(before074), { code: "237480201IS900", name: "Sinh Viên Quốc Tế Trước", cohort: "K27", class: "CNTT01", year: 2021 });
+  checks.push("074 fills the profile of an account with a 14-character MSSV made before it");
+  for (const [name, expected] of [
+    ["237480201IS901 - Sinh Viên Quốc Tế Một - 71K27CNTT01", { code: "237480201IS901", name: "Sinh Viên Quốc Tế Một", cohort: "K27", class: "CNTT01", year: 2021 }],
+    ["237480201is902 - Sinh Viên Quốc Tế Hai - 71K29CNTT08", { code: "237480201IS902", name: "Sinh Viên Quốc Tế Hai", cohort: "K29", class: "CNTT08", year: 2023 }],
+  ]) assert.deepEqual(await profile(await addUser(name)), expected, name);
+  checks.push("14-character MSSVs (nine digits, two letters, three digits) give code (upper case), name, cohort, class and intake");
 
   assert.deepEqual(await profile(await addUser("2374802019999 - Sinh Viên Thử - 71K29CNTT08")),
     { code: "2374802019999", name: "Sinh Viên Thử", cohort: "K29", class: "CNTT08", year: 2023 });
@@ -55,7 +68,8 @@ try {
   ]) assert.deepEqual(await profile(await addUser(name)), expected, name);
   checks.push("K26 names (207CT…/207LH…, K26T-IT11, K26D-LH07, K26DB-IT1) give cohort K26, the class after the hyphen and intake 2020");
 
-  for (const name of ["207CT999 - Sinh Viên Lỗi - K26T-IT11", "207CT99904 - Sinh Viên Lỗi - IT11", "Sinh Viên Không Mã"])
+  for (const name of ["207CT999 - Sinh Viên Lỗi - K26T-IT11", "207CT99904 - Sinh Viên Lỗi - IT11", "Sinh Viên Không Mã",
+    "23748020IS905 - Sinh Viên Lỗi - 71K27CNTT01", "237480201IS9055 - Sinh Viên Lỗi - 71K27CNTT01"])
     assert.equal((await profile(await addUser(name)))?.cohort ?? null, null, name);
   checks.push("names that match neither format fill nothing");
 
@@ -70,7 +84,9 @@ try {
   // 052 (2026-10-27): the major is the programme code of the MSSV; K26 "207CT…" is Công nghệ thông tin.
   const major = async (id) => (await pool.query("SELECT major_code FROM student_profiles WHERE user_id=$1", [id])).rows[0]?.major_code ?? null;
   assert.equal(await major(before045), "7480201");
+  assert.equal(await major(before074), "7480201");
   for (const [name, expected] of [
+    ["217480104IS906 - Sinh Viên QT HTTT - 71K27HTTT01", "7480104"],
     ["2374802019998 - Sinh Viên CNTT - 71K29CNTT08", "7480201"],
     ["2174801049998 - Sinh Viên HTTT - 71K27HTTT01", "7480104"],
     ["2374801029998 - Sinh Viên MMT - 71K29MMT01", "7480102"],
@@ -79,7 +95,8 @@ try {
   ]) assert.equal(await major(await addUser(name)), expected, name);
   await pool.query("UPDATE student_profiles SET student_code='2374801049997' WHERE user_id=$1", [kept]);
   assert.equal(await major(kept), "7480104");
-  checks.push("052 fills the major from the MSSV (7480201, 7480104, 7480102; 207CT… is 7480201), for profiles made before it too, and follows a changed MSSV");
+  checks.push("052 fills the major from the MSSV (7480201, 7480104, 7480102; 207CT… is 7480201), for profiles made before it too, and follows a changed MSSV;"
+    + " 074: digits 3–9 of a 14-character MSSV too");
   console.log(checks.map((check) => `PASS ${check}`).join("\n"));
 } finally {
   await pool.end();

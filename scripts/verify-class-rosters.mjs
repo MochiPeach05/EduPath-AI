@@ -184,6 +184,21 @@ try {
   const profiles = await new PostgresStudentProfileRepository(pool).list(khoa, { q: "", page: 1, pageSize: 50 });
   check("Sinh viên lists the accounts only", profiles.total === accountsAfter);
   check("Sinh viên shows the moved student in the list's class", profiles.items.find((row) => row.id === early.userId)?.classCode === "71K29CNTT99");
+
+  // 074 (user 2026-12-16: "Có nó cũng là một sinh viên và mã đó có tồn tại á"): the 14-character MSSV of international
+  // students (nine digits, two letters, three digits) is read by the list (any case), stored, and met by the first sign-in.
+  const foreignList = await readRosterWorkbook(await workbook([["237480201is991", "Sinh Viên Quốc Tế", "71K29CNTT99", "quocte.237480201is991@vanlanguni.vn"]]), null);
+  check("the list reads a 14-character MSSV in upper case", foreignList.items[0]?.studentCode === "237480201IS991" && foreignList.items[0].problems.length === 0
+    && foreignList.items[0].email === "quocte.237480201is991@vanlanguni.vn");
+  check("…and the advisor imports it", (await roster.apply(one, "ds-quoc-te.xlsx", foreignList)).added === 1);
+  const foreign = await users.upsertMicrosoftUser({ tenantId: tenant, objectId: randomUUID(), subject: `subject-${randomUUID()}`,
+    name: "237480201IS991 - Sinh Viên Quốc Tế - 71K29CNTT99", email: "quocte.237480201is991@vanlanguni.vn", username: "quocte.237480201is991@vanlanguni.vn",
+    loginHint: null, roles: [], nonce: "n", audience: "a", issuer: "i", expiresAt: 0 }, "student");
+  const foreignProfile = (await pool.query("SELECT student_code, cohort_code, class_name, major_code FROM student_profiles WHERE user_id = $1", [foreign.userId])).rows[0];
+  check("first sign-in with a 14-character MSSV: code, cohort, class and major in the profile", JSON.stringify(foreignProfile)
+    === JSON.stringify({ student_code: "237480201IS991", cohort_code: "K29", class_name: "CNTT99", major_code: "7480201" }));
+  const foreignRow = (await advisors.students(one, { ...listQuery, q: "237480201IS991" })).items;
+  check("…and one row in the advisor's list, the account linked to the list's row", foreignRow.length === 1 && foreignRow[0].userId === foreign.userId && foreignRow[0].signedIn);
 } finally {
   await pool.end();
   if (created) await admin.query(`DROP SCHEMA ${schema} CASCADE`);

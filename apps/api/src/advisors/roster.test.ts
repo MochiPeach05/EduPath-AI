@@ -112,8 +112,10 @@ describe("reading a class list", () => {
       ["7", EXAMPLE_STUDENT_CODE, "Nguyễn Văn", "A", "01/01/2005", "71K29CNTT01"],
       ["8", "2.3748E+12", "Số", "Mũ", "", "71K29CNTT99"],
       ["9", "2374800000000", "Làm", "Tròn", "", "71K29CNTT99"],
-      ["10", "237480299IS991", "Mã", "Mười Bốn", "", "71K29CNTT99"],
+      // International students: nine digits, two letters, three digits (user 2026-12-16), read in upper case.
+      ["10", "237480299is991", "Mã", "Mười Bốn", "", "71K29CNTT99"],
       ["11", "207CT00991", "Sinh Viên", "K26", "", "71K26CNTT99"],
+      ["12", "23748029IS991", "Mã", "Thiếu Số", "", "71K29CNTT99"],
     ]);
     expect(result.items.map((item) => item.problems)).toEqual([
       ["Dòng 2, cột Mã sinh viên: thiếu mã sinh viên."],
@@ -125,10 +127,12 @@ describe("reading a class list", () => {
       ["Dòng 8: dòng ví dụ của tệp mẫu; xóa dòng này trước khi import."],
       ["Dòng 9, cột Mã sinh viên: “2.3748E+12” là MSSV đã bị Excel đổi sang dạng số mũ nên mất các chữ số cuối."],
       ["Dòng 10, cột Mã sinh viên: 2374800000000 là MSSV đã bị Excel làm tròn từ dạng số mũ (các chữ số cuối đều là 0), không phải MSSV thật."],
-      // Only the MSSV forms the sign-in reads can ever meet an account.
-      ["Dòng 11, cột Mã sinh viên: “237480299IS991” không phải MSSV hợp lệ."],
       [],
+      [],
+      // Only the MSSV forms the sign-in reads can ever meet an account.
+      ["Dòng 13, cột Mã sinh viên: “23748029IS991” không phải MSSV hợp lệ."],
     ]);
+    expect(result.items[9]).toMatchObject({ studentCode: "237480299IS991", name: "Mã Mười Bốn", className: "71K29CNTT99" });
     expect(result.notes).toContainEqual({ tone: "warn", text: "2 dòng có MSSV đã bị Excel đổi sang dạng số mũ (như 2,37E+12) hoặc làm tròn nên mất số thật và không import được. "
       + "Hãy chọn thẳng tệp tải từ hệ thống của trường (chưa mở rồi lưu lại bằng Excel), hoặc định dạng cột Mã sinh viên là Text rồi gõ lại MSSV." });
   });
@@ -149,8 +153,11 @@ describe("reading a class list", () => {
       row("2374802010993", "Cường", "khong co"),
       row("2374802010994", "Dung", "chung@vanlanguni.vn"),
       row("2374802010995", "Em", "chung@vanlanguni.vn"),
-      row("2374802010996", "Giang", "Giang.2374802010996@VANLANGUNI.VN")]);
-    expect(result.items.map((item) => item.email)).toEqual([null, null, null, null, null, "giang.2374802010996@vanlanguni.vn"]);
+      row("2374802010996", "Giang", "Giang.2374802010996@VANLANGUNI.VN"),
+      row("237480299IS997", "Hà", "ha.237480299is997@vanlanguni.vn"),
+      row("237480299IS998", "Khoa", "khoa.237480299is999@vanlanguni.vn")]);
+    expect(result.items.map((item) => item.email)).toEqual([null, null, null, null, null, "giang.2374802010996@vanlanguni.vn",
+      "ha.237480299is997@vanlanguni.vn", null]);
     expect(result.items.map((item) => item.warnings)).toEqual([
       ["Dòng 2, cột Email: an.thu@gmail.com không phải email sinh viên của trường (@vanlanguni.vn) nên không được lưu."],
       ["Dòng 3, cột Email: binh.2374802010999@vanlanguni.vn ghi MSSV 2374802010999, khác MSSV 2374802010992, nên không được lưu."],
@@ -158,6 +165,8 @@ describe("reading a class list", () => {
       ["Dòng 5, cột Email: chung@vanlanguni.vn có ở nhiều sinh viên trong tệp (dòng 5, 6) nên không được lưu."],
       ["Dòng 6, cột Email: chung@vanlanguni.vn có ở nhiều sinh viên trong tệp (dòng 5, 6) nên không được lưu."],
       [],
+      [],
+      ["Dòng 9, cột Email: khoa.237480299is999@vanlanguni.vn ghi MSSV 237480299IS999, khác MSSV 237480299IS998, nên không được lưu."],
     ]);
   });
 
