@@ -74,7 +74,8 @@ export function RosterPreview({ preview }: { preview: RosterImportPreview }) {
 
 /**
  * "Xóa khỏi danh sách lớp" of a student who never signed in (user 2026-11-14: "Có, làm luôn"), asked first; the API refuses
- * a student with an account and a class the account may not import (exported for its test).
+ * a student who signed in and a class the account may not import (exported for its test). A student whose page was opened
+ * has an account made then (075): it goes too, with everything done for them, and the dialog says so.
  */
 export function RosterRemoveDialog({ student, close, removed }: { student: AdvisedStudentRow; close: () => void; removed: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -82,7 +83,7 @@ export function RosterRemoveDialog({ student, close, removed }: { student: Advis
   return <Modal title="Xóa khỏi danh sách lớp" onClose={close} busy={busy} size="sm">
     <div className="cm-dialog-body cm-form">
       <strong>{student.name}</strong>
-      <p>MSSV {student.studentCode} · lớp {student.className}. Sinh viên chưa đăng nhập EduPath AI nên chỉ có tên trong danh sách lớp; xóa thì sinh viên không còn trong danh sách của lớp {student.className}. Nếu sau này sinh viên đăng nhập, tài khoản vẫn được tạo như thường, theo lớp của tài khoản Microsoft.</p>
+      <p>MSSV {student.studentCode} · lớp {student.className}. Sinh viên chưa đăng nhập EduPath AI; xóa thì sinh viên không còn trong danh sách của lớp {student.className}{student.userId ? ", và hồ sơ đã tạo cho sinh viên cùng mọi việc đã làm thay (bảng điểm, đánh giá năng lực, Lộ trình AI…) cũng bị xóa" : ""}. Nếu sau này sinh viên đăng nhập, tài khoản vẫn được tạo như thường, theo lớp của tài khoản Microsoft.</p>
       {error && <p className="admin-error" role="alert">{error}</p>}
       <div className="cm-actions cm-dialog-actions">
         <button type="button" className="am-outline" disabled={busy} onClick={close}><Icon name="close" /> Hủy</button>

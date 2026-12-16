@@ -8,7 +8,9 @@
 // (Sinh viên, Thống kê, notifications, AI, acting) do not see them. Since 2026-12-16 the tệp has the six columns of the
 // school's class list (STT, Mã sinh viên, Họ lót, Tên, Lớp học phần; Email optional, other columns such as Ngày sinh passed over):
 // the page's Import danh sách sinh viên button puts each student in the class of their row, the ⋮ menu of a class imports
-// into that class only. Names and codes are made up.
+// into that class only. Since 2026-12-16 (migration 075) opening the page of a listed student who never signed in makes
+// their account, which an import renames, their first sign-in binds by the MSSV and a removal deletes with what was done
+// for them; announcements and emails never reach it. Names and codes are made up.
 // Usage (after npm run build -w @edupath/api): node scripts/verify-class-rosters.mjs
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -22,6 +24,8 @@ import { PostgresAdvisorRepository } from "../apps/api/dist/advisors/repository.
 import { advisedStudent } from "../apps/api/dist/advisors/access.js";
 import { PostgresStudentProfileRepository } from "../apps/api/dist/admin/student-profiles.js";
 import { PostgresUserRepository } from "../apps/api/dist/users/postgres-user-repository.js";
+import { advisorAction, notify } from "../apps/api/dist/notifications/notify.js";
+import { reachCount, searchRecipients } from "../apps/api/dist/notifications/repository.js";
 import { applyMigrations } from "./lib/disposable-schema.mjs";
 
 const env = dotenv.parse(await readFile("apps/api/.env", "utf8"));
@@ -199,6 +203,80 @@ try {
     === JSON.stringify({ student_code: "237480201IS991", cohort_code: "K29", class_name: "CNTT99", major_code: "7480201" }));
   const foreignRow = (await advisors.students(one, { ...listQuery, q: "237480201IS991" })).items;
   check("…and one row in the advisor's list, the account linked to the list's row", foreignRow.length === 1 && foreignRow[0].userId === foreign.userId && foreignRow[0].signedIn);
+
+  // 075 (user 2026-12-16: "CVHT hay Quản trị viên vẫn có quyền thao tác như các bạn sinh viên khác dù sinh viên đã đăng
+  // nhập hay chưa"): Xem chi tiết of a listed student who never signed in.
+  await roster.apply(khoa, "ds-075.xlsx", await readRosterWorkbook(await workbook([
+    ["2374802010981", "Lê Văn Chưa", "71K29CNTT99", ""],
+    ["2374802010982", "Phạm Thị Xóa", "71K29CNTT99", ""],
+    ["2374802010983", "Đỗ Văn Khác", "71K29CNTT98", ""],
+  ]), null));
+  const before075 = (await advisors.classes(one))[0];
+  const reachBefore = (await reachCount(pool, { cohorts: ["K29"], majors: [] }, ["vlu.edu.vn"])).count;
+  const opened = await advisors.openListed(one, "2374802010981", "/api/admin/advisor-portal/students/2374802010981/open");
+  const madeId = new URL(opened.url, "http://localhost").searchParams.get("sv");
+  const made = (await pool.query(`SELECT u.entra_object_id, u.email, u.username, u.role, u.is_student, u.first_login_at, u.display_name,
+      p.student_code, p.full_name, p.cohort_code, p.class_name, p.major_code, p.cohort_year
+    FROM users u JOIN student_profiles p ON p.user_id = u.id WHERE u.id = $1`, [madeId])).rows[0];
+  check("075: Xem chi tiết of a listed student makes their account: not signed in, no email, no sign-in name", Boolean(made) && made.entra_object_id === null
+    && made.email === null && made.username === null && made.role === "student" && made.is_student === true && made.first_login_at === null
+    && made.display_name === "2374802010981 - Lê Văn Chưa - 71K29CNTT99");
+  check("…its profile filled from the list's row as a first sign-in fills it (MSSV, name, cohort, class, major)", JSON.stringify({
+    code: made?.student_code, name: made?.full_name, cohort: made?.cohort_code, className: made?.class_name, major: made?.major_code, year: made?.cohort_year,
+  }) === JSON.stringify({ code: "2374802010981", name: "Lê Văn Chưa", cohort: "K29", className: "CNTT99", major: "7480201", year: 2023 }));
+  const madeLog = (await pool.query("SELECT action FROM ad_audit_log WHERE target_id = $1 ORDER BY created_at, action", [madeId])).rows.map((row) => row.action);
+  check("…logged: Tạo hồ sơ cho sinh viên chưa đăng nhập, then Mở trang sinh viên", madeLog.length === 2
+    && madeLog.includes("Tạo hồ sơ cho sinh viên chưa đăng nhập") && madeLog.includes("Mở trang sinh viên"));
+  const madeRow = (await advisors.students(one, { ...listQuery, q: "2374802010981" })).items;
+  check("…one row in the list, with the account, still Chưa đăng nhập", madeRow.length === 1 && madeRow[0].userId === madeId && madeRow[0].signedIn === false);
+  check("…Chưa đăng nhập filter keeps it", (await advisors.students(one, { ...listQuery, status: "not_signed_in" })).items.some((row) => row.userId === madeId));
+  const after075 = (await advisors.classes(one))[0];
+  check("…the class counts the same students and the same signed in", after075.students === before075.students && after075.signedIn === before075.signedIn);
+  check("…the advisor works for them in the student portal (advisedStudent)", (await advisedStudent(pool, one, madeId))?.studentCode === "2374802010981");
+  check("…a second Xem chi tiết opens the same account", (await advisors.openListed(one, "2374802010981", "/x")).url === opened.url
+    && (await pool.query("SELECT count(*)::int AS n FROM student_profiles WHERE student_code = '2374802010981'")).rows[0].n === 1);
+  check("an advisor cannot open a listed student of another class", await refused(() => advisors.openListed(one, "2374802010983", "/x"), "student_not_advised"));
+  check("nobody opens a student in no class list", await refused(() => advisors.openListed(khoa, "2374802010777", "/x"), "listed_student_not_found"));
+  check("an admin opens a listed student of any class", (await advisors.openListed(khoa, "2374802010983", "/x")).url.startsWith("/dashboard?sv="));
+  // What is done for them lands in their bell; no email and no announcement reach them before they sign in.
+  await pool.query("INSERT INTO ad_notification_settings(setting, enabled, email_enabled) VALUES ('advisor_action', true, true) ON CONFLICT (setting) DO UPDATE SET email_enabled = true");
+  await pool.query("INSERT INTO ad_notification_mail(id, sender_id) VALUES (true, $1) ON CONFLICT (id) DO UPDATE SET sender_id = EXCLUDED.sender_id", [khoa.userId]);
+  const action = advisorAction("Cố vấn Một", "đã import bảng điểm", "#profile", "2026-12-16", `transcript:${one.userId}`);
+  await notify(pool, madeId, action);
+  await notify(pool, signedIn.userId, action);
+  const mails = (await pool.query(`SELECT (SELECT count(*)::int FROM stu_notifications WHERE user_id = $1) AS bell,
+    (SELECT count(*)::int FROM stu_notification_emails WHERE user_id = $1) AS made_mail, (SELECT count(*)::int FROM stu_notification_emails WHERE user_id = $2) AS signed_mail`,
+  [madeId, signedIn.userId])).rows[0];
+  check("…a notification of what was done waits in their bell, with no email; a student who signed in gets the email", mails.bell === 1 && mails.made_mail === 0 && mails.signed_mail === 1);
+  check("…announcements do not count them, and the student picker does not find them",
+    (await reachCount(pool, { cohorts: ["K29"], majors: [] }, ["vlu.edu.vn"])).count === reachBefore
+    && (await searchRecipients(pool, "2374802010981", ["vlu.edu.vn"], 10)).length === 0 && (await searchRecipients(pool, "2374802010991", ["vlu.edu.vn"], 10)).length === 1);
+  // An import renames the account with its row.
+  await roster.apply(one, "ds-doi-ten.xlsx", await readRosterWorkbook(await workbook([["2374802010981", "Lê Văn Đổi Tên", "71K29CNTT99", ""]]), null));
+  const renamed = (await pool.query("SELECT u.display_name, p.full_name FROM users u JOIN student_profiles p ON p.user_id = u.id WHERE u.id = $1", [madeId])).rows[0];
+  check("…an import renames it with its row", renamed.full_name === "Lê Văn Đổi Tên" && renamed.display_name === "2374802010981 - Lê Văn Đổi Tên - 71K29CNTT99"
+    && (await advisors.students(one, { ...listQuery, q: "2374802010981" })).items[0]?.name === "Lê Văn Đổi Tên");
+  // Their first sign-in binds the account by the MSSV: the same account, signed in, with what was done for them.
+  const first = await users.upsertMicrosoftUser({ tenantId: tenant, objectId: randomUUID(), subject: `subject-${randomUUID()}`,
+    name: "2374802010981 - Lê Văn Đổi Tên - 71K29CNTT99", email: "doiten.2374802010981@vanlanguni.vn", username: "doiten.2374802010981@vanlanguni.vn",
+    loginHint: null, roles: [], nonce: "n", audience: "a", issuer: "i", expiresAt: 0 }, "student");
+  const bound = (await pool.query("SELECT entra_object_id IS NOT NULL AS bound, email, first_login_at IS NOT NULL AS first FROM users WHERE id = $1", [madeId])).rows[0];
+  check("first sign-in binds the account made for them: the same account, now signed in, with its email", first.userId === madeId && bound.bound && bound.first
+    && bound.email === "doiten.2374802010981@vanlanguni.vn");
+  check("…their bell keeps what was done for them, one profile with the MSSV", (await pool.query(`SELECT (SELECT count(*)::int FROM stu_notifications WHERE user_id = $1) AS bell,
+    (SELECT count(*)::int FROM student_profiles WHERE student_code = '2374802010981') AS profiles`, [madeId])).rows.every((row) => row.bell === 1 && row.profiles === 1));
+  const boundRow = (await advisors.students(one, { ...listQuery, q: "2374802010981" })).items;
+  check("…and the list shows them signed in", boundRow.length === 1 && boundRow[0].userId === madeId && boundRow[0].signedIn === true
+    && (await advisors.classes(one))[0].signedIn === before075.signedIn + 1);
+  check("…a signed-in student is no longer removed", await refused(() => roster.remove(one, "2374802010981"), "listed_student_signed_in"));
+  // Removing a student whose page was opened deletes the account made for them, with what was done for them.
+  const opened982 = new URL((await advisors.openListed(one, "2374802010982", "/x")).url, "http://localhost").searchParams.get("sv");
+  await notify(pool, opened982, action);
+  const removed982 = await roster.remove(one, "2374802010982");
+  const left = (await pool.query(`SELECT (SELECT count(*)::int FROM users WHERE id = $1) AS accounts, (SELECT count(*)::int FROM stu_notifications WHERE user_id = $1) AS bell,
+    (SELECT count(*)::int FROM ad_class_students WHERE student_code = '2374802010982') AS rows`, [opened982])).rows[0];
+  check("removing a student whose page was opened deletes the account made for them, with what was done for them",
+    removed982.account === true && left.accounts === 0 && left.bell === 0 && left.rows === 0);
 } finally {
   await pool.end();
   if (created) await admin.query(`DROP SCHEMA ${schema} CASCADE`);

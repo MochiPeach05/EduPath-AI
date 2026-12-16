@@ -34,7 +34,8 @@ describe("notify", () => {
     await notify(db, USER, { type: "ai", kind: "roadmap_ready", title: "T", body: "B", sourceKey: "roadmap:2" });
     const queue = db.sql()[1]!;
     expect(queue).toContain("INSERT INTO stu_notification_emails(");
-    expect(queue).toContain("WHERE n.id=ANY($1::uuid[]) AND m.sender_id IS NOT NULL AND EXISTS (SELECT 1 FROM ad_notification_settings s WHERE s.email_enabled");
+    // Never to an account made before the student's first sign-in (migration 075).
+    expect(queue).toContain("WHERE n.id=ANY($1::uuid[]) AND m.sender_id IS NOT NULL AND u.entra_object_id IS NOT NULL AND EXISTS (SELECT 1 FROM ad_notification_settings s WHERE s.email_enabled");
     expect(queue).toContain("ON CONFLICT (notification_id) DO NOTHING");
     // The id of the row just written, so a student who already had the notification gets no second email.
     expect(db.query.mock.calls[1]![1]).toEqual([[db.params(0)[0]]]);

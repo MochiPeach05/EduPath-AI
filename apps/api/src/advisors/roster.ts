@@ -584,8 +584,9 @@ export type RosterLookups = {
   allowedClasses: ReadonlySet<string> | null;
   /** The class list rows of the workbook's MSSVs. */
   listed: ReadonlyMap<string, { name: string; className: string; email: string | null }>;
-  /** The student accounts of the workbook's MSSVs (signed in at least once) and their class in the admin portal now ("" without one). */
-  accounts: ReadonlyMap<string, { className: string }>;
+  /** The student accounts of the workbook's MSSVs, their class in the admin portal now ("" without one) and whether the
+   *  student signed in (an account made when their page was opened before that, migration 075, has not). */
+  accounts: ReadonlyMap<string, { className: string; signedIn: boolean }>;
   /** The MSSV each of the workbook's emails belongs to now, in the class lists or a student account. */
   emailOwners: ReadonlyMap<string, string>;
   /** The cố vấn học tập of each class, by its name. */
@@ -599,7 +600,7 @@ export type RosterImportItem = Omit<RosterSheetStudent, "email"> & {
   /** The email the class list keeps after the import (the file's, else the one stored before), null without one. */
   email: string | null;
   status: RosterImportStatus;
-  /** The student has signed in to EduPath AI (has an account). */
+  /** The student has signed in to EduPath AI. */
   signedIn: boolean;
   /** What importing changes, in words ("Thêm vào danh sách lớp 71K29CNTT01", "Chuyển từ lớp … sang lớp …"). */
   changes: string[];
@@ -642,7 +643,7 @@ export function planRoster(fileName: string, sheet: RosterSheet, lookups: Roster
       warnings.push(`Email ${email} đang là email của sinh viên MSSV ${owner} nên không được lưu cho sinh viên này.`);
       email = null;
     }
-    const base = { ...item, cohort, warnings, signedIn: Boolean(account) };
+    const base = { ...item, cohort, warnings, signedIn: Boolean(account?.signedIn) };
     if (problems.length) return { ...base, email: item.email, problems, status: "error", changes: [], write: null };
     const keptEmail = email ?? listed?.email ?? null;
     const write = { studentCode: item.studentCode, name: item.name, className: item.className, email: keptEmail };

@@ -3,8 +3,10 @@
 // classes it may import are read again from the database (every class for admins and Ban chủ nhiệm khoa, the classes the
 // Khoa assigned it for anyone else). An import is applied in one transaction under its own lock, planned again inside it,
 // so what is stored is what the database held at that moment; the rows with problems are skipped. "Xóa khỏi danh sách lớp"
-// (user 2026-11-14: "Có, làm luôn") removes the row of a student who never signed in, under the same lock and right; a
-// student with an account is never removed this way (their account is the class's member, CLASS_OF).
+// (user 2026-11-14: "Có, làm luôn") removes the row of a student who never signed in, under the same lock and right, and
+// the account made when their page was opened before that (migration 075, repository.ts openListed) with everything done
+// for them; a student who signed in is never removed this way (their account is the class's member, CLASS_OF). An import
+// renames such an account with its row (the profile's name and the display name its first sign-in replaces).
 import type { PoolClient } from "pg";
 import type { DatabasePool } from "../db/pool.js";
 import { adminRoles, canManageAdvisors, type AppRole, type AuthenticatedUser } from "../auth/types.js";
@@ -14,7 +16,13 @@ import { STUDENT_CODE, planRoster, type PlannedStudent, type RosterImportPreview
 import { uniq } from "../text.js";
 
 type Db = Pick<DatabasePool, "query"> | PoolClient;
-const LOCK = "edupath:class-students";
+/** The lock of the class lists' changes; repository.ts openListed takes it too, before the accounts' lock. */
+export const CLASS_LIST_LOCK = "edupath:class-students";
+const LOCK = CLASS_LIST_LOCK;
+/** The lock of the accounts' changes and first sign-ins (accounts.ts, users/postgres-user-repository.ts). */
+const ACCOUNT_LOCK = "edupath:admin-account-management";
+/** An account made for a student of a class list before their first sign-in (u = users; migration 075, openListed). */
+const MADE_FOR_LISTED = "u.entra_object_id IS NULL AND u.username IS NULL AND u.is_student";
 
 export class PostgresRosterRepository {
   constructor(private readonly pool: DatabasePool) {}
@@ -41,9 +49,10 @@ export class PostgresRosterRepository {
     const emails = uniq(sheet.items.flatMap((item) => (item.email ? [item.email] : [])));
     const listed = await db.query<{ code: string; name: string; className: string; email: string | null }>(`SELECT student_code AS code,
         full_name AS name, class_name AS "className", email FROM ad_class_students WHERE student_code = ANY($1::text[])`, [codes]);
-    // Any account with the MSSV has signed in (a student's account is made at the first sign-in); its class as the admin
-    // portal shows it now (CLASS_OF: its class list row first, else its profile).
-    const accounts = await db.query<{ code: string; className: string }>(`SELECT p.student_code AS code, COALESCE(${CLASS_OF}, '') AS "className"
+    // The accounts with the MSSV and their class as the admin portal shows it now (CLASS_OF: its class list row first, else
+    // its profile); one made when the student's page was opened before their first sign-in (075) has not signed in.
+    const accounts = await db.query<{ code: string; className: string; signedIn: boolean }>(`SELECT p.student_code AS code,
+        COALESCE(${CLASS_OF}, '') AS "className", u.entra_object_id IS NOT NULL AS "signedIn"
       FROM student_profiles p JOIN users u ON u.id = p.user_id WHERE p.student_code = ANY($1::text[])`, [codes]);
     const owners = await db.query<{ email: string; code: string }>(`SELECT email, student_code AS code FROM ad_class_students WHERE email = ANY($1::text[])
       UNION ALL
@@ -59,7 +68,7 @@ export class PostgresRosterRepository {
     return {
       allowedClasses: await this.allowedClasses(db, actor, role),
       listed: new Map(listed.rows.map((row) => [row.code, { name: row.name, className: row.className, email: row.email }])),
-      accounts: new Map(accounts.rows.map((row) => [row.code, { className: row.className }])),
+      accounts: new Map(accounts.rows.map((row) => [row.code, { className: row.className, signedIn: row.signedIn }])),
       emailOwners,
       advisors: new Map(advisors.rows.map((row) => [row.className, row.name])),
     };
@@ -72,25 +81,32 @@ export class PostgresRosterRepository {
   }
 
   /**
-   * Removes a student who never signed in from their class list (the class must be one the account may import); answers
-   * the MSSV and the class for the log. Refused for a student with an account (signed in at least once).
+   * Removes a student who never signed in from their class list (the class must be one the account may import), with the
+   * account made for them when their page was opened (075) and all done there (account: true); answers the MSSV and the
+   * class for the log. Refused for a student who signed in at least once.
    */
-  async remove(actor: AuthenticatedUser, studentCode: string): Promise<{ studentCode: string; className: string }> {
+  async remove(actor: AuthenticatedUser, studentCode: string): Promise<{ studentCode: string; className: string; account: boolean }> {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [LOCK]);
+      // A first sign-in binds the account made for the student under the accounts' lock (users/postgres-user-repository.ts).
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [ACCOUNT_LOCK]);
       const role = await this.role(client, actor, true);
       const row = (await client.query<{ className: string }>(`SELECT class_name AS "className" FROM ad_class_students WHERE student_code = $1 FOR UPDATE`,
         [studentCode])).rows[0];
       if (!row) throw new AdvisorError("listed_student_not_found", 404);
       const allowed = await this.allowedClasses(client, actor, role);
       if (allowed && !allowed.has(row.className)) throw new AdvisorError("class_not_advised", 403);
-      const signedIn = await client.query("SELECT 1 FROM student_profiles WHERE student_code = $1", [studentCode]);
-      if (signedIn.rowCount) throw new AdvisorError("listed_student_signed_in", 409);
+      const account = (await client.query<{ id: string; made: boolean }>(`SELECT u.id, (${MADE_FOR_LISTED}) AS made
+        FROM student_profiles p JOIN users u ON u.id = p.user_id WHERE p.student_code = $1 FOR UPDATE OF u`, [studentCode])).rows[0];
+      if (account && !account.made) throw new AdvisorError("listed_student_signed_in", 409);
+      // Its profile, transcript, results and notifications go with it (ON DELETE CASCADE); it never signed in, so no
+      // sign-in history holds it.
+      if (account) await client.query(`DELETE FROM users u WHERE u.id = $1 AND ${MADE_FOR_LISTED}`, [account.id]);
       await client.query("DELETE FROM ad_class_students WHERE student_code = $1", [studentCode]);
       await client.query("COMMIT");
-      return { studentCode, className: row.className };
+      return { studentCode, className: row.className, account: Boolean(account) };
     } catch (error) { await client.query("ROLLBACK"); throw error; }
     finally { client.release(); }
   }
@@ -110,6 +126,16 @@ export class PostgresRosterRepository {
           ON CONFLICT (student_code) DO UPDATE SET full_name = EXCLUDED.full_name, class_name = EXCLUDED.class_name, email = EXCLUDED.email,
             updated_at = now(), updated_by = EXCLUDED.updated_by`,
         [writes.map((row) => row.studentCode), writes.map((row) => row.name), writes.map((row) => row.className), writes.map((row) => row.email), actor.userId]);
+        // An account made for a student before their first sign-in (075) is renamed with its row: the profile's name, which
+        // the lists show, and the display name (its class follows the row by itself, CLASS_OF). A sign-in names it anew.
+        const renamed = [writes.map((row) => row.studentCode), writes.map((row) => row.name), writes.map((row) => row.className)];
+        await client.query(`UPDATE student_profiles p SET full_name = w.name, updated_at = CURRENT_TIMESTAMP
+          FROM users u, unnest($1::text[], $2::text[], $3::text[]) AS w(code, name, class_name)
+          WHERE u.id = p.user_id AND p.student_code = w.code AND ${MADE_FOR_LISTED} AND p.full_name IS DISTINCT FROM w.name`, renamed);
+        await client.query(`UPDATE users u SET display_name = left(w.code || ' - ' || w.name || ' - ' || w.class_name, 200), updated_at = CURRENT_TIMESTAMP
+          FROM student_profiles p, unnest($1::text[], $2::text[], $3::text[]) AS w(code, name, class_name)
+          WHERE u.id = p.user_id AND p.student_code = w.code AND ${MADE_FOR_LISTED}
+            AND u.display_name IS DISTINCT FROM left(w.code || ' - ' || w.name || ' - ' || w.class_name, 200)`, renamed);
       }
       await client.query("COMMIT");
       const count = (status: PlannedStudent["status"]) => plan.filter((item) => item.status === status).length;

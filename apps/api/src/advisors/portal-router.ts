@@ -4,12 +4,14 @@
 // (AD-AST "QTV & CVHT"): GET /me, /classes, /students, /permissions. Opening a student's page (POST /students/:id/open)
 // checks the student again, is logged (kind 'advisor') and answers the link of the student portal tab, where
 // advisors/access.ts checks every request once more. /roster imports the class lists (danh sách lớp, roster-router.ts,
-// migration 065): the students of a class before they sign in, listed with the others as "Chưa đăng nhập".
+// migration 065): the students of a class before they sign in, listed with the others as "Chưa đăng nhập". Such a student
+// is opened by the MSSV (:id), which makes their account first (user 2026-12-16, migration 075, repository.ts openListed).
 import { Router, type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import type { DatabasePool } from "../db/pool.js";
 import { requireAdminAccess } from "../middleware/authorization.js";
 import { classCode } from "./class-code.js";
+import { STUDENT_CODE, cleanStudentCode } from "./roster.js";
 import { ADVISOR_PERMISSIONS } from "./permissions.js";
 import { ADVISED_STUDENT_STATUSES, AdvisorError } from "./model.js";
 import { PostgresAdvisorRepository, type AdvisorRepository } from "./repository.js";
@@ -56,10 +58,14 @@ export function createAdvisorPortalRouter(pool: DatabasePool | undefined, webOri
     res.json(ADVISOR_PERMISSIONS);
   });
   if (roster) router.use("/roster", createRosterRouter(roster));
+  // :id is the student's account, or the MSSV of a student of a class list without one (075).
   router.post("/students/:id/open", async (req, res) => {
+    const path = req.originalUrl.split("?")[0] ?? "";
     const id = z.guid().safeParse(req.params.id);
-    if (!id.success) throw new AdvisorError("student_not_advised", 403);
-    res.json(await repository!.open(req.session.user!, id.data, req.originalUrl.split("?")[0] ?? ""));
+    if (id.success) { res.json(await repository!.open(req.session.user!, id.data, path)); return; }
+    const code = cleanStudentCode(String(req.params.id ?? ""));
+    if (!STUDENT_CODE.test(code)) throw new AdvisorError("student_not_advised", 403);
+    res.json(await repository!.openListed(req.session.user!, code, path));
   });
 
   const errors: ErrorRequestHandler = (error, _req, res, next) => {

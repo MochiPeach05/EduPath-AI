@@ -27,6 +27,7 @@ function setup(role: AppRole | null = "admin") {
     apply: vi.fn().mockResolvedValue({ added: 1, updated: 0, unchanged: 0, skipped: 0 }),
     me: vi.fn().mockResolvedValue({ classes: 2, canManageAdvisors: false, scope: "own" }), classes: vi.fn().mockResolvedValue([]),
     students: vi.fn().mockResolvedValue({ items: [], total: 0 }), open: vi.fn().mockResolvedValue({ url: `/dashboard?sv=${id}#overview` }),
+    openListed: vi.fn().mockResolvedValue({ url: `/dashboard?sv=${id}#overview` }),
   } satisfies Record<keyof AdvisorRepository, unknown>;
   const app = express(); app.use(express.json());
   app.use((req, _res, next) => { req.session = { user: role ? { ...actor, role } : undefined } as typeof req.session; next(); });
@@ -239,6 +240,18 @@ describe("advisor portal router", () => {
     await request(app).post("/portal/students/nope/open").set("Origin", origin).expect(403, { error: "student_not_advised" });
   });
 
+  it("opens a student of a class list who has no account by the MSSV, in upper case (user 2026-12-16, migration 075)", async () => {
+    const { app, repository } = setup("advisor");
+    await request(app).post("/portal/students/237480201is999/open").expect(403, { error: "invalid_origin" });
+    expect((await request(app).post("/portal/students/237480201is999/open").set("Origin", origin).expect(200)).body).toEqual({ url: `/dashboard?sv=${id}#overview` });
+    expect(repository.openListed).toHaveBeenCalledWith(expect.objectContaining({ role: "advisor" }), "237480201IS999", "/portal/students/237480201is999/open");
+    await request(app).post("/portal/students/2374802019001/open").set("Origin", origin).expect(200);
+    expect(repository.openListed).toHaveBeenLastCalledWith(expect.anything(), "2374802019001", "/portal/students/2374802019001/open");
+    expect(repository.open).not.toHaveBeenCalled();
+    repository.openListed.mockRejectedValue(new AdvisorError("listed_student_not_found", 404));
+    await request(app).post("/portal/students/2374802019002/open").set("Origin", origin).expect(404, { error: "listed_student_not_found" });
+  });
+
   it.each(["admin", "faculty_board"] as const)("serves %s the same routes, for every student", async (role) => {
     const { app, repository } = setup(role);
     repository.me.mockResolvedValue({ classes: 0, canManageAdvisors: true, scope: "all" });
@@ -317,5 +330,69 @@ describe("advisor portal repository: whose students an account sees (QTV & CVHT)
     expect(advisorRepo.query.mock.calls.some(([sql]) => sql.includes("INSERT INTO ad_audit_log"))).toBe(false);
     const none = repository();
     await expect(none.repo.open(as("admin"), id, "/x")).rejects.toMatchObject({ code: "student_not_advised" });
+  });
+});
+
+describe("advisor portal repository: a student of a class list who never signed in (user 2026-12-16, migration 075)", () => {
+  const code = "2374802019001";
+  const listed = { name: "Sinh Viên Thử", className: "71K29CNTT99" };
+  /** The database as openListed and open read it; every statement is kept in order. */
+  function database(state: { listed?: typeof listed | null; account?: string | null; advises?: boolean } = {}) {
+    const statements: { sql: string; values: unknown[] }[] = [];
+    const query = vi.fn(async (sql: string, values: unknown[] = []) => {
+      statements.push({ sql, values });
+      if (sql.startsWith("SELECT 1 FROM users WHERE id = $1")) return { rowCount: 1, rows: [{}] };
+      if (sql.includes("FROM ad_class_students WHERE student_code = $1 FOR UPDATE")) return { rows: state.listed === null ? [] : [state.listed ?? listed] };
+      if (sql.includes("FROM ad_advisor_classes WHERE advisor_user_id = $1 AND class_name = $2")) return { rowCount: state.advises ? 1 : 0, rows: [] };
+      if (sql.includes("SELECT user_id AS id FROM student_profiles")) return { rows: state.account ? [{ id: state.account }] : [] };
+      // advisedStudent: the account just made (or found) is a student of the class, as the database would answer.
+      if (sql.includes("JOIN ad_advisor_classes c ON") || sql.includes("LEFT JOIN student_profiles p ON p.user_id=u.id")) {
+        return { rows: [{ id: values[0], tenant: "tenant", object_id: null, display_name: `${code} - ${listed.name} - ${listed.className}`, email: null, username: null,
+          auth_version: 0, student_code: code, full_name: listed.name, class_name: listed.className, actor_name: "Cố vấn" }] };
+      }
+      return { rowCount: 1, rows: [] };
+    });
+    const release = vi.fn();
+    const pool = { query, connect: vi.fn(async () => ({ query, release })) };
+    return { repo: new PostgresAdvisorRepository(pool as never, new Set(["vlu.edu.vn"])), statements, release };
+  }
+  const as = (role: AppRole) => ({ ...actor, role });
+
+  it("makes the student's account from their class list row, without an email or a sign-in name, logs it and opens the page", async () => {
+    const { repo, statements, release } = database();
+    const { url } = await repo.openListed(as("admin"), code, "/api/admin/advisor-portal/students/2374802019001/open");
+    const insert = statements.find(({ sql }) => sql.includes("INSERT INTO users"))!;
+    expect(insert.sql).toContain("VALUES ($1, $2, NULL, NULL, $3, NULL, NULL, 'student', NULL, TRUE, NULL, NULL)");
+    const userId = insert.values[0] as string;
+    expect(insert.values).toEqual([userId, "tenant", "2374802019001 - Sinh Viên Thử - 71K29CNTT99"]);
+    expect(url).toBe(`/dashboard?sv=${userId}#overview`);
+    const profile = statements.find(({ sql }) => sql.includes("INSERT INTO student_profiles"))!;
+    expect(profile.values).toEqual([userId, code, "Sinh Viên Thử", "71K29CNTT99"]);
+    // The class lists' lock before the accounts' lock, as the removal of a class list row takes them (roster-repository.ts).
+    expect(statements.filter(({ sql }) => sql.includes("pg_advisory_xact_lock")).map(({ values }) => values[0]))
+      .toEqual(["edupath:class-students", "edupath:admin-account-management"]);
+    expect(statements.findIndex(({ sql }) => sql === "COMMIT")).toBeLessThan(statements.findIndex(({ sql }) => sql.includes("INSERT INTO ad_audit_log")));
+    const audits = statements.filter(({ sql }) => sql.includes("INSERT INTO ad_audit_log")).map(({ values }) => values.slice(4, 9));
+    expect(audits).toEqual([
+      ["advisor", "Tạo hồ sơ cho sinh viên chưa đăng nhập", "2374802019001 – Sinh Viên Thử (lớp 71K29CNTT99)", "student", userId],
+      ["advisor", "Mở trang sinh viên", "2374802019001 – Sinh Viên Thử (lớp 71K29CNTT99)", "student", userId],
+    ]);
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it("opens the account a student has by then, and makes none", async () => {
+    const { repo, statements } = database({ account: id, advises: true });
+    expect(await repo.openListed(as("advisor"), code, "/x")).toEqual({ url: `/dashboard?sv=${id}#overview` });
+    expect(statements.some(({ sql }) => sql.includes("INSERT INTO users"))).toBe(false);
+    expect(statements.filter(({ sql }) => sql.includes("INSERT INTO ad_audit_log"))).toHaveLength(1);
+  });
+
+  it("refuses a student of a class the advisor does not advise and a student no longer in a class list", async () => {
+    const other = database({ advises: false });
+    await expect(other.repo.openListed(as("advisor"), code, "/x")).rejects.toMatchObject({ code: "student_not_advised", status: 403 });
+    expect(other.statements.some(({ sql }) => sql.includes("INSERT INTO users"))).toBe(false);
+    expect(other.statements.at(-1)?.sql).toBe("ROLLBACK");
+    const gone = database({ listed: null });
+    await expect(gone.repo.openListed(as("admin"), code, "/x")).rejects.toMatchObject({ code: "listed_student_not_found", status: 404 });
   });
 });

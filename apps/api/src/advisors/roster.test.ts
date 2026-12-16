@@ -372,7 +372,7 @@ describe("planning an import", () => {
   it("shows a student of another class as a change, naming that class's advisor, and moves them", () => {
     const { preview, plan } = planRoster("ds.xlsx", sheetOf([{ studentCode: "2374802010990" }, { studentCode: "2374802010991" }, { studentCode: "2374802010992" }]), lookups({
       listed: new Map([["2374802010990", { name: "Sinh Viên 0", className: "71K29CNTT98", email: null }]]),
-      accounts: new Map([["2374802010991", { className: "71K29CNTT98" }], ["2374802010992", { className: "71K29CNTT99" }]]),
+      accounts: new Map([["2374802010991", { className: "71K29CNTT98", signedIn: true }], ["2374802010992", { className: "71K29CNTT99", signedIn: true }]]),
     }));
     expect(preview.items.map((item) => [item.status, item.signedIn, item.changes])).toEqual([
       ["update", false, ["Chuyển từ lớp 71K29CNTT98 (cố vấn Trần Thử Một) sang lớp 71K29CNTT99"]],
@@ -382,6 +382,16 @@ describe("planning an import", () => {
     ]);
     expect(plan.map((item) => item.write?.className ?? null)).toEqual(["71K29CNTT99", "71K29CNTT99", null]);
     expect(preview.summary).toMatchObject({ update: 2, unchanged: 1, moved: 2, signedIn: 2 });
+  });
+
+  it("does not count as signed in a student whose account was made when their page was opened before that (075)", () => {
+    const { preview, plan } = planRoster("ds.xlsx", sheetOf([{ studentCode: "2374802010990", name: "Sinh Viên Đổi Tên" }]), lookups({
+      listed: new Map([["2374802010990", { name: "Sinh Viên 0", className: "71K29CNTT99", email: null }]]),
+      accounts: new Map([["2374802010990", { className: "71K29CNTT99", signedIn: false }]]),
+    }));
+    expect(preview.items.map((item) => [item.status, item.signedIn, item.changes])).toEqual([["update", false, ["Đổi họ và tên: Sinh Viên 0 → Sinh Viên Đổi Tên"]]]);
+    expect(preview.summary.signedIn).toBe(0);
+    expect(plan[0]!.write).toMatchObject({ studentCode: "2374802010990", name: "Sinh Viên Đổi Tên" });
   });
 
   it("keeps the stored email when the file has none and never stores another student's email", () => {

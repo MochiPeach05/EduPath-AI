@@ -108,10 +108,14 @@ function Step({ done, label }: { done: boolean; label: string }) {
   </span>;
 }
 
+/** What opens a student's page: their account, else the MSSV of their class list row (the API makes the account, 075). */
+export const studentPageKey = (student: Pick<AdvisedStudentRow, "userId" | "studentCode">) => student.userId ?? student.studentCode;
+
 /**
- * One page of the students (AD-AST-02…06; exported for its test): "Xem chi tiết" opens the student's own page. A student of
- * a class list who never signed in has no page yet: their row says so (Chưa đăng nhập), with the school email of the list,
- * and its ⋮ menu removes them from the list (onRemove; the API checks the class and that they never signed in).
+ * One page of the students (AD-AST-02…06; exported for its test): "Xem chi tiết" opens the student's own page, also of a
+ * student of a class list who never signed in (user 2026-12-16: "CVHT hay Quản trị viên vẫn có quyền thao tác như các bạn
+ * sinh viên khác dù sinh viên đã đăng nhập hay chưa"). Such a row says Chưa đăng nhập, with the school email of the list,
+ * and its ⋮ menu removes the student from the list (onRemove; the API checks the class and that they never signed in).
  */
 export function StudentTable({ students, page, sortHeader, opening, onOpen, onRemove }: {
   students: readonly AdvisedStudentRow[]; page: number; sortHeader: ReturnType<typeof useTableSort>["sortHeader"]; opening: string | null;
@@ -121,26 +125,28 @@ export function StudentTable({ students, page, sortHeader, opening, onOpen, onRe
     <thead><tr>{sortHeader("STT", "stt", "cm-stt")}{sortHeader("Sinh viên", "name")}{sortHeader("Lớp", "className")}{sortHeader("Chuyên ngành", "specialty")}
       {sortHeader("Vị trí mục tiêu", "targetCareer")}{sortHeader("Bảng điểm", "hasTranscript")}{sortHeader("Đánh giá năng lực", "assessed")}
       {sortHeader("Khảo sát", "surveyDone")}{sortHeader("Lộ trình AI", "roadmap")}<th scope="col">Thao tác</th></tr></thead>
-    <tbody>{students.map((student, index) => <tr key={student.userId ?? `list-${student.studentCode}`} className={student.userId ? undefined : "av-row-listed"}>
-      <td className="cm-stt">{student.stt ?? (page - 1) * 10 + index + 1}</td>
-      <td><strong>{student.name}</strong><small>{student.studentCode ? `MSSV ${student.studentCode}` : "Chưa có MSSV"}</small>
-        {!student.userId && <>{student.email && <small>{student.email}</small>}<span className="am-state av-state am-not-signed-in av-listed-state">Chưa đăng nhập</span></>}</td>
-      <td className="av-class-code">{student.className}{student.cohort && <small>{student.cohort}</small>}</td>
-      {student.userId ? <>
+    <tbody>{students.map((student, index) => {
+      const key = studentPageKey(student);
+      return <tr key={student.userId ?? `list-${student.studentCode}`} className={student.signedIn ? undefined : "av-row-listed"}>
+        <td className="cm-stt">{student.stt ?? (page - 1) * 10 + index + 1}</td>
+        <td><strong>{student.name}</strong><small>{student.studentCode ? `MSSV ${student.studentCode}` : "Chưa có MSSV"}</small>
+          {!student.signedIn && <>{student.email && <small>{student.email}</small>}<span className="am-state av-state am-not-signed-in av-listed-state">Chưa đăng nhập</span></>}</td>
+        <td className="av-class-code">{student.className}{student.cohort && <small>{student.cohort}</small>}</td>
         <td>{student.specialty ?? <span className="career-empty">Chưa chọn</span>}</td>
         <td>{student.targetCareer ?? <span className="career-empty">Chưa chọn</span>}</td>
         <td><Step done={student.hasTranscript} label="Bảng điểm" /></td>
         <td><Step done={student.assessed} label="Đánh giá năng lực" /></td>
         <td><Step done={student.surveyDone} label="Khảo sát nhanh" /></td>
         <td><Step done={student.roadmap} label="Lộ trình AI" /></td>
-      </> : <td colSpan={6} className="av-listed-note">Chưa có hồ sơ: sinh viên có trong danh sách lớp nhưng chưa đăng nhập EduPath AI.</td>}
-      <td>{student.userId ? <button type="button" className="am-primary av-open" disabled={opening !== null} onClick={() => onOpen(student)}>
-        <Icon name="eye" /> {opening === student.userId ? "Đang mở…" : "Xem chi tiết"}</button>
-        : onRemove ? <ActionMenu label={`Thao tác với sinh viên ${student.name}`} items={[
-          { key: "remove", icon: "trash", label: "Xóa khỏi danh sách lớp", danger: true, onSelect: () => onRemove(student) },
-        ]} note="Sinh viên chưa đăng nhập nên chưa có trang để xem." />
-          : <span className="career-empty" title="Sinh viên chưa đăng nhập nên chưa có trang để xem">Chưa có trang</span>}</td>
-    </tr>)}</tbody>
+        <td><div className="av-row-actions">
+          {key && <button type="button" className="am-primary av-open" disabled={opening !== null} onClick={() => onOpen(student)}>
+            <Icon name="eye" /> {opening === key ? "Đang mở…" : "Xem chi tiết"}</button>}
+          {!student.signedIn && student.studentCode && onRemove && <ActionMenu label={`Thao tác với sinh viên ${student.name}`} items={[
+            { key: "remove", icon: "trash", label: "Xóa khỏi danh sách lớp", danger: true, onSelect: () => onRemove(student) },
+          ]} />}
+        </div></td>
+      </tr>;
+    })}</tbody>
   </table></div>;
 }
 
@@ -180,16 +186,21 @@ function StudentManagement({ scope }: { scope: StudentScope }) {
     setDraft(withClass(draft, className));
     studentsPanel.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+  // A student of a class list without an account is opened by the MSSV: the API makes their account first (075), so the
+  // list is read again and their row gets it.
   const open = async (student: AdvisedStudentRow) => {
-    const userId = student.userId;
-    if (!userId) return;
-    setOpening(userId); setOpenError(""); setBlocked(null);
+    const key = studentPageKey(student);
+    if (!key) return;
+    setOpening(key); setOpenError(""); setBlocked(null);
     try {
-      const url = await openStudentPage(() => advisorRequest<{ url: string }>(`${ADVISOR_PORTAL_API}/students/${encodeURIComponent(userId)}/open`,
+      const url = await openStudentPage(() => advisorRequest<{ url: string }>(`${ADVISOR_PORTAL_API}/students/${encodeURIComponent(key)}/open`,
         { method: "POST", body: "{}" }));
       if (url) setBlocked({ url, name: student.name });
     } catch (failure) { setOpenError((failure as Error).message); }
-    finally { setOpening(null); }
+    finally {
+      setOpening(null);
+      if (!student.userId) setRevision((value) => value + 1);
+    }
   };
   const filtered = Boolean(filters.q || filters.class || filters.status !== "all");
   return <>
@@ -223,7 +234,7 @@ function StudentManagement({ scope }: { scope: StudentScope }) {
         <div>
           <h2 id="av-students-title">{text.students}{students.data && <span className="am-count">{students.data.total}</span>}</h2>
           <p>Ở trang sinh viên, bạn xem được các mục sinh viên đã cung cấp, có thể import bảng điểm, chọn chuyên ngành và vị trí nghề nghiệp mục tiêu, sửa Kế hoạch học kỳ, làm Khảo sát định hướng, chạy Đánh giá năng lực, Lộ trình AI và hỏi Trợ lý AI thay sinh viên. Mỗi việc làm thay được ghi vào Nhật ký thao tác và báo cho sinh viên.
-            Sinh viên có trong danh sách lớp nhưng chưa đăng nhập hiện “Chưa đăng nhập”; khi sinh viên đăng nhập lần đầu bằng tài khoản Microsoft của trường, tài khoản được ghép với dòng đó theo MSSV.</p>
+            Sinh viên có trong danh sách lớp nhưng chưa đăng nhập hiện “Chưa đăng nhập”; bạn vẫn mở trang và làm thay được như với sinh viên khác. Khi sinh viên đăng nhập lần đầu bằng tài khoản Microsoft của trường, tài khoản được ghép theo MSSV và sinh viên thấy mọi việc đã làm thay.</p>
         </div>
       </div>
       <CheckedForm className="cm-filters av-student-filters" onSubmit={(event) => { event.preventDefault(); flush(); }}>

@@ -109,21 +109,25 @@ describe("Import danh sách sinh viên: the dialog (reviewer note 2026-11-14)", 
 });
 
 describe("Quản lý sinh viên: students of a class list who never signed in", () => {
-  it("lists them as Chưa đăng nhập, with their email and no page to open", () => {
+  it("lists them as Chưa đăng nhập, with their email, their steps and Xem chi tiết like any student (user 2026-12-16)", () => {
     const html = renderToStaticMarkup(<Students students={[
       { stt: 1, userId: null, signedIn: false, email: "an.2374802010991@vanlanguni.vn", studentCode: "2374802010991", name: "Nguyễn Văn An", className: "71K29CNTT99",
         cohort: "K29", specialty: null, targetCareer: null, hasTranscript: false, assessed: false, surveyDone: false, roadmap: false, lastLoginAt: null },
-      { stt: 2, userId: "s2", signedIn: true, email: null, studentCode: "2374802010994", name: "Sinh viên Thử nghiệm", className: "71K29CNTT99", cohort: "K29",
+      // A page already opened for them: an account made then (075), still Chưa đăng nhập, with what was done for them.
+      { stt: 2, userId: "s3", signedIn: false, email: null, studentCode: "2374802010992", name: "Trần Thị Bình", className: "71K29CNTT99",
+        cohort: "K29", specialty: "Công nghệ phần mềm", targetCareer: null, hasTranscript: true, assessed: false, surveyDone: false, roadmap: false, lastLoginAt: null },
+      { stt: 3, userId: "s2", signedIn: true, email: null, studentCode: "2374802010994", name: "Sinh viên Thử nghiệm", className: "71K29CNTT99", cohort: "K29",
         specialty: "Công nghệ phần mềm", targetCareer: null, hasTranscript: true, assessed: true, surveyDone: false, roadmap: false, lastLoginAt: null },
     ]} />);
-    expect(html).toContain('<tr class="av-row-listed">');
-    expect(html).toContain('<span class="am-state av-state am-not-signed-in av-listed-state">Chưa đăng nhập</span>');
+    expect(html.match(/<tr class="av-row-listed">/g)).toHaveLength(2);
+    expect(html.match(/<span class="am-state av-state am-not-signed-in av-listed-state">Chưa đăng nhập<\/span>/g)).toHaveLength(2);
     expect(html).toContain("<small>an.2374802010991@vanlanguni.vn</small>");
-    expect(html).toContain('<td colSpan="6" class="av-listed-note">Chưa có hồ sơ: sinh viên có trong danh sách lớp nhưng chưa đăng nhập EduPath AI.</td>');
-    expect(html).toContain("Chưa có trang");
-    // The student who signed in keeps their steps and Xem chi tiết.
-    expect(html.match(/Xem chi tiết<\/button>/g)).toHaveLength(1);
-    expect(html.match(/<tr/g)).toHaveLength(3);
+    expect(html).not.toContain("Chưa có hồ sơ");
+    expect(html).not.toContain("Chưa có trang");
+    // Every student has their steps and Xem chi tiết.
+    expect(html.match(/Xem chi tiết<\/button>/g)).toHaveLength(3);
+    expect(html.match(/title="Bảng điểm: đã có"/g)).toHaveLength(2);
+    expect(html.match(/<tr/g)).toHaveLength(4);
   });
 
   it("asks before removing one from the class list, naming the student, the MSSV and the class", () => {
@@ -133,11 +137,19 @@ describe("Quản lý sinh viên: students of a class list who never signed in", 
     expect(html).toContain("Xóa khỏi danh sách lớp");
     expect(html).toContain("<strong>Nguyễn Văn Thử</strong>");
     expect(html).toContain("MSSV 2374802019001 · lớp 71K29CNTT99.");
+    expect(html).toContain("xóa thì sinh viên không còn trong danh sách của lớp 71K29CNTT99. Nếu sau này");
     expect(html).toContain("Xác nhận xóa</button>");
     expect(html).toContain("Hủy</button>");
     expect(rosterStudentUrl("2374802019001")).toBe("/api/admin/advisor-portal/roster/students/2374802019001");
     expect(rosterRemovedText({ name: "Nguyễn Văn Thử", studentCode: "2374802019001", className: "71K29CNTT99" }))
       .toBe("Đã xóa Nguyễn Văn Thử (MSSV 2374802019001) khỏi danh sách lớp 71K29CNTT99.");
+  });
+
+  it("says that removing a student whose page was opened deletes what was done for them too (075)", () => {
+    const html = renderToStaticMarkup(<RosterRemoveDialog close={() => undefined} removed={() => undefined} student={{ stt: 1, userId: "s3", signedIn: false,
+      email: null, studentCode: "2374802019001", name: "Nguyễn Văn Thử", className: "71K29CNTT99", cohort: "K29", specialty: null, targetCareer: null,
+      hasTranscript: true, assessed: false, surveyDone: false, roadmap: false, lastLoginAt: null }} />);
+    expect(html).toContain("xóa thì sinh viên không còn trong danh sách của lớp 71K29CNTT99, và hồ sơ đã tạo cho sinh viên cùng mọi việc đã làm thay (bảng điểm, đánh giá năng lực, Lộ trình AI…) cũng bị xóa.");
   });
 
   it("filters them with Chưa đăng nhập EduPath AI, right after every student", () => {

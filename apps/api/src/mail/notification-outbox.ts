@@ -11,7 +11,10 @@ import { EMAIL_RETENTION_DAYS, RECIPIENT_ADDRESS } from "./outbox.js";
 
 type Db = Pick<DatabasePool, "query"> | Pick<PoolClient, "query">;
 
-/** Queues the email of the notifications just written (their ids) whose kind's email is on, while a sender is named. */
+/**
+ * Queues the email of the notifications just written (their ids) whose kind's email is on, while a sender is named; never
+ * for an account made before the student's first sign-in (migration 075): no email reaches a student before that.
+ */
 export async function queueNotificationEmails(db: Db, notificationIds: readonly string[]): Promise<number> {
   if (!notificationIds.length) return 0;
   const result = await db.query(
@@ -19,7 +22,7 @@ export async function queueNotificationEmails(db: Db, notificationIds: readonly 
       SELECT gen_random_uuid(),n.id,n.user_id,n.kind,m.sender_id,r.address,CASE WHEN r.address IS NULL THEN 'no_address' ELSE 'pending' END
       FROM stu_notifications n JOIN users u ON u.id=n.user_id CROSS JOIN ad_notification_mail m
         CROSS JOIN LATERAL (SELECT ${RECIPIENT_ADDRESS} AS address) r
-      WHERE n.id=ANY($1::uuid[]) AND m.sender_id IS NOT NULL AND ${kindEmailed("n.kind")}
+      WHERE n.id=ANY($1::uuid[]) AND m.sender_id IS NOT NULL AND u.entra_object_id IS NOT NULL AND ${kindEmailed("n.kind")}
       ON CONFLICT (notification_id) DO NOTHING`, [notificationIds]);
   return result.rowCount ?? 0;
 }

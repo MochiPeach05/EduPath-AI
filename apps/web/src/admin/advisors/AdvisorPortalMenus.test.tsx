@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ClassTable, StudentTable } from "./AdvisorPortal";
+import { ClassTable, StudentTable, studentPageKey } from "./AdvisorPortal";
 import { useTableSort } from "../common/table-sort";
 import type { AdvisedStudentRow, AdvisorClass } from "../../shared/advisor-types";
 
@@ -41,7 +41,7 @@ describe("Quản lý sinh viên: the ⋮ menu of a class (reviewer note 2026-11-
     for (const menu of menus) expect(menu.items.map((item) => item.label)).toEqual(["Xem danh sách sinh viên"]);
   });
 
-  it("gives a student of a class list who never signed in a ⋮ menu that removes them; a student who signed in keeps Xem chi tiết", () => {
+  it("gives a student of a class list who never signed in Xem chi tiết and a ⋮ menu that removes them; a student who signed in only Xem chi tiết", () => {
     const listed: AdvisedStudentRow = { stt: 1, userId: null, signedIn: false, email: null, studentCode: "2374802019001", name: "Nguyễn Văn Thử", className: "71K29CNTT99",
       cohort: "K29", specialty: null, targetCareer: null, hasTranscript: false, assessed: false, surveyDone: false, roadmap: false, lastLoginAt: null };
     const account: AdvisedStudentRow = { ...listed, stt: 2, userId: "s2", signedIn: true, studentCode: "2374802010994", name: "Sinh Viên Đã Vào" };
@@ -52,9 +52,25 @@ describe("Quản lý sinh viên: the ⋮ menu of a class (reviewer note 2026-11-
     }
     const html = renderToStaticMarkup(<Students />);
     expect(menus.map((menu) => [menu.label, menu.items.map((item) => item.label)])).toEqual([["Thao tác với sinh viên Nguyễn Văn Thử", ["Xóa khỏi danh sách lớp"]]]);
-    expect(html.match(/Xem chi tiết<\/button>/g)).toHaveLength(1);
+    // Both open their page (user 2026-12-16): the one without an account by the MSSV (studentPageKey, migration 075).
+    expect(html.match(/Xem chi tiết<\/button>/g)).toHaveLength(2);
+    expect(html.match(/<div class="av-row-actions">/g)).toHaveLength(2);
+    expect([listed, account].map(studentPageKey)).toEqual(["2374802019001", "s2"]);
     menus[0]!.items[0]!.onSelect();
     expect(onRemove).toHaveBeenCalledWith(listed);
+  });
+
+  it("marks the row of a student without an account as opening, by their MSSV", () => {
+    const listed: AdvisedStudentRow = { stt: 1, userId: null, signedIn: false, email: null, studentCode: "237480201IS999", name: "Sinh Viên Quốc Tế", className: "71K29CNTT99",
+      cohort: "K29", specialty: null, targetCareer: null, hasTranscript: false, assessed: false, surveyDone: false, roadmap: false, lastLoginAt: null };
+    function Students() {
+      const { sortHeader } = useTableSort();
+      return <StudentTable students={[listed]} page={1} sortHeader={sortHeader} opening="237480201IS999" onOpen={() => undefined} />;
+    }
+    const html = renderToStaticMarkup(<Students />);
+    // Opening it: the button of its row says so; no ⋮ menu without onRemove.
+    expect(html).toContain("Đang mở…</button>");
+    expect(menus).toHaveLength(0);
   });
 
   it("Import danh sách sinh viên opens the import of its row's class", () => {

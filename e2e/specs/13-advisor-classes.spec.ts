@@ -2,7 +2,7 @@
 // mở trang của sinh viên ở thẻ mới và làm thay sinh viên (import bảng điểm, Đánh giá năng lực, Lộ trình AI) trong phạm vi
 // được cấp quyền. Cố vấn cvht phụ trách lớp 71K29CNTT99 (sv_moi, sv_k29, sv_khoa); quản trị viên thấy mọi lớp. Làm thay chỉ
 // trên sv_moi (chưa có bảng điểm); danh sách lớp import thử (MSSV 23748020109xx) được xóa ở cuối.
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { bodyRows, personName, workbookFromTemplate } from "../support/admin-people.js";
 import { account, apiAs, expect, fixtureFile, openAdmin, shot, signedInAs, test, type AccountKey } from "../support/fixtures.js";
@@ -227,6 +227,56 @@ test("AD-AST-06 · Truy cập trang sinh viên thuộc lớp phụ trách", asyn
   await banner.getByRole("button", { name: "Đóng trang sinh viên" }).click();
   await expect.poll(() => tab.isClosed() || tab.url().includes("/quantri/")).toBeTruthy();
   if (!tab.isClosed()) await tab.close();
+});
+
+test("AD-AST-06 · Truy cập trang sinh viên chưa đăng nhập EduPath AI (có trong danh sách lớp)", async ({ page }) => {
+  // Người dùng 2026-12-16: "CVHT hay Quản trị viên vẫn có quyền thao tác như các bạn sinh viên khác dù sinh viên đã đăng
+  // nhập hay chưa". Lần đầu Xem chi tiết tạo hồ sơ của sinh viên từ dòng trong danh sách lớp (migration 075).
+  const row = ROSTER[0]!;
+  const imported = await page.request.post("/api/admin/advisor-portal/roster/import", {
+    headers: { ...WRITE_HEADERS, "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "x-filename": `DanhSach-${CLASS}.xls` },
+    data: readFileSync(schoolList(`DanhSachChuaDangNhap${CLASS}.xls`, [row])),
+  });
+  expect(imported.status()).toBe(200);
+  expect((await imported.json()).added).toBe(1);
+  await openAdmin(page, "quan-ly-sinh-vien");
+  await studentsRegion(page).getByRole("searchbox", { name: "Tìm sinh viên" }).fill(row.code);
+  const line = studentRows(page).filter({ hasText: row.code });
+  await expect(line).toHaveCount(1);
+  await expect(line).toContainText("Chưa đăng nhập");
+  await expect(line.getByRole("button", { name: `Thao tác với sinh viên ${row.name}` })).toBeVisible();
+  await shot(page, "AD-AST-06-chua-dang-nhap-xem-chi-tiet");
+  const popup = page.waitForEvent("popup");
+  await line.getByRole("button", { name: "Xem chi tiết" }).click();
+  const tab = await popup;
+  await tab.waitForURL(/\/dashboard/);
+  const banner = tab.getByRole("region", { name: "Chế độ làm việc với trang sinh viên" });
+  await expect(banner).toContainText(`${row.code} · lớp ${CLASS} với tư cách cố vấn học tập`);
+  await expect(tab.getByRole("heading", { name: "Tổng quan", level: 1 })).toBeVisible();
+  await tab.waitForLoadState("networkidle").catch(() => {});
+  await shot(tab, "AD-AST-06-trang-sinh-vien-chua-dang-nhap");
+  // Hồ sơ vừa tạo: vẫn "Chưa đăng nhập", cố vấn làm thay được như với sinh viên khác (ở đây: chọn chuyên ngành).
+  const made = (await advisedStudents(page.request, { q: row.code })).items;
+  expect(made).toHaveLength(1);
+  expect(made[0]).toMatchObject({ studentCode: row.code, signedIn: false, className: CLASS });
+  expect(made[0]!.userId).toBeTruthy();
+  const chosen = await page.request.patch("/api/student/profile", { headers: { [ADVISOR_HEADER]: made[0]!.userId!, ...WRITE_HEADERS }, data: { specialty: "CNPM" } });
+  expect(chosen.status()).toBe(200);
+  expect((await advisedStudents(page.request, { q: row.code })).items[0]).toMatchObject({ signedIn: false, specialty: "Công nghệ phần mềm" });
+  await tab.close();
+  // Xóa khỏi danh sách lớp: hồ sơ đã tạo và mọi việc đã làm thay cũng bị xóa.
+  await page.reload();
+  await studentsRegion(page).getByRole("searchbox", { name: "Tìm sinh viên" }).fill(row.code);
+  await expect(line).toContainText("Công nghệ phần mềm");
+  await line.getByRole("button", { name: `Thao tác với sinh viên ${row.name}` }).click();
+  await page.getByRole("menuitem", { name: "Xóa khỏi danh sách lớp" }).click();
+  const remove = page.getByRole("dialog", { name: "Xóa khỏi danh sách lớp" });
+  await expect(remove).toContainText("hồ sơ đã tạo cho sinh viên cùng mọi việc đã làm thay");
+  await shot(page, "AD-AST-06-xoa-sinh-vien-chua-dang-nhap");
+  await remove.getByRole("button", { name: "Xác nhận xóa" }).click();
+  await expect(remove).toBeHidden();
+  await expect(line).toHaveCount(0);
+  expect((await advisedStudents(page.request, { q: row.code })).total).toBe(0);
 });
 
 test("AD-AST-07 · Xem toàn bộ thông tin sinh viên thuộc lớp phụ trách", async ({ page }) => {

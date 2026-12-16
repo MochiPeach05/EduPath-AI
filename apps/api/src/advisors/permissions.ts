@@ -1,7 +1,8 @@
 // What a cố vấn học tập may see and do (AD-AST-09, "Xem danh sách các thao tác được cấp quyền cho cố vấn học tập"; user
 // 2026-11-03; the specialty, the target vị trí nghề nghiệp, Kế hoạch học kỳ and Khảo sát định hướng since 2026-11-10). The
 // page Quyền cố vấn shows this list as it is; the checks themselves live in access.ts (ACTING_ACTIONS, advisorReadOnly) and in the routers, and the privacy
-// policy (2026-11-03, 2026-11-10) says the same in its own words. Since the user's "Quản lý sinh viên" (2026-11-03: AD-AST
+// policy (2026-11-03, 2026-11-10) says the same in its own words. Since 2026-12-16 (migration 075) the students of a class
+// list who never signed in are acted for as any other. Since the user's "Quản lý sinh viên" (2026-11-03: AD-AST
 // "QTV & CVHT") the same rules hold for admins and Ban chủ nhiệm khoa, for every student instead of the advisor's own
 // classes.
 
@@ -34,13 +35,13 @@ export const ADVISOR_PERMISSIONS: AdvisorPermissions = {
     { label: "Lộ trình AI", detail: "Tạo Lộ trình AI cho học kỳ tới, khi sinh viên đã có kết quả Đánh giá năng lực; có Khảo sát định hướng thì lộ trình dùng thêm câu trả lời (khảo sát không bắt buộc từ 14/11/2026)." },
     { label: "Lời khuyên xét tốt nghiệp", detail: "Xem và tạo lại lời khuyên của AI ở trang Xét tốt nghiệp." },
     { label: "Trợ lý AI", detail: "Hỏi Trợ lý AI trong tài khoản của sinh viên; cố vấn và quản trị viên chỉ thấy các cuộc trò chuyện mình tạo, sinh viên thấy tất cả." },
+    { label: "Sinh viên chưa đăng nhập", detail: "Mở trang và làm các việc trên cho sinh viên có trong danh sách lớp nhưng chưa đăng nhập EduPath AI, như với sinh viên khác: lần đầu mở trang, EduPath AI tạo hồ sơ của sinh viên từ dòng trong danh sách lớp. Khi sinh viên đăng nhập lần đầu, tài khoản được ghép theo MSSV và sinh viên thấy mọi việc đã làm thay; trước đó sinh viên không nhận email nào. Xóa sinh viên khỏi danh sách lớp thì hồ sơ đã tạo và mọi việc đã làm thay cũng bị xóa (từ 16/12/2026)." },
   ],
   never: [
     { label: "Đồng ý chính sách", detail: "Không đồng ý hay rút đồng ý thay sinh viên." },
     { label: "Xóa dữ liệu", detail: "Không xóa bảng điểm, câu trả lời khảo sát, kết quả đánh giá, lộ trình hay cuộc trò chuyện của sinh viên." },
     { label: "Thông báo của sinh viên", detail: "Không xem, đánh dấu đã đọc hay xóa thông báo trong chuông của sinh viên." },
     { label: "Trang quản trị", detail: "Vai trò Cố vấn học tập chỉ xem, trừ import danh sách sinh viên và xóa khỏi danh sách sinh viên chưa đăng nhập của lớp mình phụ trách: không thêm, sửa, xóa, import dữ liệu khác hay tải xuống Excel CTĐT, KHĐT, tiêu chuẩn, không chạy AI đề xuất liên kết kỹ năng; không xem Tài khoản và Thông báo." },
-    { label: "Sinh viên chưa đăng nhập", detail: "Sinh viên chỉ có tên trong danh sách lớp chưa có trang EduPath AI: không ai import bảng điểm, chạy AI, làm thay hay gửi thông báo cho họ cho đến khi họ tự đăng nhập lần đầu." },
   ],
   notes: [
     "Mỗi việc làm thay được ghi vào Nhật ký thao tác (người làm, việc đã làm, sinh viên); Kế hoạch học kỳ tự lưu sau mỗi thay đổi nên được ghi tối đa một dòng mỗi nửa giờ.",

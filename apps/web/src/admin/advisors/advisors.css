@@ -93,10 +93,10 @@
 .av-step svg { width: 14px; height: 14px; }
 .av-step-done { background: #e6f2ec; color: #1f5f49; }
 .av-step-todo { background: #eef0f4; color: var(--cm-muted); }
-/* A student of a class list who never signed in (2026-11-14): marked Chưa đăng nhập in the sign-in red, one muted line
-   across the step columns instead of six "Chưa". */
+/* A student of a class list who never signed in (2026-11-14): marked Chưa đăng nhập in the sign-in red. Since 2026-12-16
+   their row has its steps and Xem chi tiết like any other (075), with the ⋮ menu that removes them beside it. */
 .av-listed-state { display: block; margin-top: 6px; }
-.av-listed-note { color: var(--cm-muted); font-size: 12.5px; line-height: 1.5; }
+.av-row-actions { display: inline-flex; align-items: center; gap: 8px; }
 /* A class code is one word (71K29CNTT99): kept whole in the tables, which scroll sideways on narrow screens. */
 .av-class-code { white-space: nowrap; }
 .av-roster-notice { margin: 0 24px 16px; }

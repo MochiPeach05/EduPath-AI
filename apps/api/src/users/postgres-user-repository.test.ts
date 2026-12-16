@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AppRole, MicrosoftIdentity } from "../auth/types.js";
 import type { DatabasePool } from "../db/pool.js";
-import { PostgresUserRepository } from "./postgres-user-repository.js";
+import { PostgresUserRepository, listedStudentCode } from "./postgres-user-repository.js";
 
 const identity: MicrosoftIdentity = {
   tenantId: "22222222-2222-4222-8222-222222222222",
@@ -50,6 +50,8 @@ function persistedUser(overrides: Partial<{
 function transactionRepository(options: {
   existing?: Array<{ id: string; isActive: boolean; roleOverride: AppRole | null }>;
   pending?: Array<{ id: string; isActive: boolean; roleOverride: AppRole | null }>;
+  /** The accounts made for a student of a class list before their first sign-in, by MSSV (migration 075). */
+  listed?: Array<{ id: string; isActive: boolean; roleOverride: AppRole | null }>;
   result?: ReturnType<typeof persistedUser>[];
   roleLookupResults?: Array<{ roleOverride: AppRole | null; isActive: boolean }[]>;
   failOn?: string;
@@ -60,6 +62,7 @@ function transactionRepository(options: {
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.includes("pg_advisory_xact_lock")) return { rows: [] };
     if (options.failOn && sql.includes(options.failOn)) throw new Error("database failure");
     if (sql.includes("FROM users") && sql.includes("entra_object_id = $2")) return { rows: options.existing ?? [] };
+    if (sql.includes("p.student_code = $2")) return { rows: options.listed ?? [] };
     if (sql.includes("FROM users") && sql.includes("entra_object_id IS NULL")) return { rows: options.pending ?? [] };
     if (sql.includes("UPDATE users SET entra_object_id")) return { rows: [] };
     if (sql.includes("INSERT INTO users")) return { rows: options.result ?? [persistedUser()] };
@@ -285,5 +288,58 @@ describe("PostgresUserRepository transactional upsert", () => {
     expect(query).toHaveBeenCalledWith("ROLLBACK");
     expect(query.mock.calls.some(([sql]) => sql.includes("INSERT INTO users"))).toBe(false);
     expect(release).toHaveBeenCalledOnce();
+  });
+});
+
+describe("binding the account made for a student of a class list (user 2026-12-16, migration 075)", () => {
+  // Invented students only.
+  const student = { ...identity, name: "2374802019001 - Sinh Viên Thử - 71K29CNTT99", email: "thu.2374802019001@vanlanguni.vn", username: "thu.2374802019001@vanlanguni.vn" };
+  const listedUserId = "77777777-7777-4777-8777-777777777777";
+
+  it.each([
+    [student, "2374802019001"],
+    [{ ...student, name: "237480201is999 - Sinh Viên Quốc Tế - 71K29CNTT99", username: "qt.237480201IS999@vanlanguni.vn", email: null }, "237480201IS999"],
+    [{ ...student, name: "207CT12345 - Sinh Viên Khóa Cũ - K26T-IT11", username: "cu.207ct12345@vanlanguni.vn" }, "207CT12345"],
+    // The email holds the MSSV, the sign-in name does not.
+    [{ ...student, username: "sinhvien.thu@vanlanguni.vn" }, "2374802019001"],
+  ])("reads the MSSV of %o when the sign-in holds it too", (who, code) => {
+    expect(listedStudentCode(who)).toBe(code);
+  });
+
+  it.each([
+    ["no MSSV in the name", { ...student, name: "Sinh Viên Thử" }],
+    ["a sign-in of another MSSV", { ...student, username: "x.2374802019002@vanlanguni.vn", email: "x.2374802019002@vanlanguni.vn" }],
+    ["the MSSV only inside a longer number", { ...student, username: "x.23748020190019@vanlanguni.vn", email: null }],
+    ["no sign-in name or email", { ...student, username: null, email: null }],
+  ])("reads none with %s", (_case, who) => {
+    expect(listedStudentCode(who)).toBeNull();
+  });
+
+  it("binds the student's first sign-in to the account made for them, by MSSV, after no sign-in name matched", async () => {
+    const { repository, query } = transactionRepository({
+      listed: [{ id: listedUserId, isActive: true, roleOverride: null }],
+      result: [persistedUser({ id: listedUserId, name: student.name, email: student.email, username: student.username })],
+    });
+    const user = await repository.upsertMicrosoftUser(student, "student");
+    const select = query.mock.calls.find(([sql]) => sql.includes("p.student_code = $2"));
+    expect(select?.[0]).toContain("u.entra_tenant_id = $1 AND u.entra_object_id IS NULL AND u.entra_subject IS NULL");
+    expect(select?.[0]).toContain("u.username IS NULL AND u.is_student");
+    expect(select?.[1]).toEqual([student.tenantId, "2374802019001"]);
+    const bind = query.mock.calls.find(([sql]) => sql.includes("UPDATE users SET entra_object_id"));
+    expect(bind?.[1]?.slice(0, 3)).toEqual([listedUserId, student.objectId, student.subject]);
+    expect(user.userId).toBe(listedUserId);
+    expect(user.role).toBe("student");
+  });
+
+  it("looks for no such account for a staff sign-in or a sign-in without the MSSV, and refuses a locked one", async () => {
+    const staff = transactionRepository({ listed: [{ id: listedUserId, isActive: true, roleOverride: null }] });
+    await staff.repository.upsertMicrosoftUser(student, "admin");
+    expect(staff.query.mock.calls.some(([sql]) => sql.includes("p.student_code = $2"))).toBe(false);
+    const other = transactionRepository({ listed: [{ id: listedUserId, isActive: true, roleOverride: null }] });
+    await other.repository.upsertMicrosoftUser({ ...student, username: "x.2374802019002@vanlanguni.vn", email: null }, "student");
+    expect(other.query.mock.calls.some(([sql]) => sql.includes("p.student_code = $2"))).toBe(false);
+    const locked = transactionRepository({ listed: [{ id: listedUserId, isActive: false, roleOverride: null }] });
+    await expect(locked.repository.upsertMicrosoftUser(student, "student")).rejects.toThrow("account is inactive");
+    expect(locked.query).toHaveBeenCalledWith("ROLLBACK");
   });
 });

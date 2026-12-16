@@ -128,10 +128,12 @@ export function createNotificationHousekeeping(intervalMs = 60 * 60 * 1000) {
 
 /**
  * The students an announcement reaches: active student accounts (no staff mailbox) of the chosen cohorts and majors, or
- * the picked students among them. Four parameters from `first`: cohorts, majors, staff domains, picked account ids.
+ * the picked students among them. Four parameters from `first`: cohorts, majors, staff domains, picked account ids. An
+ * account made for a student of a class list before their first sign-in (migration 075) is no recipient: they do not use
+ * EduPath AI yet.
  */
 function recipientsWhere(first: number) {
-  return `u.is_active AND COALESCE(u.role_override,u.role)='student'
+  return `u.is_active AND COALESCE(u.role_override,u.role)='student' AND u.entra_object_id IS NOT NULL
     AND (cardinality($${first}::text[])=0 OR p.cohort_code=ANY($${first}::text[]))
     AND (cardinality($${first + 1}::text[])=0 OR p.major_code::text=ANY($${first + 1}::text[]))
     AND NOT (lower(split_part(COALESCE(u.email,''),'@',2))=ANY($${first + 2}::text[])
