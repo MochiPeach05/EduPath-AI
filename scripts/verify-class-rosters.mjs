@@ -92,10 +92,10 @@ try {
   const sheet = await readRosterWorkbook(file, "71K29CNTT99");
   check("the reader never keeps the date of birth", !JSON.stringify(sheet).includes("01/01/2005"));
   const preview = await roster.preview(one, "ds.xlsx", sheet);
-  check("preview by the advisor: 2 add, 1 move of a signed-in student, 1 refused (a row of another class than the one chosen)",
+  check("preview by the advisor: 2 add, 1 move of a signed-in student, 1 refused (another advisor's class)",
     preview.summary.add === 2 && preview.summary.update === 1 && preview.summary.error === 1 && preview.summary.moved === 1 && preview.summary.signedIn === 1);
-  check("the refused row names its class and the chosen one", preview.items.find((item) => item.studentCode === "2374802010995")?.problems[0]
-    === "Dòng 6, cột Lớp: sinh viên thuộc lớp 71K29CNTT98, không phải lớp 71K29CNTT99 đang import.");
+  check("the refused row names the class", preview.items.find((item) => item.studentCode === "2374802010995")?.problems[0]
+    === "Lớp 71K29CNTT98 không thuộc các lớp bạn phụ trách nên không import được sinh viên này.");
   check("the move names the class and its advisor", preview.items.find((item) => item.studentCode === "2374802010994")?.changes[0]
     === "Chuyển từ lớp 71K29CNTT98 (cố vấn Cố vấn Hai) sang lớp 71K29CNTT99");
   check("a preview stores nothing", (await pool.query("SELECT count(*)::int AS n FROM ad_class_students")).rows[0].n === 0);

@@ -6,13 +6,9 @@
 //
 // The workbook is read here without the database. Every visible sheet whose header (in its top rows, under the title rows
 // of the school's lists) names the MSSV and the name (one column, or Họ lót + Tên, also as a two-row header under a merged
-// "Họ và tên") is read, also from a web page saved as .xls, as the school's system gives a class's list (roster-html.ts).
-// The import is for the class chosen first (user 2026-12-12: "1 CVHT sẽ CV nhiều lớp -> nên cho họ chọn lớp muốn import
-// trước rồi vào import"): every row goes to that class, and a row whose own Lớp column, or a Lớp học phần column holding a
-// class code (the school's lists: 71K27CNTT01), names another class is refused, as is a list of another class. Only an
-// import for no class (the API alone) takes each row's class from its columns (with Khóa for a class written short, as the
-// advisor import). Only the MSSV, the name, the class and a school email are kept: every other column (ngày sinh, giới
-// tính, điện thoại, địa chỉ…) is never read past its header. planRoster then
+// "Họ và tên") is read; the class comes from its Lớp column (with Khóa for a class written short, as the advisor import) or,
+// for a row without one, from the class the import was opened for. Only the MSSV, the name, the class and a school email are
+// kept: every other column (ngày sinh, giới tính, điện thoại, địa chỉ…) is never read past its header. planRoster then
 // says, from what the database holds (roster-repository.ts), what importing does to each student: add them to the class
 // list, update their row (a new name or email, another class), nothing, or why they cannot be imported (a class the account
 // does not advise, among others). The file is authoritative for the students it lists; the others stay in their class.
@@ -22,10 +18,9 @@ import { foldText } from "../admin/audit/record.js";
 import { classCode, cohortCode, needsCohort, normalizeClassName } from "./class-code.js";
 import { STUDENT_EMAIL_DOMAIN } from "./import.js";
 import { AdvisorError, CLASS_PATTERN } from "./model.js";
-import { readWebPage, SCIENTIFIC, type WebPage } from "./roster-html.js";
 import { uniq } from "../text.js";
 
-type Field = "studentCode" | "name" | "lastName" | "firstName" | "section" | "className" | "cohort" | "email" | "note";
+type Field = "studentCode" | "name" | "lastName" | "firstName" | "className" | "cohort" | "email" | "note";
 // Header names, folded (lower case, no diacritics, punctuation as spaces), checked in this order. "prefix" matches the name
 // or the name and more words ("Email sinh viên", "Họ và tên SV"); "exact" only the name itself, for the short ones: "Họ"
 // alone is the family name and "Tên" alone the given name (so "Tên lớp" stays the class), "Khóa" the cohort. "Khoa" (the
@@ -33,8 +28,6 @@ type Field = "studentCode" | "name" | "lastName" | "firstName" | "section" | "cl
 const HEADERS: readonly (readonly [Field, readonly string[], "exact" | "prefix"])[] = [
   ["studentCode", ["mssv", "ma sv", "ma so sv", "ma sinh vien", "ma so sinh vien", "msv", "student id"], "prefix"],
   ["email", ["email", "e mail", "mail", "dia chi email", "thu dien tu", "hop thu"], "prefix"],
-  // Read for its class code only (the school's list of a class); a course's class (231_71ITSE30903_01) is passed over.
-  ["section", ["lop hoc phan", "ma lop hoc phan"], "prefix"],
   ["className", ["lop", "ma lop", "ten lop", "lop sinh hoat", "lop chu nhiem", "lop quan ly", "lop hanh chinh", "class"], "prefix"],
   ["cohort", ["khoa", "khoa hoc", "nien khoa"], "exact"],
   ["lastName", ["ho lot", "ho dem", "ho va ten lot", "ho va ten dem", "ho va chu lot", "ho va dem", "ho"], "exact"],
@@ -42,17 +35,13 @@ const HEADERS: readonly (readonly [Field, readonly string[], "exact" | "prefix"]
   ["firstName", ["ten"], "exact"],
   ["note", ["ghi chu"], "prefix"],
 ];
-// Columns that would otherwise pass for one above and are never read: a group (Nhóm) and an email that is not the
-// student's school mailbox.
-const IGNORED = ["stt", "so tt", "nhom", "email phu huynh", "email ca nhan", "email rieng", "email khac", "mail phu huynh", "mail ca nhan"];
+// Columns that would otherwise pass for one above and are never read: the class of a course (Lớp học phần, Nhóm) and an
+// email that is not the student's school mailbox.
+const IGNORED = ["stt", "so tt", "lop hoc phan", "ma lop hoc phan", "nhom", "email phu huynh", "email ca nhan", "email rieng", "email khac",
+  "mail phu huynh", "mail ca nhan"];
 const COLUMN_NAMES: Record<Field, string> = {
-  studentCode: "MSSV", name: "Họ và tên", lastName: "Họ lót", firstName: "Tên", section: "Lớp học phần", className: "Lớp", cohort: "Khóa", email: "Email",
-  note: "Ghi chú",
+  studentCode: "MSSV", name: "Họ và tên", lastName: "Họ lót", firstName: "Tên", className: "Lớp", cohort: "Khóa", email: "Email", note: "Ghi chú",
 };
-/** A class code in full (71K27CNTT01), as a Lớp học phần holding a class writes it. */
-const FULL_CLASS = /^\d+K\d{2,3}[A-Z]+\d+$/;
-/** An MSSV Excel rounded from its scientific notation (2.3748E+12 → 2374800000000): long, its last six digits zeros. */
-const ROUNDED_CODE = /^\d{6,}0{6}$/;
 /** Rows of one sheet below its header: a class list has some tens, a list of every class of a cohort a few thousand. */
 const MAX_ROWS = 3000;
 const MAX_COLUMNS = 40;
@@ -66,6 +55,7 @@ export const STUDENT_CODE = /^(?:\d{8,32}|\d{3}[A-Z]{2}\d{5})$/;
 const EMAIL = /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[^\s@<>()",;]+$/;
 /** The example row of the template ("Tải tệp mẫu"): refused if left in the file. */
 export const EXAMPLE_STUDENT_CODE = "2374802019999";
+const EXAMPLE_NOTE = "Dòng ví dụ, xóa trước khi import";
 
 const fold = (text: string) => foldText(text).replace(/[^a-z0-9]+/g, " ").trim();
 /** The refusal of a tệp that holds no class list to read, with its reason as the dialog shows it (advisor-admin.ts). */
@@ -135,11 +125,7 @@ export type RosterGrid = { name: string; grid: readonly (readonly string[])[] };
 
 type Header = { row: number; dataRow: number; columns: Map<Field, number> };
 type Line = {
-  sheet: number; row: number; rawCode: string; studentCode: string; name: string; nameColumns: string;
-  /** The class as the row writes it, its canonical code ("" when the row names none) and the column it is in. */
-  rawClass: string; fileClass: string; classColumn: string;
-  /** The class the row is imported into: the chosen one, else fileClass. */
-  className: string;
+  sheet: number; row: number; rawCode: string; studentCode: string; name: string; nameColumns: string; rawClass: string; className: string;
   rawEmail: string; example: boolean;
 };
 
@@ -173,8 +159,7 @@ function findHeader(grid: RosterGrid["grid"]): Header | null {
 
 /**
  * The data rows under the header, blank ones left out, and how many rows of the list's footer were passed over;
- * defaultClass, the class chosen for the import, is the class of every row (readRosterSheets checks the class the row
- * names against it); without one, each row's own class.
+ * defaultClass fills a row without a class.
  */
 function readLines(grid: RosterGrid["grid"], header: Header, sheet: number, defaultClass: string | null): { lines: Line[]; footer: number[] } {
   const read = (cells: readonly string[], field: Field) => {
@@ -188,25 +173,14 @@ function readLines(grid: RosterGrid["grid"], header: Header, sheet: number, defa
     const cells = grid[row] ?? [];
     const rawCode = cleanLine(read(cells, "studentCode"));
     const name = cleanLine(header.columns.has("name") ? read(cells, "name") : `${read(cells, "lastName")} ${read(cells, "firstName")}`);
-    const written = cleanLine(read(cells, "className"));
+    const rawClass = cleanLine(read(cells, "className"));
     const rawEmail = cleanLine(read(cells, "email"));
-    if (!rawCode && !name && !written && !rawEmail) continue;
+    if (!rawCode && !name && !rawClass && !rawEmail) continue;
     const studentCode = cleanStudentCode(rawCode);
-    // A class written short (CNTT01) is of the Khóa column's cohort, else of the chosen class's.
-    const cohort = cohortCode(read(cells, "cohort")) ?? (defaultClass ? cohortOfClass(defaultClass) : null);
-    const section = written ? "" : cleanLine(read(cells, "section"));
-    const sectionClass = section ? classCode(normalizeClassName(section), cohort) : "";
-    const rawClass = written || (FULL_CLASS.test(sectionClass) ? section : "");
-    let fileClass = written ? classCode(normalizeClassName(written), cohort) : rawClass ? sectionClass : "";
-    // A class written without its prefix (CNTT01, K29CNTT01) is the chosen class of another program too (72K29CNTT01).
-    const unprefixed = (code: string) => code.replace(/^\d+(?=K\d)/, "");
-    if (defaultClass && written && !/^\d/.test(normalizeClassName(written)) && unprefixed(fileClass) === unprefixed(defaultClass)) fileClass = defaultClass;
-    const classColumn = written ? COLUMN_NAMES.className : COLUMN_NAMES.section;
+    const cohort = cohortCode(read(cells, "cohort"));
+    const className = rawClass ? classCode(normalizeClassName(rawClass), cohort) : defaultClass ?? "";
     const example = studentCode === EXAMPLE_STUDENT_CODE || fold(read(cells, "note")).includes("dong vi du");
-    lines.push({
-      sheet, row: row + 1, rawCode, studentCode, name: nameCase(name), nameColumns, rawClass, fileClass, classColumn, className: defaultClass ?? fileClass,
-      rawEmail, example,
-    });
+    lines.push({ sheet, row: row + 1, rawCode, studentCode, name: nameCase(name), nameColumns, rawClass, className, rawEmail, example });
   }
   // The rows after the last student that have no MSSV (a total, the signatures, the date) are the list's footer.
   let last = -1;
@@ -245,20 +219,13 @@ export function readRosterSheets(sheets: readonly RosterGrid[], defaultClass: st
     const warnings: string[] = [];
     if (line.example) problems.push(`${at(line)}: dòng ví dụ của tệp mẫu; xóa dòng này trước khi import.`);
     if (!line.rawCode) problems.push(`${at(line)}, cột MSSV: thiếu MSSV.`);
-    else if (SCIENTIFIC.test(line.studentCode)) problems.push(`${at(line)}, cột MSSV: “${line.rawCode}” là MSSV đã bị Excel đổi sang dạng số mũ nên mất các chữ số cuối.`);
     else if (!STUDENT_CODE.test(line.studentCode)) problems.push(`${at(line)}, cột MSSV: “${line.rawCode}” không phải MSSV hợp lệ.`);
-    else if (ROUNDED_CODE.test(line.studentCode)) {
-      problems.push(`${at(line)}, cột MSSV: ${line.studentCode} là MSSV đã bị Excel làm tròn từ dạng số mũ (các chữ số cuối đều là 0), không phải MSSV thật.`);
-    }
     if (!line.name) problems.push(`${at(line)}, cột ${line.nameColumns}: thiếu họ và tên.`);
     else if (line.name.length > 200) problems.push(`${at(line)}, cột ${line.nameColumns}: họ và tên dài quá 200 ký tự.`);
-    const named = line.rawClass ? line.fileClass : "";
     if (!line.className) problems.push(`${at(line)}, cột Lớp: thiếu lớp.`);
-    else if (named && !CLASS_PATTERN.test(named)) problems.push(`${at(line)}, cột ${line.classColumn}: “${line.rawClass}” không phải mã lớp hợp lệ (ví dụ 71K29CNTT01).`);
-    else if (named && needsCohort(named)) {
-      problems.push(`${at(line)}, cột Lớp: lớp ${named} chưa ghi khóa; ghi đủ mã lớp (như 71K29CNTT01) hoặc thêm cột Khóa (như K29).`);
-    } else if (named && named !== line.className) {
-      problems.push(`${at(line)}, cột ${line.classColumn}: sinh viên thuộc lớp ${named}, không phải lớp ${line.className} đang import.`);
+    else if (!CLASS_PATTERN.test(line.className)) problems.push(`${at(line)}, cột Lớp: “${line.rawClass}” không phải mã lớp hợp lệ (ví dụ 71K29CNTT01).`);
+    else if (needsCohort(line.className)) {
+      problems.push(`${at(line)}, cột Lớp: lớp ${line.className} chưa ghi khóa; ghi đủ mã lớp (như 71K29CNTT01) hoặc thêm cột Khóa (như K29).`);
     } else if (STUDENT_CODE.test(line.studentCode)) {
       const fromCode = cohortOfStudentCode(line.studentCode);
       const fromClass = cohortOfClass(line.className);
@@ -340,23 +307,11 @@ export function readRosterSheets(sheets: readonly RosterGrid[], defaultClass: st
   if (footer.length) {
     said.push({ tone: "warn", text: `Bỏ qua ${footer.length} dòng cuối danh sách không có MSSV (${where(footer)}): dòng tổng, chữ ký, ngày tháng. Nếu có sinh viên ở đó, ghi MSSV rồi chọn lại tệp.` });
   }
-  const noClassColumn = read.filter((sheet) => !sheet.header.columns.has("className") && sheet.lines.every((line) => !line.rawClass));
+  const noClassColumn = read.filter((sheet) => !sheet.header.columns.has("className"));
   if (noClassColumn.length && defaultClass) {
     said.push({ tone: "info", text: `${several ? `Trang ${noClassColumn.map((sheet) => `"${sheet.name}"`).join(", ")} không` : "Tệp không"} có cột Lớp: sinh viên được nhập vào lớp ${defaultClass}.` });
   }
-  const scientific = lines.filter((line) => SCIENTIFIC.test(line.studentCode) || ROUNDED_CODE.test(line.studentCode)).length;
-  if (scientific) {
-    said.push({ tone: "warn", text: `${scientific} dòng có MSSV đã bị Excel đổi sang dạng số mũ (như 2,37E+12) hoặc làm tròn nên mất số thật và không import được. `
-      + "Hãy chọn thẳng tệp tải từ hệ thống của trường (chưa mở rồi lưu lại bằng Excel), hoặc định dạng cột MSSV là Text rồi gõ lại MSSV." });
-  }
-  // A list of another class than the one chosen: said once for the whole tệp.
-  const fileProblems: string[] = [];
-  const named = lines.filter((line) => line.rawClass && CLASS_PATTERN.test(line.fileClass) && !needsCohort(line.fileClass));
-  const others = uniq(named.map((line) => line.fileClass).filter((name) => name !== defaultClass));
-  if (defaultClass && others.length && named.every((line) => line.fileClass !== defaultClass)) {
-    fileProblems.push(`Tệp là danh sách lớp ${others.join(", ")}, không phải lớp ${defaultClass} bạn đã chọn. Chọn lại lớp ở bước 1, hoặc chọn tệp danh sách của lớp ${defaultClass}.`);
-  }
-  return { rows: lines.length, items, fileProblems, notes: [...said, ...notes], sheets: read.map((sheet) => sheet.name).filter(Boolean) };
+  return { rows: lines.length, items, fileProblems: [], notes: [...said, ...notes], sheets: read.map((sheet) => sheet.name).filter(Boolean) };
 }
 
 /** A cell as the text it shows (rich text, hyperlinks, formula results, a number's leading zeros), as the advisor import. */
@@ -386,61 +341,12 @@ function cellText(cell: import("exceljs").Cell): string {
 const OLE = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
 
 /**
- * Why the main tệp of an Excel "Web Page" holds no list, and which tệp to choose instead: the sheet001.htm of the folder
- * beside it, as the frameset names them (user 2026-12-13: the lists the Khoa keeps are so); null when it names none.
- */
-function framesetMessage(sheets: readonly string[]): string | null {
-  const [first] = sheets;
-  if (!first) return null;
-  const folder = first.includes("/") ? first.slice(0, first.lastIndexOf("/")) : "";
-  const names = uniq(sheets.map((path) => path.slice(path.lastIndexOf("/") + 1)));
-  const where = folder ? `thư mục “${folder}” nằm cạnh tệp này` : "thư mục nằm cạnh tệp này (tên tệp .xls thêm _files)";
-  return `Tệp .xls này chỉ là phần khung Excel tạo ra khi lưu danh sách dạng trang web; danh sách nằm trong ${names.length > 1 ? `các tệp ${names.join(", ")}` : `tệp ${names[0]}`} ở ${where}. `
-    + `Bấm chọn tệp lần nữa, mở ${folder ? `thư mục “${folder}”` : "thư mục đó"} rồi chọn tệp ${names[0]}${names.length > 1 ? " (hoặc tệp của trang có danh sách lớp)" : ""}.`;
-}
-
-/**
- * A class list the school's system gave as a web page (.xls, roster-html.ts), or a sheet of an Excel "Web Page" chosen
- * from its folder (sheet001.htm): its tables with a list header as the sheets of a workbook, below the header only the
- * columns of the list (as from an .xlsx). The main tệp of an Excel "Web Page" says which tệp of its folder to choose
- * (web_page_frameset); one that names none and a single-file web page hold no table to read (web_page_workbook says how
- * to get a readable tệp).
- */
-function readRosterPage(page: WebPage, defaultClass: string | null): RosterSheet {
-  const frameset = page.kind === "frameset" ? framesetMessage(page.sheets) : null;
-  if (frameset) throw new AdvisorError("web_page_frameset", 400, { message: frameset });
-  if (page.kind !== "tables") throw new AdvisorError("web_page_workbook", 400);
-  if (!page.tables.length) throw emptyList("Tệp là trang web nhưng không có bảng danh sách nào. Chọn tệp danh sách lớp tải từ hệ thống của trường hoặc điền theo tệp mẫu.");
-  const notes: RosterNote[] = [];
-  const lists = page.tables.flatMap((table) => {
-    const header = findHeader(table.grid);
-    if (!header) return [];
-    if (table.grid.length - header.dataRow > MAX_ROWS) {
-      throw new AdvisorError("too_many_rows", 400, { message: `Tệp có hơn ${MAX_ROWS.toLocaleString("vi-VN")} dòng, nhiều hơn một danh sách lớp. Chia danh sách thành nhiều tệp rồi import lần lượt.` });
-    }
-    const columns = new Set(header.columns.values());
-    const grid = table.grid.map((cells, row) => (row < header.dataRow ? cells : cells.map((text, column) => (columns.has(column) ? text : ""))));
-    // Excel's own web page ends its table with an empty hidden row (the widths of its columns): only rows with a value count.
-    const hiddenRows = table.hiddenRows.filter((row) => row > header.dataRow && grid[row - 1]?.some(Boolean));
-    if (hiddenRows.length) {
-      notes.push({ tone: "warn", text: `Tệp có ${hiddenRows.length} dòng đang ẩn (dòng ${hiddenRows.slice(0, 8).join(", ")}${hiddenRows.length > 8 ? "…" : ""}) vẫn được đọc; xóa các dòng đó nếu không phải sinh viên của lớp.` });
-    }
-    return [grid];
-  });
-  // A page of several lists names them as the sheets of a workbook would be.
-  return readRosterSheets(lists.map((grid, index) => ({ name: lists.length > 1 ? `Bảng ${index + 1}` : "", grid })), defaultClass, notes);
-}
-
-/**
- * Reads a class list workbook (.xlsx), or the school's list as a web page (.xls, readRosterPage): its visible sheets with
- * a list header (readRosterSheets). Hidden sheets are never read, and of the others only the columns the list needs and
- * only the rows with a value (borders drawn far below the list are no rows). The refusals say why, as the advisor import
- * does (advisors/import.ts): an Excel 97–2003 workbook or a tệp with a password, a tệp whose sheets are all hidden or
- * empty, a list without students, too many rows.
+ * Reads a class list workbook (.xlsx): its visible sheets with a list header (readRosterSheets). Hidden sheets are never
+ * read, and of the others only the columns the list needs and only the rows with a value (borders drawn far below the
+ * list are no rows). The refusals say why, as the advisor import does (advisors/import.ts): an .xls or a tệp with a
+ * password, a tệp whose sheets are all hidden or empty, a list without students, too many rows.
  */
 export async function readRosterWorkbook(buffer: Buffer, defaultClass: string | null = null): Promise<RosterSheet> {
-  const page = readWebPage(buffer);
-  if (page) return readRosterPage(page, defaultClass);
   if (buffer.subarray(0, OLE.length).equals(OLE)) throw new AdvisorError("legacy_workbook", 400);
   try { checkArchive(buffer); } catch (error) {
     if (error instanceof CurriculumError) throw new AdvisorError(error.code === "workbook_too_large" ? "workbook_too_large" : "invalid_workbook", 400);
@@ -491,51 +397,40 @@ export async function readRosterWorkbook(buffer: Buffer, defaultClass: string | 
   return readRosterSheets(lists, defaultClass, notes);
 }
 
-/** The header of the school's class lists (user 2026-12-13: "Nó là STT Mã sinh viên Họ lót Tên Ngày sinh Lớp học phần"). */
-export const ROSTER_TEMPLATE_HEADER = ["STT", "Mã sinh viên", "Họ lót", "Tên", "Ngày sinh", "Lớp học phần"] as const;
-
 /**
- * The template "Tải tệp mẫu": the columns of the school's class lists, in their order and words (ROSTER_TEMPLATE_HEADER),
- * under title rows as the advisor import's, one made-up row (its class in Lớp học phần, as the school's lists write it)
- * and a sheet of instructions. It stays an .xlsx: a list typed into the school's own .xls (a web page) becomes, once saved
- * by Excel, a frameset and a folder that cannot be sent as one tệp. className: the class the import is for (the example
- * row and the title).
+ * The template "Tải tệp mẫu": the school's layout (title rows, then STT | MSSV | HỌ VÀ TÊN | LỚP | EMAIL | GHI CHÚ), one
+ * made-up row and a sheet of instructions. className: the class the import is for (the example row and the title).
  */
 export async function rosterTemplate(className: string | null = null): Promise<Buffer> {
   const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   const example = className ?? "71K29CNTT01";
-  const width = ROSTER_TEMPLATE_HEADER.length;
   const sheet = workbook.addWorksheet("Danh sách lớp");
-  sheet.columns = [{ width: 6 }, { width: 18 }, { width: 22 }, { width: 12 }, { width: 14 }, { width: 18 }];
+  sheet.columns = [{ width: 6 }, { width: 18 }, { width: 30 }, { width: 16 }, { width: 36 }, { width: 34 }];
   sheet.getColumn(2).numFmt = "@";
-  sheet.getColumn(5).numFmt = "dd/mm/yyyy";
   sheet.getCell("A1").value = "TRƯỜNG ĐẠI HỌC VĂN LANG";
   sheet.getCell("A2").value = "KHOA CÔNG NGHỆ THÔNG TIN";
-  sheet.mergeCells(3, 1, 3, width);
+  sheet.mergeCells("A3:F3");
   sheet.getCell("A3").value = className ? `DANH SÁCH SINH VIÊN LỚP ${className}` : "DANH SÁCH SINH VIÊN";
   for (const ref of ["A1", "A2"]) sheet.getCell(ref).font = { bold: true };
   sheet.getCell("A3").font = { bold: true, size: 14 };
   sheet.getCell("A3").alignment = { horizontal: "center" };
-  sheet.getRow(5).values = [...ROSTER_TEMPLATE_HEADER];
+  sheet.getRow(5).values = ["STT", "MSSV", "HỌ VÀ TÊN", "LỚP", "EMAIL", "GHI CHÚ"];
   sheet.getRow(5).font = { bold: true };
   sheet.getRow(5).alignment = { horizontal: "center", vertical: "middle" };
-  sheet.getRow(6).values = [1, EXAMPLE_STUDENT_CODE, "Nguyễn Văn", "A", new Date(Date.UTC(2005, 0, 1)), example];
-  sheet.getCell(6, 5).numFmt = "dd/mm/yyyy";
+  sheet.getRow(6).values = [1, EXAMPLE_STUDENT_CODE, "Nguyễn Văn A", example, `a.${EXAMPLE_STUDENT_CODE}@${STUDENT_EMAIL_DOMAIN}`, EXAMPLE_NOTE];
   for (const row of [5, 6]) {
-    for (let column = 1; column <= width; column++) {
+    for (let column = 1; column <= 6; column++) {
       sheet.getCell(row, column).border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } };
     }
   }
   const help = workbook.addWorksheet("Hướng dẫn");
   help.getColumn(1).width = 120;
   for (const line of [
-    "Có thể chọn thẳng tệp danh sách lớp tải từ hệ thống của trường (.xls, các cột STT, Mã sinh viên, Họ lót, Tên, Ngày sinh, Lớp học phần) mà không cần chép sang tệp này.",
-    "Nếu tệp .xls đó đã được mở rồi lưu lại bằng Excel (bên cạnh có thư mục cùng tên thêm _files), tệp .xls chỉ còn là phần khung: hãy chọn tệp sheet001.htm trong thư mục _files đó.",
-    `Mỗi dòng là một sinh viên, theo các cột ${ROSTER_TEMPLATE_HEADER.join(" | ")}. Cột bắt buộc: Mã sinh viên, Họ lót và Tên. Các dòng tiêu đề phía trên dòng STT | Mã sinh viên… được bỏ qua.`,
-    "Cột Mã sinh viên để dạng Text (Văn bản) để Excel không đổi MSSV sang dạng số mũ (2,37E+12); MSSV đã bị đổi như vậy thì mất số thật và không import được.",
-    `Mọi sinh viên trong tệp được nhập vào lớp bạn chọn ở bước 1 khi import (ví dụ ${example}). Cột Lớp học phần ghi mã lớp như ${example} hoặc để trống; nếu ghi lớp khác thì dòng đó không được import.`,
-    `EduPath AI chỉ lưu MSSV, họ và tên, lớp và email sinh viên của trường (@${STUDENT_EMAIL_DOMAIN}) nếu tệp có thêm cột Email. Cột Ngày sinh và các cột khác (giới tính, số điện thoại, địa chỉ…) không được đọc và không được lưu.`,
+    "Mỗi dòng là một sinh viên. Cột bắt buộc: MSSV và HỌ VÀ TÊN (hoặc hai cột HỌ LÓT và TÊN). Các dòng tiêu đề phía trên dòng STT | MSSV… được bỏ qua.",
+    `LỚP ghi đủ mã lớp của trường (ví dụ ${example}); nếu chỉ ghi tên lớp (CNTT01), thêm cột KHÓA (K29). Dòng để trống LỚP được nhập vào lớp bạn chọn khi import.`,
+    `EMAIL là email sinh viên của trường (@${STUDENT_EMAIL_DOMAIN}) và có thể để trống; email khác không được lưu.`,
+    "EduPath AI chỉ lưu MSSV, họ và tên, lớp và email trường. Các cột khác (ngày sinh, giới tính, số điện thoại, địa chỉ…) không được đọc; tốt nhất không đưa vào tệp.",
     "Cố vấn học tập import được sinh viên của các lớp mình phụ trách; quản trị viên và Ban chủ nhiệm khoa import được mọi lớp.",
     "Sinh viên chưa đăng nhập EduPath AI hiện \"Chưa đăng nhập\" ở trang Quản lý sinh viên. Khi sinh viên đăng nhập lần đầu bằng tài khoản Microsoft của trường, tài khoản được ghép với dòng của danh sách lớp theo MSSV, không thành hai dòng.",
     "Có thể import lại tệp sau khi sửa: dòng không thay đổi được giữ nguyên, dòng có nội dung thay đổi được cập nhật; sinh viên không có trong tệp vẫn ở lớp của mình.",

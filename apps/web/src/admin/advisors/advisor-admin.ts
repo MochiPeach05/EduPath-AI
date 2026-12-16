@@ -17,7 +17,7 @@ type TakenClass = { className?: unknown; advisorName?: unknown };
  * The import's refusals whose answer words the tệp's own problem (QA 2026-11-14, advisors/import.ts): the sheet, the
  * header row, the columns missing or not recognised, the rows; the API sends it as message.
  */
-const FILE_MESSAGE_CODES = new Set(["missing_columns", "empty_workbook", "student_list", "too_many_rows", "web_page_frameset"]);
+const FILE_MESSAGE_CODES = new Set(["missing_columns", "empty_workbook", "student_list", "too_many_rows"]);
 /**
  * The message of an error answer; class_taken names the classes and who advises them now, an import refusal of a tệp
  * says what the API found in it. A code without a text of these pages is worded by its HTTP status (admin-errors.ts; 0:
@@ -44,17 +44,6 @@ export function advisorFileProblem(file: Pick<File, "name" | "size">): string {
   if (/\.xls$/i.test(file.name)) return `Tệp “${file.name}” là bảng tính Excel 97–2003 (.xls), chưa đọc được. ${saveAs}`;
   if (/\.csv$/i.test(file.name)) return `Tệp “${file.name}” là tệp CSV, chưa đọc được. ${saveAs}`;
   return importFileProblem(file, [".xlsx"], IMPORT_MAX_BYTES);
-}
-
-/**
- * The same for Import danh sách sinh viên (user 2026-12-12): an .xlsx, the school's class list as it is downloaded (.xls,
- * a web page the API reads: advisors/roster-html.ts), or the sheet001.htm of the folder of such a list saved again by Excel
- * (user 2026-12-13); a CSV says how to save it as .xlsx.
- */
-export function rosterFileProblem(file: Pick<File, "name" | "size">): string {
-  if (/\.csv$/i.test(file.name)) return `Tệp “${file.name}” là tệp CSV, chưa đọc được. Mở tệp bằng Excel, chọn Lưu thành → Excel Workbook (.xlsx) rồi chọn lại tệp.`;
-  if (/\.html?$/i.test(file.name)) return importFileProblem(file, [".htm", ".html"], IMPORT_MAX_BYTES);
-  return importFileProblem(file, [".xlsx", ".xls"], IMPORT_MAX_BYTES);
 }
 
 /** fetch with the session cookie; JSON bodies get their Content-Type, a file keeps its own. Throws AdvisorRequestError. */

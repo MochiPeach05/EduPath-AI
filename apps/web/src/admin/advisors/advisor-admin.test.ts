@@ -134,10 +134,6 @@ describe("Import danh sách cố vấn học tập: a tệp that cannot be read"
     expect(advisorErrorText("empty_workbook", { message: " Trang \"CVHT\" có dòng tiêu đề (dòng 5) nhưng chưa có cố vấn nào bên dưới. " }, 400))
       .toBe("Trang \"CVHT\" có dòng tiêu đề (dòng 5) nhưng chưa có cố vấn nào bên dưới.");
     expect(advisorErrorText("missing_columns", {}, 400)).toBe("Tệp Excel thiếu cột CVHT (họ và tên), EMAIL hoặc MÃ LỚP. Sửa tên cột cho giống tệp mẫu rồi chọn lại tệp.");
-    // The frameset of an Excel web page: the API names the folder beside it; without its message, the page's own words.
-    const frameset = "Tệp .xls này chỉ là phần khung Excel tạo ra khi lưu danh sách dạng trang web; danh sách nằm trong tệp sheet001.htm ở thư mục “DS_files” nằm cạnh tệp này.";
-    expect(advisorErrorText("web_page_frameset", { message: frameset }, 400)).toBe(frameset);
-    expect(advisorErrorText("web_page_frameset", {}, 400)).toMatch(/^Tệp \.xls này chỉ là phần khung Excel .* chọn tệp sheet001\.htm\.$/);
     expect(advisorErrorText("legacy_workbook", {}, 400)).toMatch(/^Tệp là bảng tính Excel 97–2003 \(\.xls\) hoặc đang đặt mật khẩu/);
     expect(advisorErrorText("invalid_workbook", {}, 400)).toMatch(/^Tệp không phải bảng tính Excel \(\.xlsx\) hợp lệ hoặc đã bị hỏng\./);
     // A message is only taken for the tệp's own refusals; another code keeps the page's text.
