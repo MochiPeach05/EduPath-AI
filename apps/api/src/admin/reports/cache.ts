@@ -5,8 +5,17 @@
 // per student, up to 200 ms with a roadmap (the planner's facts; measured locally 2026-10-31), so a cold report for
 // many students takes seconds and a warm one only the fingerprint query. Rows are computed a few at a time, each in its
 // own REPEATABLE READ READ ONLY transaction; a row being computed is shared by concurrent requests.
+//
+// 2026-12-19 (the Supabase egress warning): the warm-up after every server start read the whole catalog again for each
+// student and each student's transcript and competency result two or three times, about 41 MB a start and a quarter of
+// what the database sent in 19 days. A row is now read the way the student's own Tổng quan is (overview/router.ts): the
+// catalog rows come from the cache the student pages share (db/reference-cache.ts), a statement asked twice in a row's
+// snapshot is asked once (snapshotReads), and the two big rows go through db/student-row-cache.ts.
+import type { PoolClient } from "pg";
 import { profileSpecialty, normalizeCohortCode } from "../../graduation/resolve.js";
 import type { DatabasePool } from "../../db/pool.js";
+import { snapshotReads, type ReferenceCache } from "../../db/reference-cache.js";
+import type { StudentRowCache } from "../../db/student-row-cache.js";
 import { inReadOnlySnapshot } from "../../db/transaction.js";
 import { CLASS_OF } from "../../advisors/class-code.js";
 import { fallbackRow, readReportRow, type ReportIdentity, type ReportRow } from "./rows.js";
@@ -153,8 +162,17 @@ export function createRowCache(deps: RowCacheDeps): ReportRowSource & { size(): 
   };
 }
 
+export type ReportRowSourceOptions = {
+  concurrency?: number;
+  stampTtlMs?: number;
+  /** The reference rows the student pages share: a row then reads the catalog from them instead of from the database. */
+  reference?: ReferenceCache | undefined;
+  /** The students' stored transcript and newest competency result, sent by the database only when they changed. */
+  rows?: StudentRowCache | undefined;
+};
+
 /** The rows of every student, from the database. */
-export function createReportRowSource(pool: DatabasePool, options: { concurrency?: number; stampTtlMs?: number } = {}): ReportRowSource & { warm(): Promise<void>; size(): number } {
+export function createReportRowSource(pool: DatabasePool, options: ReportRowSourceOptions = {}): ReportRowSource & { warm(): Promise<void>; size(): number } {
   let stampSql: string | null | undefined;
   let stamp: { value: string; at: number } | null = null;
   const ttl = options.stampTtlMs ?? 30_000;
@@ -168,11 +186,24 @@ export function createReportRowSource(pool: DatabasePool, options: { concurrency
       stampSql = catalogStampSql(new Map(found.rows.map((row) => [row.table_name, new Set(row.columns)])));
     }
     const value = stampSql ? (await pool.query<{ stamp: string | null }>(stampSql)).rows[0]?.stamp ?? "" : "";
+    // This stamp reads the catalog itself, so it sees every change at once, also one made outside the app that the shared
+    // reference rows have not noticed yet: they are emptied before any row is computed under the new stamp (and before
+    // the first rows of this process), so a row is never computed from catalog rows older than its stamp.
+    if (!stamp || stamp.value !== value) options.reference?.invalidate();
     stamp = { value, at: now.getTime() };
     return value;
   };
 
-  const computeRow = (identity: ReportIdentity, now: Date) => inReadOnlySnapshot(pool, (client) => readReportRow(client, identity, now));
+  const computeRow = async (identity: ReportIdentity, now: Date) => {
+    // The reader before the transaction (its snapshot) starts, as reference-cache.ts asks; the stamp never while a connection is held.
+    await options.reference?.validate();
+    const reader = options.reference?.reader();
+    return inReadOnlySnapshot(pool, (client) => {
+      // readReportRow and readOverview only call query() (checked 2026-11-10 and 2026-12-19).
+      const db = options.reference || options.rows ? snapshotReads(options.rows ? options.rows.reads(client) : client, reader) as PoolClient : client;
+      return readReportRow(db, identity, now);
+    });
+  };
 
   const cache = createRowCache({
     listStudents: async () => (await pool.query<StudentRecord>(STUDENTS_SQL)).rows,

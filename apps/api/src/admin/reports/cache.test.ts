@@ -1,7 +1,17 @@
-import { describe, expect, it, vi } from "vitest";
-import { catalogStampSql, createRowCache, identityOf, runLimited, STUDENTS_SQL } from "./cache.js";
-import type { ReportIdentity } from "./rows.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { DatabasePool } from "../../db/pool.js";
+import { createReferenceCache } from "../../db/reference-cache.js";
+import { createStudentRowCache } from "../../db/student-row-cache.js";
+import { NEWEST_ASSESSMENT_SQL, TRANSCRIPT_SQL } from "../../db/student-rows.js";
+import { catalogStampSql, createReportRowSource, createRowCache, identityOf, runLimited, STUDENTS_SQL } from "./cache.js";
+import { readReportRow, type ReportIdentity } from "./rows.js";
 import { reportRow } from "./test-rows.js";
+
+// The reads of one row are replaced in "the rows from the database" below; everything else of rows.ts is the real one.
+vi.mock("./rows.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./rows.js")>();
+  return { ...original, readReportRow: vi.fn(original.readReportRow) };
+});
 
 // The row cache over fake reads: a row is computed again only when its fingerprint or the catalog changes.
 type Student = {
@@ -87,6 +97,131 @@ describe("the report row cache", () => {
     list.students = [student("1", "v1", { className: null, advisorName: null })];
     expect((await cache.rows(new Date())).rows[0]).toMatchObject({ className: null, advisorName: null });
     expect(computeRow).toHaveBeenCalledTimes(1);
+  });
+});
+
+// 2026-12-19, the Supabase egress warning: a minute after every server start the rows of all 88 students were computed,
+// each reading the whole catalog again and its transcript and competency result two or three times: 41 MB a start.
+describe("the rows from the database", () => {
+  const CATALOG = "SELECT code,name FROM curriculum_courses WHERE revision_id=$1";
+  const isTranscript = (sql: string) => sql.includes("FROM student_transcripts WHERE user_id=$1") && sql.includes("AS same");
+  const isResult = (sql: string) => sql.includes("JOIN stu_comp_assessments a ON a.id=newest.id") && sql.includes("AS same");
+  /** What each computed row read, in order. */
+  let read: { userId: string; transcript: unknown; again: unknown; result: unknown; catalog: unknown }[] = [];
+
+  /** A database with a catalog statement, and a stored transcript and competency result for every student. */
+  function database(ids: string[]) {
+    const state = { stamp: "catalog-1", fingerprint: "v1" };
+    const sent: string[] = [];
+    let bodies = 0;
+    const query = vi.fn(async (text: string, values?: unknown[]) => {
+      sent.push(text);
+      if (text === STUDENTS_SQL) return { rows: ids.map((id) => student(id, state.fingerprint)) };
+      if (text.includes("information_schema.columns")) return { rows: [{ table_name: "curricula", columns: ["id", "updated_at"] }] };
+      if (text.startsWith("SELECT md5(string_agg(part")) return { rows: [{ stamp: state.stamp }] };
+      if (text === CATALOG) return { rows: [{ code: "COS120", name: "Cấu trúc dữ liệu" }], rowCount: 1, command: "SELECT" };
+      if (text === TRANSCRIPT_SQL) { bodies += 1; return { rows: [{ version: "3", data: { student: values?.[0] }, updated_at: "2026-12-01T00:00:00Z" }], rowCount: 1, command: "SELECT" }; }
+      if (text === NEWEST_ASSESSMENT_SQL) { bodies += 1; return { rows: [{ id: "a1", createdAt: "2026-12-02T00:00:00Z", computed: { overall: 70 } }], rowCount: 1, command: "SELECT" }; }
+      if (isTranscript(text)) {
+        const same = values?.[1] === "3" && values?.[2] === "70";
+        if (!same) bodies += 1;
+        return { rows: [{ version: "3", updated_at: "2026-12-01T00:00:00Z", tag: "70", same, body: same ? null : JSON.stringify({ student: values?.[0] }) }], rowCount: 1, command: "SELECT" };
+      }
+      if (isResult(text)) {
+        const same = values?.[1] === "a1" && values?.[2] === "80";
+        if (!same) bodies += 1;
+        return { rows: [{ id: "a1", createdAt: "2026-12-02T00:00:00Z", tag: "80", same, body: same ? null : JSON.stringify({ overall: 70 }) }], rowCount: 1, command: "SELECT" };
+      }
+      return { rows: [], rowCount: 0, command: text.split(" ")[0] };
+    });
+    const connect = vi.fn(async () => ({ query, release: vi.fn() }));
+    return {
+      pool: { query, connect } as unknown as DatabasePool, state, connect,
+      count: (wanted: (sql: string) => boolean) => sent.filter(wanted).length,
+      /** How many times the database sent a whole transcript or result. */
+      bodies: () => bodies,
+    };
+  }
+
+  beforeEach(() => {
+    read = [];
+    // As readOverview and readReportRow do: the catalog, the transcript by two of its parts, the newest result.
+    vi.mocked(readReportRow).mockReset().mockImplementation(async (db, identity, now) => {
+      const catalog = (await db.query(CATALOG, ["revision-1"])).rows;
+      const transcript = (await db.query(TRANSCRIPT_SQL, [identity.userId])).rows[0];
+      const again = (await db.query(TRANSCRIPT_SQL, [identity.userId])).rows[0];
+      const result = (await db.query(NEWEST_ASSESSMENT_SQL, [identity.userId])).rows[0];
+      read.push({ userId: identity.userId, transcript, again, result, catalog });
+      return reportRow({ ...identity, computedAt: now.toISOString() });
+    });
+  });
+
+  it("read the catalog once for all students, and a student's transcript and result once and then only when they changed", async () => {
+    const db = database(["1", "2", "3"]);
+    const source = createReportRowSource(db.pool, { reference: createReferenceCache(), rows: createStudentRowCache(), concurrency: 1, stampTtlMs: 0 });
+    expect((await source.rows(new Date("2026-12-19T14:00:00Z"))).rows.map((row) => row.userId)).toEqual(["1", "2", "3"]);
+    expect(db.count((sql) => sql === CATALOG)).toBe(1);
+    // Never the statements that always send the whole row; the transcript once a row, though two parts read it.
+    expect(db.count((sql) => sql === TRANSCRIPT_SQL || sql === NEWEST_ASSESSMENT_SQL)).toBe(0);
+    expect([db.count(isTranscript), db.count(isResult), db.bodies()]).toEqual([3, 3, 6]);
+    expect(read[0]).toEqual({
+      userId: "1", catalog: [{ code: "COS120", name: "Cấu trúc dữ liệu" }],
+      transcript: { version: "3", data: { student: "1" }, updated_at: "2026-12-01T00:00:00Z" },
+      again: { version: "3", data: { student: "1" }, updated_at: "2026-12-01T00:00:00Z" },
+      result: { id: "a1", createdAt: "2026-12-02T00:00:00Z", computed: { overall: 70 } },
+    });
+    // Every row again (the students' own inputs changed): the database is asked, and sends no transcript or result twice.
+    db.state.fingerprint = "v2";
+    await source.rows(new Date("2026-12-19T14:01:00Z"));
+    expect(readReportRow).toHaveBeenCalledTimes(6);
+    expect(db.count((sql) => sql === CATALOG)).toBe(1);
+    expect([db.count(isTranscript), db.count(isResult), db.bodies()]).toEqual([6, 6, 6]);
+    expect(read[3]).toEqual(read[0]);
+  });
+
+  it("give every row what the plain statements give (no shared rows: each row reads everything itself, as before)", async () => {
+    const plain = database(["1", "2", "3"]);
+    await createReportRowSource(plain.pool, { concurrency: 1 }).rows(new Date("2026-12-19T14:00:00Z"));
+    expect([plain.count((sql) => sql === CATALOG), plain.count((sql) => sql === TRANSCRIPT_SQL), plain.count((sql) => sql === NEWEST_ASSESSMENT_SQL)]).toEqual([3, 6, 3]);
+    expect(plain.count((sql) => isTranscript(sql) || isResult(sql))).toBe(0);
+    const direct = read;
+    read = [];
+    const shared = database(["1", "2", "3"]);
+    await createReportRowSource(shared.pool, { reference: createReferenceCache(), rows: createStudentRowCache(), concurrency: 1 }).rows(new Date("2026-12-19T14:00:00Z"));
+    expect(read).toEqual(direct);
+    expect(shared.bodies()).toBe(6);
+    expect(plain.bodies()).toBe(9);
+  });
+
+  it("empty the shared catalog rows before the first rows and whenever the catalog's own stamp changes", async () => {
+    const db = database(["1", "2"]);
+    const reference = createReferenceCache();
+    const invalidate = vi.spyOn(reference, "invalidate");
+    const source = createReportRowSource(db.pool, { reference, rows: createStudentRowCache(), concurrency: 1, stampTtlMs: 0 });
+    await source.rows(new Date("2026-12-19T14:00:00Z"));
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(invalidate.mock.invocationCallOrder[0]!).toBeLessThan(vi.mocked(readReportRow).mock.invocationCallOrder[0]!);
+    await source.rows(new Date("2026-12-19T14:01:00Z"));
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    // A change made outside the app, which the shared rows learn of later: no row is computed from the older catalog rows.
+    db.state.stamp = "catalog-2";
+    await source.rows(new Date("2026-12-19T14:02:00Z"));
+    expect(invalidate).toHaveBeenCalledTimes(2);
+    expect(readReportRow).toHaveBeenCalledTimes(4);
+    expect(invalidate.mock.invocationCallOrder[1]!).toBeLessThan(vi.mocked(readReportRow).mock.invocationCallOrder[2]!);
+    expect(db.count((sql) => sql === CATALOG)).toBe(2);
+  });
+
+  it("ask the write stamp and take the reader before the row's snapshot starts", async () => {
+    const db = database(["1"]);
+    const reference = createReferenceCache();
+    const validate = vi.spyOn(reference, "validate");
+    const reader = vi.spyOn(reference, "reader");
+    await createReportRowSource(db.pool, { reference, concurrency: 1 }).rows(new Date("2026-12-19T14:00:00Z"));
+    expect(validate.mock.invocationCallOrder[0]!).toBeLessThan(reader.mock.invocationCallOrder[0]!);
+    expect(reader.mock.invocationCallOrder[0]!).toBeLessThan(db.connect.mock.invocationCallOrder[0]!);
+    // Without the big-row cache the transcript is still asked once a row (the same statement twice in one snapshot).
+    expect([db.count((sql) => sql === CATALOG), db.count((sql) => sql === TRANSCRIPT_SQL)]).toEqual([1, 1]);
   });
 });
 

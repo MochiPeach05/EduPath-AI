@@ -18,6 +18,8 @@ import {
 } from "./aggregate.js";
 import type { RiskKind } from "./types.js";
 import { createReportRowSource, type ReportRowSource } from "./cache.js";
+import type { ReferenceCache } from "../../db/reference-cache.js";
+import type { StudentRowCache } from "../../db/student-row-cache.js";
 import { progressWorkbook, riskWorkbook, skillsWorkbook, STATUS_LABELS, vietnamDate } from "./excel.js";
 
 export type ReportsRouterOptions = {
@@ -26,6 +28,9 @@ export type ReportsRouterOptions = {
   now?: () => Date;
   /** Fill the cache this long after start so the first report opens warm; null turns it off. Default 60 s. */
   warmUpAfterMs?: number | null;
+  /** What the student pages share (app.ts): the rows are computed from them instead of reading everything again (cache.ts). */
+  reference?: ReferenceCache;
+  rows?: StudentRowCache;
 };
 
 const empty = (value: unknown) => (value === "" ? undefined : value);
@@ -76,7 +81,7 @@ async function isActiveAdmin(pool: Pick<DatabasePool, "query">, actor: Authentic
 export function createReportsRouter(pool: DatabasePool | undefined, options: ReportsRouterOptions = {}) {
   const router = Router();
   const now = options.now ?? (() => new Date());
-  const built = !options.source && pool ? createReportRowSource(pool) : undefined;
+  const built = !options.source && pool ? createReportRowSource(pool, { reference: options.reference, rows: options.rows }) : undefined;
   const source = options.source ?? built;
   if (built && options.warmUpAfterMs !== null) setTimeout(() => { void built.warm(); }, options.warmUpAfterMs ?? 60_000).unref();
 

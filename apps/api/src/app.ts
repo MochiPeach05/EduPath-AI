@@ -259,7 +259,8 @@ export function createApp({
   // Nhật ký thao tác (AD-REPORT-11): every successful admin change is logged; it must run before the admin routers.
   app.use("/api/admin", auditAdminMutations(databasePool));
   app.use("/api/admin/audit-log", createAuditLogRouter(databasePool));
-  app.use("/api/admin/reports", createReportsRouter(databasePool));
+  // The report rows are computed from what the student pages already hold (admin/reports/cache.ts, 2026-12-19).
+  app.use("/api/admin/reports", createReportsRouter(databasePool, { reference: referenceCache, rows: studentRows }));
   app.use("/api/admin/accounts", createAdminAccountsRouter(adminAccountRepository, config.webOrigin));
   app.use("/api/admin/curricula", createCurriculaRouter(databasePool, config.webOrigin));
   app.use("/api/admin/careers", createCareersRouter(databasePool, config.webOrigin, false, { aiSuggestions: Boolean(config.aiWorkerKey) }));

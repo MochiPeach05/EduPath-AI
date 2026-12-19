@@ -15,6 +15,7 @@ import { MemoryUserRepository } from "./users/memory-user-repository.js";
 import type { DatabasePool } from "./db/pool.js";
 import { readsOnlyReference } from "./db/reference-cache.js";
 import { TRANSCRIPT_SQL } from "./db/student-rows.js";
+import { STUDENTS_SQL } from "./admin/reports/cache.js";
 
 const clientId = "11111111-1111-4111-8111-111111111111";
 const tenantId = "22222222-2222-4222-8222-222222222222";
@@ -512,6 +513,30 @@ describe("the reference rows the student pages share (db/reference-cache.ts, 202
     expect(sent((sql) => sql === TRANSCRIPT_SQL)).toBe(0);
     expect(sent((sql) => sql.includes("FROM student_transcripts WHERE user_id=$1") && sql.includes("AS same"))).toBe(4);
     // The write stamp of the reference tables was asked once for all of it (at most every 30 seconds).
+    expect(sent((sql) => sql.includes("FROM pg_stat_user_tables"))).toBe(1);
+  });
+
+  it("are what the admin reports compute a student's row from too (admin/reports/cache.ts, 2026-12-19)", async () => {
+    const failed = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const query = vi.fn(async (sql: string) => {
+      if (sql.startsWith("SELECT id FROM users")) return { rowCount: 1, rows: [{ id: "u" }] };
+      // One synthetic student in the list of the reports.
+      if (sql === STUDENTS_SQL) return { rowCount: 1, rows: [{ userId: "66666666-6666-4666-8666-666666666666", name: "Sinh Viên Mẫu", studentCode: "9900000001",
+        cohortCode: "K29", majorCode: "7480201", specialty: "CNPM", fingerprint: "v1", className: null, advisorName: null }] };
+      return { rowCount: 0, rows: [] };
+    });
+    const pool = { query, connect: vi.fn(async () => ({ query, release: vi.fn() })) } as unknown as DatabasePool;
+    const authClient = new FakeMicrosoftAuthClient();
+    authClient.nextRoles = ["Admin"];
+    const agent = request.agent(createApp({ config, microsoftAuthClient: authClient, userRepository: new FakeUserRepository(), databasePool: pool }));
+    await login(agent, authClient, "/quantri");
+    const sent = (wanted: (sql: string) => boolean) => query.mock.calls.filter(([sql]) => typeof sql === "string" && wanted(sql)).length;
+    const report = await agent.get("/api/admin/reports/dashboard").expect(200);
+    expect(report.body.scope).toMatchObject({ students: 1, withTranscript: 0 });
+    expect(failed).not.toHaveBeenCalled();
+    // The row's snapshot read the transcript through db/student-row-cache.ts, after the write stamp of the reference tables.
+    expect(sent((sql) => sql === TRANSCRIPT_SQL)).toBe(0);
+    expect(sent((sql) => sql.includes("FROM student_transcripts WHERE user_id=$1") && sql.includes("AS same"))).toBe(1);
     expect(sent((sql) => sql.includes("FROM pg_stat_user_tables"))).toBe(1);
   });
 });
