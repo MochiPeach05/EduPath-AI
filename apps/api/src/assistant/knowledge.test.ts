@@ -502,4 +502,90 @@ describe("createKnowledgeRefresh", () => {
     expect(await createKnowledgeRefresh(0, noResources())(db)).toBe(false);
     expect(logged).toHaveBeenCalledWith("[assistant] knowledge refresh failed (42P01)");
   });
+
+  describe("with a catalog stamp (2026-12-19)", () => {
+    const MINUTE = 60_000;
+    const setup = (interval = 10 * MINUTE) => {
+      const { db, query } = fakeDb(catalog());
+      vi.spyOn(console, "log").mockImplementation(() => undefined);
+      const state = { clock: 0, stamp: "s1" as string | Error };
+      const stamp = vi.fn(async () => { if (state.stamp instanceof Error) throw state.stamp; return state.stamp; });
+      const refresh = createKnowledgeRefresh(interval, { ...noResources(), stamp, now: () => state.clock });
+      /** Calls every 15 seconds, as the worker's claims do, until `until`; returns how many calls rebuilt the index. */
+      const run = async (until: number) => {
+        let rebuilt = 0;
+        for (; state.clock <= until; state.clock += 15_000) if (await refresh(db)) rebuilt += 1;
+        return rebuilt;
+      };
+      return { db, query, state, stamp, refresh, run };
+    };
+
+    it("rebuilds at the first call, then not again while no catalog was written: the catalogs are not read", async () => {
+      const { query, stamp, run, state } = setup();
+      expect(await run(0)).toBe(1);
+      const reads = query.mock.calls.length;
+      state.clock = 15_000;
+      expect(await run(12 * 60 * MINUTE)).toBe(0);
+      expect(query.mock.calls.length).toBe(reads);
+      // The stamp, one small statement, is asked once a minute at most.
+      expect(stamp.mock.calls.length).toBeLessThanOrEqual(12 * 60 + 1);
+      expect(stamp.mock.calls.length).toBeGreaterThan(11 * 60);
+    });
+
+    it("rebuilds after a catalog was written, at the next check, and at most once per interval", async () => {
+      const { state, run } = setup();
+      expect(await run(0)).toBe(1);
+      state.clock = 30 * MINUTE;
+      state.stamp = "s2";
+      expect(await run(31 * MINUTE)).toBe(1);
+      // Writes that follow each other (an import, an AI run): one rebuild per 10 minutes, as before.
+      let rebuilt = 0;
+      for (let minute = 32; minute <= 62; minute++) {
+        state.stamp = `s${minute}`;
+        rebuilt += await run(minute * MINUTE);
+      }
+      expect(rebuilt).toBe(3);
+    });
+
+    it("reads the stamp before the catalogs, so a write during a rebuild is seen by the next call", async () => {
+      const { db, state, stamp, refresh } = setup();
+      stamp.mockImplementationOnce(async () => { state.stamp = "written during the rebuild"; return "s1"; });
+      expect(await refresh(db)).toBe(true);
+      state.clock = 10 * MINUTE;
+      expect(await refresh(db)).toBe(true);
+      state.clock = 20 * MINUTE;
+      expect(await refresh(db)).toBe(false);
+    });
+
+    it("rebuilds once a day anyway", async () => {
+      const { run, state } = setup();
+      expect(await run(0)).toBe(1);
+      state.clock = 15_000;
+      expect(await run(24 * 60 * MINUTE - 15_000)).toBe(0);
+      expect(await run(24 * 60 * MINUTE + MINUTE)).toBe(1);
+    });
+
+    it("goes by the clock while the stamp cannot be read: every 6 hours, and again once it can", async () => {
+      const { run, state } = setup();
+      expect(await run(0)).toBe(1);
+      state.stamp = new Error("permission denied for view pg_stat_user_tables");
+      state.clock = 15_000;
+      expect(await run(6 * 60 * MINUTE - 15_000)).toBe(0);
+      expect(await run(6 * 60 * MINUTE + MINUTE)).toBe(1);
+      state.stamp = "s1";
+      expect(await run(6 * 60 * MINUTE + 15 * MINUTE)).toBe(1);
+      expect(await run(12 * 60 * MINUTE)).toBe(0);
+    });
+
+    it("tries again after an interval when a rebuild failed", async () => {
+      const { db, query, state, refresh } = setup();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      query.mockRejectedValueOnce(Object.assign(new Error("timeout"), { code: "57014" }));
+      expect(await refresh(db)).toBe(false);
+      state.clock = 9 * MINUTE;
+      expect(await refresh(db)).toBe(false);
+      state.clock = 10 * MINUTE;
+      expect(await refresh(db)).toBe(true);
+    });
+  });
 });

@@ -7,9 +7,15 @@ import type { PoolClient } from "pg";
  * that are the same for every student (CTĐT, KHĐT, graduation standards, the skill configuration, the career catalog), which
  * the student pages read again on every request, each query one network round trip from Render to the database.
  *
- * Exact for every change made through the app: every write request to the admin API (invalidateOnWrite; the admin API is the
- * only code that writes REFERENCE_TABLES) empties the cache when it starts and again when it ends, after its commit. A change
- * made outside the app (a script, the database console) shows after at most maxAgeMs.
+ * Exact for every change made through the app: every write request to the admin API (invalidateOnWrite) empties the cache
+ * when it starts and again when it ends, after its commit; so does a write that passes through db/reference-pool.ts, and
+ * the AI worker's completions (app.ts), which write the skills of a đề cương.
+ *
+ * A change made outside the app (a script, the database console) is seen through `stamp` (2026-12-19, the Supabase egress
+ * warning; db/table-stamp.ts): one small query, asked at most every checkEveryMs by validate(), whose answer changes when a
+ * reference table was written. While it answers, the rows are kept until it changes (and at most stampedMaxAgeMs, in case a
+ * write ever escaped the statistics) instead of being read again every minute, which was a sixth of the database's traffic.
+ * Without a stamp, or while it cannot be read, a kept value is used for maxAgeMs only, as before.
  *
  * A page creates its reader before its transaction starts: what a reader loads is kept only when nothing was written since
  * the reader was created, so rows of an older snapshot are never kept after a newer write. Every read returns its own copy,
@@ -23,6 +29,12 @@ export type ReferenceReader = {
 export type ReferenceCache = {
   /** A reader for one request: create it before the request's transaction (its snapshot) starts. */
   reader(): ReferenceReader;
+  /**
+   * Asks the stamp when it was last asked more than checkEveryMs ago, and forgets everything when it changed. Await it
+   * before reader(), and never while holding a connection of the pool the stamp is read from (it needs one itself).
+   * Never throws.
+   */
+  validate(): Promise<void>;
   /** Forgets everything (a write to the reference data). */
   invalidate(): void;
   /** Middleware for the admin API: a request that may write invalidates when it starts and when it ends. */
@@ -46,16 +58,52 @@ export function copyOf<T>(value: T): T {
 
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-export function createReferenceCache(options: { maxAgeMs?: number; maxEntries?: number; now?: () => number } = {}): ReferenceCache {
+export type ReferenceCacheOptions = {
+  /** How long a kept value is used without a stamp, or while the stamp cannot be read. */
+  maxAgeMs?: number;
+  maxEntries?: number;
+  now?: () => number;
+  /** The write stamp of the reference tables (db/table-stamp.ts readTableStamp over REFERENCE_TABLES). */
+  stamp?: () => Promise<string>;
+  /** How often validate() asks the stamp at most. */
+  checkEveryMs?: number;
+  /** How long a kept value is used at most while the stamp answers and does not change. */
+  stampedMaxAgeMs?: number;
+};
+
+export function createReferenceCache(options: ReferenceCacheOptions = {}): ReferenceCache {
   const maxAgeMs = options.maxAgeMs ?? 60_000;
-  const maxEntries = options.maxEntries ?? 500;
+  const maxEntries = options.maxEntries ?? 1000;
+  const checkEveryMs = options.checkEveryMs ?? 30_000;
+  const stampedMaxAgeMs = options.stampedMaxAgeMs ?? 6 * 60 * 60_000;
   const now = options.now ?? (() => Date.now());
+  const readStamp = options.stamp;
   const entries = new Map<string, Entry>();
   let generation = 0;
+  /** The last stamp read, whether that read worked, when it ended, and the read under way. */
+  let stamp: string | null = null;
+  let stamped = false;
+  let checkedAt = Number.NEGATIVE_INFINITY;
+  let checking: Promise<void> | null = null;
 
   const invalidate = () => {
     generation += 1;
     entries.clear();
+  };
+
+  const validate = (): Promise<void> => {
+    if (!readStamp) return Promise.resolve();
+    if (checking) return checking;
+    if (now() - checkedAt < checkEveryMs) return Promise.resolve();
+    checking = (async () => {
+      let read: string | null = null;
+      try { read = await readStamp(); } catch { read = null; }
+      checkedAt = now();
+      stamped = read !== null;
+      // Unreadable: the kept values go back to maxAgeMs (nothing is forgotten; an equal stamp later proves them current).
+      if (read !== null && read !== stamp) { stamp = read; invalidate(); }
+    })().finally(() => { checking = null; });
+    return checking;
   };
 
   const reader = (): ReferenceReader => {
@@ -64,7 +112,12 @@ export function createReferenceCache(options: { maxAgeMs?: number; maxEntries?: 
     return {
       async read<T>(key: string, load: () => Promise<T>): Promise<T> {
         const entry = entries.get(key);
-        if (entry && entry.generation === generation && now() - entry.storedAt < maxAgeMs) return copyOf(entry.value) as T;
+        if (entry && entry.generation === generation && now() - entry.storedAt < (stamped ? stampedMaxAgeMs : maxAgeMs)) {
+          // The most recently used last: the oldest unused value is the one dropped when the cache is full.
+          entries.delete(key);
+          entries.set(key, entry);
+          return copyOf(entry.value) as T;
+        }
         const value = await load();
         if (generation === startGeneration) {
           entries.delete(key);
@@ -87,7 +140,7 @@ export function createReferenceCache(options: { maxAgeMs?: number; maxEntries?: 
     next();
   };
 
-  return { reader, invalidate, invalidateOnWrite, size: () => entries.size };
+  return { reader, validate, invalidate, invalidateOnWrite, size: () => entries.size };
 }
 
 /**
@@ -172,11 +225,27 @@ export function readsOnlyReference(text: string): boolean {
   return tables > 0;
 }
 
+/** Functions of the database that write the skill configuration themselves (migrations 034…): a call counts as a write. */
+const WRITING_CALL = /\b(?:ad_comp_\w+|edupath_\w+|assign_\w+)\s*\(/i;
+
+/**
+ * Whether a statement may write REFERENCE_TABLES: it has an INSERT, UPDATE, DELETE, MERGE, TRUNCATE or COPY (also inside a
+ * WITH; the UPDATE of a row lock, FOR UPDATE, is not one) and names one of them, or it calls a database function that
+ * writes them. Wide on purpose: a wrong yes only empties the cache once.
+ */
+export function writesReference(text: string): boolean {
+  if (WRITING_CALL.test(text)) return true;
+  const list = tokens(text);
+  const writes = list.some((token, index) => /^(?:insert|delete|merge|truncate|copy)$/i.test(token)
+    || (/^update$/i.test(token) && !/^(?:for|key)$/i.test(list[index - 1] ?? "")));
+  return writes && list.some((token) => isWord(token) && REFERENCE_TABLES.has(nameOf(token)));
+}
+
 type Db = Pick<PoolClient, "query">;
 type Rows = { rows: unknown[]; rowCount: number | null; command: string };
 
 /** The reference cache's key of a query: its exact text and parameters. */
-const queryKey = (text: string, values: unknown) =>
+export const queryKey = (text: string, values: unknown) =>
   `sql:${createHash("sha256").update(JSON.stringify([text, values ?? null])).digest("base64url")}`;
 
 /**

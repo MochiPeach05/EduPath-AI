@@ -36,7 +36,9 @@ export function createOverviewRouter(pool: DatabasePool | undefined, options: { 
   router.get("/", async (req, res) => {
     z.object({}).strict().parse(req.query);
     // The CTĐT, KHĐT, standards and skill configuration from the shared reference cache, and each other read once in the
-    // snapshot (db/reference-cache.ts, 2026-11-10: 45 round trips to the database a request); the reader comes first.
+    // snapshot (db/reference-cache.ts, 2026-11-10: 45 round trips to the database a request); the reader comes first,
+    // after the cache asked whether anything was written from outside the app (at most every 30 seconds).
+    await options.reference?.validate();
     const reader = options.reference?.reader();
     const client = await pool!.connect();
     try {

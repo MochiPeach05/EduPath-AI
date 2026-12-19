@@ -146,7 +146,9 @@ export function createCareerGuidanceRouter(pool: DatabasePool | undefined, optio
     z.object({}).strict().parse(req.query);
     const userId = studentUser(req).userId;
     // The CTĐT, standards, skill configuration and careers come from the shared reference cache (db/reference-cache.ts,
-    // 2026-11-10: 29 round trips to the database a request); its reader is taken before the snapshot starts.
+    // 2026-11-10: 29 round trips to the database a request); its reader is taken before the snapshot starts, after the
+    // cache asked whether anything was written from outside the app (at most every 30 seconds).
+    await options.reference?.validate();
     const reader = options.reference?.reader();
     const client = await pool!.connect();
     let read;

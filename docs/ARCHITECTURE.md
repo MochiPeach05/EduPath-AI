@@ -115,6 +115,8 @@ Phần nhiều module cùng cần nằm ở một chỗ (gom lại ngày 07/12/2
 | --- | --- |
 | Transaction ghi: `BEGIN` … `COMMIT`, `ROLLBACK` khi lỗi, trả kết nối về pool | `db/transaction.ts`: `inTransaction(pool, work)` |
 | Đọc nhiều bảng trong một ảnh chụp nhất quán (`REPEATABLE READ READ ONLY`) | `db/transaction.ts`: `inReadOnlySnapshot(pool, work)` |
+| Router sinh viên đọc dữ liệu dùng chung (CTĐT, KHĐT, tiêu chuẩn xét tốt nghiệp, cấu hình năng lực, nghề nghiệp) mà không tải lại từ database mỗi lần | `db/reference-pool.ts`: `referenceReads(pool, cache)`; `app.ts` đã bọc sẵn `studentPool` cho mọi router `/api/student`. Không dùng cho router quản trị hay route của AI worker (chúng ghi các bảng này) |
+| Biết các bảng danh mục có vừa bị sửa hay không mà không đọc lại bảng (một truy vấn nhỏ trên thống kê của PostgreSQL) | `db/table-stamp.ts`: `readTableStamp(db, tables)`, `readReferenceStamp(db)` |
 | Cửa vào của router sinh viên: `no-store`, 503 khi không có database, kiểm tra Origin khi ghi, tài khoản còn hoạt động, chế độ chỉ đọc | `middleware/student-access.ts`: `studentAccess(pool, options)` |
 | Chuỗi: thoát ký tự regex, so mã, bỏ trùng, viết hoa chữ đầu, gộp khoảng trắng, bỏ dấu để so sánh (`fold`) | `text.ts` |
 | Mốc thời gian của database sang chuỗi ISO | `db/timestamp.ts`: `iso` |

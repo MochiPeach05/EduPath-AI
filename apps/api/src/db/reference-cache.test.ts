@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readCareerCatalog } from "../career-guidance/router.js";
 import { readRealCourseRows } from "../curricula/real-codes.js";
 import { resolveCohortStandard } from "../graduation/resolve.js";
-import { copyOf, createReferenceCache, readsOnlyReference, snapshotReads } from "./reference-cache.js";
+import { copyOf, createReferenceCache, readsOnlyReference, snapshotReads, writesReference } from "./reference-cache.js";
 import { PROFILE_SQL, TRANSCRIPT_SQL } from "./student-rows.js";
 
 /** The SQL a reader sends, each answered with no rows. */
@@ -80,6 +80,32 @@ describe("readsOnlyReference", () => {
   });
 });
 
+describe("writesReference", () => {
+  it("sees a write to a reference table, also inside a WITH or through a database function", () => {
+    for (const sql of [
+      "INSERT INTO career_skills(id,name,description) VALUES($1,$2,$3)",
+      "UPDATE ad_comp_skills SET deleted_at=now() WHERE skill_id=$1",
+      "DELETE FROM ad_comp_skill_groups WHERE skill_id=$1",
+      "WITH gone AS (DELETE FROM career_requirements WHERE id=$1 RETURNING id) SELECT count(*) FROM gone",
+      "INSERT INTO curricula(id) VALUES($1) ON CONFLICT (id) DO UPDATE SET is_active=true",
+      "TRUNCATE training_plan_items",
+      "SELECT ad_comp_merge_courses($1,$2)",
+    ]) expect({ sql, writes: writesReference(sql) }).toEqual({ sql, writes: true });
+  });
+
+  it("does not take a read, a row lock or a student's write for one", () => {
+    for (const sql of [
+      "SELECT deleted_at FROM career_positions WHERE id=$1 FOR SHARE",
+      "SELECT version FROM ad_comp_groups WHERE id=$1 FOR UPDATE",
+      "SELECT version FROM ad_comp_groups WHERE id=$1 FOR NO KEY UPDATE",
+      "SELECT code,name FROM course_catalog WHERE upper(btrim(code))=ANY($1::text[]) ORDER BY code",
+      "UPDATE student_profiles SET career_position_id=$2 WHERE user_id=$1",
+      "INSERT INTO stu_comp_assessments(id,user_id,computed) VALUES($1,$2,$3)",
+      "BEGIN", "COMMIT",
+    ]) expect({ sql, writes: writesReference(sql) }).toEqual({ sql, writes: false });
+  });
+});
+
 describe("createReferenceCache", () => {
   const rows = (value: unknown) => vi.fn(async () => ({ value, at: new Date("2026-11-10T00:00:00Z"), bytes: Buffer.from("ab") }));
 
@@ -126,6 +152,117 @@ describe("createReferenceCache", () => {
     const again = rows("a");
     await cache.reader().read("a", again);
     expect(again).toHaveBeenCalledOnce();
+  });
+
+  it("drops the value unused the longest when full: one just read stays", async () => {
+    const cache = createReferenceCache({ maxEntries: 2 });
+    await cache.reader().read("a", rows("a"));
+    await cache.reader().read("b", rows("b"));
+    await cache.reader().read("a", rows("a"));
+    await cache.reader().read("c", rows("c"));
+    const a = rows("a");
+    const b = rows("b");
+    await cache.reader().read("a", a);
+    expect(a).not.toHaveBeenCalled();
+    await cache.reader().read("b", b);
+    expect(b).toHaveBeenCalledOnce();
+  });
+
+  describe("with a write stamp", () => {
+    it("keeps the rows while the stamp stays the same, long after maxAgeMs, and asks it at most every checkEveryMs", async () => {
+      let clock = 0;
+      const stamp = vi.fn(async () => "s1");
+      const cache = createReferenceCache({ maxAgeMs: 60_000, checkEveryMs: 30_000, stampedMaxAgeMs: 6 * 3_600_000, now: () => clock, stamp });
+      const load = rows("v");
+      await cache.validate();
+      await cache.reader().read("k", load);
+      for (let minute = 1; minute <= 120; minute++) {
+        clock = minute * 60_000;
+        await cache.validate();
+        await cache.reader().read("k", load);
+      }
+      expect(load).toHaveBeenCalledOnce();
+      expect(stamp).toHaveBeenCalledTimes(121);
+      // Within checkEveryMs the stamp is not asked again, however many requests come.
+      for (let index = 0; index < 50; index++) await cache.validate();
+      expect(stamp).toHaveBeenCalledTimes(121);
+      // The rows are read again at the latest after stampedMaxAgeMs, should a write ever escape the statistics.
+      clock = 6 * 3_600_000 + 1;
+      await cache.validate();
+      await cache.reader().read("k", load);
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    it("forgets everything when the stamp changed: a write from outside the app shows at the next check", async () => {
+      let clock = 0;
+      let current = "s1";
+      const cache = createReferenceCache({ checkEveryMs: 30_000, now: () => clock, stamp: async () => current });
+      await cache.validate();
+      await cache.reader().read("k", rows("old"));
+      current = "s2";
+      clock = 29_999;
+      await cache.validate();
+      expect(cache.size()).toBe(1);
+      clock = 30_000;
+      await cache.validate();
+      expect(cache.size()).toBe(0);
+      const fresh = rows("new");
+      expect((await cache.reader().read("k", fresh)).value).toBe("new");
+      expect(fresh).toHaveBeenCalledOnce();
+    });
+
+    it("keeps nothing a reader created before the change loaded", async () => {
+      let clock = 0;
+      let current = "s1";
+      const cache = createReferenceCache({ checkEveryMs: 30_000, now: () => clock, stamp: async () => current });
+      await cache.validate();
+      const early = cache.reader();
+      current = "s2";
+      clock = 30_000;
+      await cache.validate();
+      await early.read("k", rows("rows of the older snapshot"));
+      expect(cache.size()).toBe(0);
+    });
+
+    it("asks the stamp once for the requests that arrive together", async () => {
+      let release = (_value: string) => undefined as void;
+      const stamp = vi.fn(() => new Promise<string>((resolve) => { release = resolve; }));
+      const cache = createReferenceCache({ stamp });
+      const waiting = [cache.validate(), cache.validate(), cache.validate()];
+      release("s1");
+      await Promise.all(waiting);
+      expect(stamp).toHaveBeenCalledOnce();
+    });
+
+    it("never throws; while the stamp cannot be read the rows are used for maxAgeMs only, as without one", async () => {
+      let clock = 0;
+      let fail = false;
+      const cache = createReferenceCache({ maxAgeMs: 60_000, checkEveryMs: 30_000, now: () => clock,
+        stamp: async () => { if (fail) throw new Error("connection lost"); return "s1"; } });
+      const load = rows("v");
+      await cache.validate();
+      await cache.reader().read("k", load);
+      fail = true;
+      clock = 59_000;
+      await expect(cache.validate()).resolves.toBeUndefined();
+      await cache.reader().read("k", load);
+      expect(load).toHaveBeenCalledOnce();
+      clock = 90_000;
+      await cache.validate();
+      await cache.reader().read("k", load);
+      expect(load).toHaveBeenCalledTimes(2);
+      // Readable again with the stamp it had: nothing was written meanwhile, so what is kept is current.
+      fail = false;
+      clock = 10 * 60_000;
+      await cache.validate();
+      await cache.reader().read("k", load);
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    it("needs no stamp: validate() then does nothing", async () => {
+      const cache = createReferenceCache();
+      await expect(cache.validate()).resolves.toBeUndefined();
+    });
   });
 
   it("is emptied by every write request to the admin API when it starts and when it ends, never by a read", async () => {

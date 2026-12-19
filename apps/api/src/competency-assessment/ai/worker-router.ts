@@ -51,7 +51,7 @@ import {
   extendKnowledgeEmbedding,
   knowledgeWorkerJob
 } from "../../assistant/knowledge-jobs.js";
-import { createKnowledgeRefresh } from "../../assistant/knowledge.js";
+import { KNOWLEDGE_REFRESH_INTERVAL_MS, createKnowledgeRefresh } from "../../assistant/knowledge.js";
 import { CLAIM_WAIT_MS, EMBEDDING_DIMENSIONS, prepareBodySchema, progressBodySchema } from "../../assistant/protocol.js";
 import { waitForAssistantWork } from "../../assistant/wakeup.js";
 import { cleanAiOutputKeys, keyNamesFrom } from "./key-cleanup.js";
@@ -118,9 +118,12 @@ export function isLoopbackAddress(address: string | undefined): boolean {
  * localOnly (AI_PROVIDER=cloudflare, 2026-11-08): the worker routes answer only connections from this machine, the
  * in-process worker of ai-worker/cloud.ts; a PC worker still polling gets 403 worker_moved.
  * promote (tests): the deferred requests' housekeeping run on /claim (deferred.ts createDeferredPromotion by default).
+ * catalogStamp (2026-12-19): the write stamp of the catalog tables; with it the knowledge index is rebuilt only when a
+ * catalog changed (assistant/knowledge.ts createKnowledgeRefresh), not every 10 minutes. app.ts passes readReferenceStamp (db/table-stamp.ts).
+ * catalogWritten: called after a đề cương job committed (it writes skills of the catalog), for the reference cache.
  */
 export function createCompetencyWorkerRouter(pool: DatabasePool | undefined, aiWorkerKey: string | undefined,
-  options: { localOnly?: boolean; promote?: DeferredPromotion } = {}) {
+  options: { localOnly?: boolean; promote?: DeferredPromotion; catalogStamp?: (db: Pick<DatabasePool, "query">) => Promise<string>; catalogWritten?: () => void } = {}) {
   const router = Router();
   const hash = (value: string) => createHash("sha256").update(value).digest();
   const expected = aiWorkerKey ? hash(`Bearer ${aiWorkerKey}`) : null;
@@ -137,10 +140,17 @@ export function createCompetencyWorkerRouter(pool: DatabasePool | undefined, aiW
   const assistantHousekeeping = createAssistantExpiry();
   const knowledgeHousekeeping = createKnowledgeExpiry();
   // The knowledge index is rebuilt from the catalogs at most every 10 minutes, in the background of a claim (it reads
-  // every catalog), then its changed chunks are queued for embedding. Neither ever fails a claim.
-  const refreshKnowledge = createKnowledgeRefresh();
+  // every catalog), and with a catalog stamp only when a catalog changed; then its changed chunks are queued for
+  // embedding. The queue is also looked at every 10 minutes without a rebuild (three small statements), so a batch that
+  // failed is embedded again as it was when every rebuild queued them. Neither ever fails a claim.
+  const refreshKnowledge = createKnowledgeRefresh(KNOWLEDGE_REFRESH_INTERVAL_MS, options.catalogStamp ? { stamp: options.catalogStamp } : {});
+  let embeddingsQueuedAt = Number.NEGATIVE_INFINITY;
   const refreshInBackground = () => {
-    void refreshKnowledge(db).then((ran) => (ran ? enqueueKnowledgeEmbeddings(db) : 0)).catch(() => undefined);
+    void refreshKnowledge(db).then((ran) => {
+      if (!ran && Date.now() - embeddingsQueuedAt < KNOWLEDGE_REFRESH_INTERVAL_MS) return 0;
+      embeddingsQueuedAt = Date.now();
+      return enqueueKnowledgeEmbeddings(db);
+    }).catch(() => undefined);
   };
 
   const authenticate: RequestHandler = (req, res, next) => {
@@ -339,6 +349,8 @@ export function createCompetencyWorkerRouter(pool: DatabasePool | undefined, aiW
         const outcome = answer === "missing" ? await completeKnowledgeEmbedding(client, id, input) : answer;
         if (outcome !== "ok") throw new WorkerError("job_expired", 409);
         await client.query("COMMIT");
+        // A đề cương job writes skills of the catalog: the student pages read them again at once.
+        if (course === "missing" && syllabus === "ok") options.catalogWritten?.();
         res.json({ ok: true });
         return;
       }

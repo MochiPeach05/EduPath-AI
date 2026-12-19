@@ -16,6 +16,8 @@ import type { Store } from "express-session";
 import helmet from "helmet";
 import type { DatabasePool } from "./db/pool.js";
 import { createReferenceCache } from "./db/reference-cache.js";
+import { referenceReads } from "./db/reference-pool.js";
+import { readReferenceStamp } from "./db/table-stamp.js";
 import { createStudentDataRouter } from "./student/router.js";
 import { createRoadmapRouter } from "./roadmap/router.js";
 import { createAssistantRouter } from "./assistant/router.js";
@@ -136,7 +138,13 @@ export function createApp({
   // The AI worker router authenticates before parsing its own body, so it must come before express.json.
   // On Cloudflare (AI_PROVIDER=cloudflare) only this process's own worker may claim AI jobs: a PC worker still running is
   // refused, so every job runs on the same models.
-  app.use("/api/worker/competency-assessments", createCompetencyWorkerRouter(databasePool, config.aiWorkerKey, { localOnly: config.ai?.provider === "cloudflare" }));
+  // The reference rows (CTĐT, KHĐT, standards, skill configuration, careers) the student pages share between requests
+  // (db/reference-cache.ts). Every admin write request empties the cache (below), as does a đề cương job of the AI worker;
+  // a write from outside the app is seen through the tables' write stamp (db/table-stamp.ts, 2026-12-19), which also
+  // tells the knowledge index of Trợ lý AI when to rebuild.
+  const referenceCache = createReferenceCache(databasePool ? { stamp: () => readReferenceStamp(databasePool) } : {});
+  app.use("/api/worker/competency-assessments", createCompetencyWorkerRouter(databasePool, config.aiWorkerKey, {
+    localOnly: config.ai?.provider === "cloudflare", catalogStamp: readReferenceStamp, catalogWritten: () => referenceCache.invalidate() }));
   app.use("/api/admin/graduation", express.json({ limit: "2mb" }));
   app.use("/api/admin/competencies", express.json({ limit: "2mb" }));
   app.use(express.json({ limit: "100kb" }));
@@ -237,10 +245,11 @@ export function createApp({
     response.json({ authenticated: true, user: request.session.user });
   });
 
-  // The reference rows (CTĐT, KHĐT, standards, skill configuration, careers) the student pages share between requests
-  // (db/reference-cache.ts): only the admin API writes them, so every admin write request empties the cache.
-  const referenceCache = createReferenceCache();
+  // Every admin write request empties the reference cache (created above, before the worker router).
   app.use("/api/admin", referenceCache.invalidateOnWrite);
+  // The student API reads the reference tables through the cache on every route (db/reference-pool.ts, 2026-12-19); it
+  // never writes them. Tổng quan and Định hướng nghề nghiệp keep their own snapshot readers on the plain pool.
+  const studentPool = databasePool ? referenceReads(databasePool, referenceCache) : undefined;
   // Cố vấn học tập (role 'advisor') only reads the admin portal; it must run before the log and the admin routers.
   app.use("/api/admin", advisorReadOnly);
   // Nhật ký thao tác (AD-REPORT-11): every successful admin change is logged; it must run before the admin routers.
@@ -251,26 +260,26 @@ export function createApp({
   app.use("/api/admin/curricula", createCurriculaRouter(databasePool, config.webOrigin));
   app.use("/api/admin/careers", createCareersRouter(databasePool, config.webOrigin, false, { aiSuggestions: Boolean(config.aiWorkerKey) }));
   app.use("/api/admin/competencies", createCompetenciesRouter(databasePool, config.webOrigin, { aiSuggestions: Boolean(config.aiWorkerKey) }));
-  app.use("/api/student/careers", createCareersRouter(databasePool, config.webOrigin, true));
+  app.use("/api/student/careers", createCareersRouter(studentPool, config.webOrigin, true));
   app.use("/api/admin/graduation", createGraduationRouter(databasePool, config.webOrigin));
   app.use("/api/admin/plans", createPlansRouter(databasePool, config.webOrigin));
-  app.use("/api/student/plans", createStudentPlansRouter(databasePool));
+  app.use("/api/student/plans", createStudentPlansRouter(studentPool));
   // Before the read-only graduation router, which answers every non-GET with 405.
-  app.use("/api/student/graduation/advice", createGraduationAdviceRouter(databasePool, config.webOrigin, { enabled: graduationAdviceEnabled }));
-  app.use("/api/student/graduation", createStudentGraduationRouter(databasePool));
-  app.use("/api/student/curricula", createStudentCurriculaRouter(databasePool));
+  app.use("/api/student/graduation/advice", createGraduationAdviceRouter(studentPool, config.webOrigin, { enabled: graduationAdviceEnabled }));
+  app.use("/api/student/graduation", createStudentGraduationRouter(studentPool));
+  app.use("/api/student/curricula", createStudentCurriculaRouter(studentPool));
   // "Lộ trình học tập": progress against the graduation standard and the manual plan, then the AI 3-month roadmap.
-  app.use("/api/student/study-plan", createStudyPlanRouter(databasePool, config.webOrigin));
+  app.use("/api/student/study-plan", createStudyPlanRouter(studentPool, config.webOrigin));
   // The 3-month study roadmap is AI work too: it is created only when AI_WORKER_KEY is configured.
-  app.use("/api/student/roadmap", createRoadmapRouter(databasePool, config.webOrigin, { enabled: Boolean(config.aiWorkerKey) }));
+  app.use("/api/student/roadmap", createRoadmapRouter(studentPool, config.webOrigin, { enabled: Boolean(config.aiWorkerKey) }));
   // "Trợ lý AI" (STU-CHAT-01..05): answers come from the local AI worker too, so questions are queued only with AI_WORKER_KEY.
-  app.use("/api/student/assistant", createAssistantRouter(databasePool, config.webOrigin, { enabled: Boolean(config.aiWorkerKey) }));
+  app.use("/api/student/assistant", createAssistantRouter(studentPool, config.webOrigin, { enabled: Boolean(config.aiWorkerKey) }));
   // "Định hướng nghề nghiệp": every catalog career against the student's competencies and survey (read only, no AI).
   app.use("/api/student/career-guidance", createCareerGuidanceRouter(databasePool, { reference: referenceCache }));
   // Tổng quan (STU-PROG-01…03): the student dashboard in one read-only snapshot, warnings included.
   app.use("/api/student/overview", createOverviewRouter(databasePool, { reference: referenceCache }));
   // The bell of the student portal (STU-PROG-04…09) and the faculty's announcements to it (AD-NOTI-01/02).
-  app.use("/api/student/notifications", createStudentNotificationsRouter(databasePool, config.webOrigin));
+  app.use("/api/student/notifications", createStudentNotificationsRouter(studentPool, config.webOrigin));
   app.use("/api/admin/announcements", createAnnouncementsRouter(databasePool, config.webOrigin, {
     staffEmailDomains: config.staffEmailDomains,
     ...(gmail ? { gmail } : {})
@@ -278,10 +287,10 @@ export function createApp({
   // AI comments are queued only when AI_WORKER_KEY is configured; otherwise ai_status is 'disabled'.
   const competencyAiQueue = createCompetencyAiQueue({ enabled: Boolean(config.aiWorkerKey) });
   const assessmentOptions = { promptVersion: PROMPT_VERSION };
-  app.use("/api/student/competency-assessments", createCompetencyAssessmentRouter(databasePool, config.webOrigin, competencyAiQueue, assessmentOptions));
+  app.use("/api/student/competency-assessments", createCompetencyAssessmentRouter(studentPool, config.webOrigin, competencyAiQueue, assessmentOptions));
   // A new target career re-assesses a student who already has a result (2026-11-14, student/router.ts PATCH /profile).
-  app.use("/api/student", createStudentDataRouter(databasePool, config.webOrigin, Boolean(config.ocrWorkerKey), {
-    afterTranscriptImport, textLayer, reassess: databasePool ? createAssessmentRunner(databasePool, competencyAiQueue, assessmentOptions) : undefined }));
+  app.use("/api/student", createStudentDataRouter(studentPool, config.webOrigin, Boolean(config.ocrWorkerKey), {
+    afterTranscriptImport, textLayer, reassess: studentPool ? createAssessmentRunner(studentPool, competencyAiQueue, assessmentOptions) : undefined }));
   app.use("/api/admin/students", createStudentProfilesRouter(studentProfileRepository, adminAccountRepository));
   // Quản lý cố vấn học tập (AD-ADV-01…05) and an advisor's Lớp phụ trách (AD-AST-01…05, 09), 2026-11-03.
   app.use("/api/admin/advisors", createAdvisorsRouter(databasePool, config.webOrigin, config.staffEmailDomains));

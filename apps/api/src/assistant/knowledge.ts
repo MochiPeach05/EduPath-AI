@@ -24,6 +24,11 @@ export type KnowledgeRefreshResult = { inserted: number; updated: number; delete
 
 /** How often createKnowledgeRefresh rebuilds the index at most. */
 export const KNOWLEDGE_REFRESH_INTERVAL_MS = 10 * 60_000;
+/** With a stamp: how often it is asked at most, and how long the index goes without a rebuild at most. */
+export const KNOWLEDGE_STAMP_CHECK_MS = 60_000;
+export const KNOWLEDGE_MAX_AGE_MS = 24 * 60 * 60_000;
+/** With a stamp that cannot be read: how often the index is rebuilt anyway. */
+export const KNOWLEDGE_UNSTAMPED_INTERVAL_MS = 6 * 60 * 60_000;
 
 /* ------------------------------------------------------------------------ */
 /* The index */
@@ -152,20 +157,54 @@ function refreshErrorCode(error: unknown): string {
   return error instanceof Error ? error.name : "unknown";
 }
 
+export type KnowledgeRefreshOptions = KnowledgeOptions & {
+  /**
+   * The write stamp of the catalog tables (db/table-stamp.ts). With it the index is rebuilt only when the stamp changed
+   * since the last rebuild that worked (2026-12-19, the Supabase egress warning: every rebuild reads all the catalogs,
+   * 1.8 MB, and one every 10 minutes around the clock was 60% of what the database sent, for an index that changes a few
+   * times a month).
+   */
+  stamp?: (db: Db) => Promise<string>;
+  /** For tests. */
+  now?: () => number;
+};
+
 /**
  * Rate-limited refresh (at most once per interval per returned function, never two at once), for the worker router or a
- * timer. Never throws: an error is logged by its code and reads false, as does a call within the interval.
+ * timer. Never throws: an error is logged by its code and reads false, as does a call that rebuilt nothing.
+ *
+ * With options.stamp, a call first asks the stamp (at most every KNOWLEDGE_STAMP_CHECK_MS) and rebuilds when it is the
+ * first call of this process (a deploy can change the guides and the resources file), when the stamp is not the one read
+ * before the last rebuild that worked, or when that rebuild is older than KNOWLEDGE_MAX_AGE_MS. A stamp that cannot be
+ * read rebuilds every KNOWLEDGE_UNSTAMPED_INTERVAL_MS. The stamp is read before the catalogs, so a write during a rebuild
+ * is seen by the next call.
  */
-export function createKnowledgeRefresh(intervalMs: number = KNOWLEDGE_REFRESH_INTERVAL_MS, options: KnowledgeOptions = {}) {
+export function createKnowledgeRefresh(intervalMs: number = KNOWLEDGE_REFRESH_INTERVAL_MS, options: KnowledgeRefreshOptions = {}) {
+  const { stamp: readStamp, now = () => Date.now(), ...knowledgeOptions } = options;
   let last = Number.NEGATIVE_INFINITY;
+  let checked = Number.NEGATIVE_INFINITY;
+  /** The stamp read before the last rebuild that worked (null: none yet, or it could not be read then). */
+  let built: string | null = null;
+  let rebuilt = false;
   let running = false;
   return async (db: Db): Promise<boolean> => {
-    const now = Date.now();
-    if (running || now - last < intervalMs) return false;
-    last = now;
+    const started = now();
+    if (running || started - last < intervalMs) return false;
+    if (readStamp && started - checked < KNOWLEDGE_STAMP_CHECK_MS) return false;
     running = true;
     try {
-      const result = await refreshKnowledge(db, options);
+      let stamp: string | null = null;
+      if (readStamp) {
+        checked = started;
+        try { stamp = await readStamp(db); } catch { stamp = null; }
+        const age = started - last;
+        const due = !rebuilt || (stamp === null ? age >= KNOWLEDGE_UNSTAMPED_INTERVAL_MS : stamp !== built || age >= KNOWLEDGE_MAX_AGE_MS);
+        if (!due) return false;
+      }
+      last = started;
+      const result = await refreshKnowledge(db, knowledgeOptions);
+      built = stamp;
+      rebuilt = true;
       if (result.inserted || result.updated || result.deleted) {
         console.log(`[assistant] knowledge index: ${result.inserted} new, ${result.updated} changed, ${result.deleted} removed, ${result.total} chunks`);
       }
