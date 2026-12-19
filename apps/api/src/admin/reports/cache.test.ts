@@ -119,7 +119,11 @@ describe("the rows from the database", () => {
       if (text === STUDENTS_SQL) return { rows: ids.map((id) => student(id, state.fingerprint)) };
       if (text.includes("information_schema.columns")) return { rows: [{ table_name: "curricula", columns: ["id", "updated_at"] }] };
       if (text.startsWith("SELECT md5(string_agg(part")) return { rows: [{ stamp: state.stamp }] };
-      if (text === CATALOG) return { rows: [{ code: "COS120", name: "Cấu trúc dữ liệu" }], rowCount: 1, command: "SELECT" };
+      if (text === CATALOG) {
+        // Slow enough for rows computed together to ask for it before the first of them has it.
+        await new Promise((resolve) => setTimeout(resolve, 3));
+        return { rows: [{ code: "COS120", name: "Cấu trúc dữ liệu" }], rowCount: 1, command: "SELECT" };
+      }
       if (text === TRANSCRIPT_SQL) { bodies += 1; return { rows: [{ version: "3", data: { student: values?.[0] }, updated_at: "2026-12-01T00:00:00Z" }], rowCount: 1, command: "SELECT" }; }
       if (text === NEWEST_ASSESSMENT_SQL) { bodies += 1; return { rows: [{ id: "a1", createdAt: "2026-12-02T00:00:00Z", computed: { overall: 70 } }], rowCount: 1, command: "SELECT" }; }
       if (isTranscript(text)) {
@@ -177,6 +181,19 @@ describe("the rows from the database", () => {
     expect(db.count((sql) => sql === CATALOG)).toBe(1);
     expect([db.count(isTranscript), db.count(isResult), db.bodies()]).toEqual([6, 6, 6]);
     expect(read[3]).toEqual(read[0]);
+  });
+
+  it("warm up one student at a time, so the first students of a class do not each read the catalog", async () => {
+    const db = database(["1", "2", "3", "4", "5", "6"]);
+    const source = createReportRowSource(db.pool, { reference: createReferenceCache(), rows: createStudentRowCache() });
+    await source.warm();
+    expect(readReportRow).toHaveBeenCalledTimes(6);
+    expect(db.count((sql) => sql === CATALOG)).toBe(1);
+    expect(read.map((row) => row.catalog)).toEqual(Array.from({ length: 6 }, () => [{ code: "COS120", name: "Cấu trúc dữ liệu" }]));
+    expect([db.count(isTranscript), db.count(isResult), source.size()]).toEqual([6, 6, 6]);
+    // A report asked for afterwards finds every row.
+    await source.rows(new Date());
+    expect(readReportRow).toHaveBeenCalledTimes(6);
   });
 
   it("give every row what the plain statements give (no shared rows: each row reads everything itself, as before)", async () => {

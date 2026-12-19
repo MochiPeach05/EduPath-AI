@@ -115,8 +115,11 @@ export type RowCacheDeps = {
   concurrency?: number;
 };
 
-/** The cache itself, over injectable reads (tests use fakes; createReportRowSource wires the database). */
-export function createRowCache(deps: RowCacheDeps): ReportRowSource & { size(): number } {
+/**
+ * The cache itself, over injectable reads (tests use fakes; createReportRowSource wires the database). `atOnce` is how
+ * many rows this call computes together (default: the cache's concurrency).
+ */
+export function createRowCache(deps: RowCacheDeps): { rows(now?: Date, atOnce?: number): Promise<ReportRows>; size(): number } {
   const cache = new Map<string, { key: string; row: ReportRow }>();
   const inFlight = new Map<string, Promise<ReportRow>>();
   const concurrency = deps.concurrency ?? 3;
@@ -140,12 +143,12 @@ export function createRowCache(deps: RowCacheDeps): ReportRowSource & { size(): 
 
   return {
     size: () => cache.size,
-    async rows(now = new Date()) {
+    async rows(now = new Date(), atOnce = concurrency) {
       const [students, shared] = await Promise.all([deps.listStudents(), deps.sharedStamp(now)]);
       const keyOf = (student: StudentRecord) => `${student.fingerprint}|${shared}`;
       const fresh = new Map<string, ReportRow>();
       const stale = students.filter((student) => cache.get(student.userId)?.key !== keyOf(student));
-      await runLimited(stale, concurrency, async (student) => { fresh.set(student.userId, await compute(identityOf(student), keyOf(student), now)); });
+      await runLimited(stale, atOnce, async (student) => { fresh.set(student.userId, await compute(identityOf(student), keyOf(student), now)); });
       const present = new Set(students.map((student) => student.userId));
       for (const userId of cache.keys()) if (!present.has(userId)) cache.delete(userId);
       const rows = students.flatMap((student) => {
@@ -214,7 +217,9 @@ export function createReportRowSource(pool: DatabasePool, options: ReportRowSour
   return {
     ...cache,
     async warm() {
-      try { await cache.rows(new Date()); }
+      // One row at a time: nobody waits for the warm-up, and rows computed together each read the catalog rows that none of
+      // them has left in the shared cache yet (the first students of a class: the same megabytes up to three times).
+      try { await cache.rows(new Date(), 1); }
       catch (error) { console.error(`[reports] warm-up failed (${error instanceof Error ? error.name : "error"})`); }
     },
   };
