@@ -73,6 +73,29 @@ import {
   type AiJobKind
 } from "./worker-protocol.js";
 
+// 2026-12-19, the database's free 5.5 GB of answers a month: the idle worker's claims sent about 120 small statements a
+// minute around the clock (each of the two loops claims every 13 seconds: a heartbeat, eight claim statements and, once a
+// minute, the housekeeping), most of 3 million statements in 19 days. What follows cuts that to about 25 a minute
+// without changing when a job starts.
+/** Shortest time between two writes of the same heartbeat (each loop sends one every 20 s and one with every claim). */
+export const HEARTBEAT_WRITE_MS = 15_000;
+/**
+ * How often a claim runs the expiry of a kind's stuck jobs (a job is stuck only once its lease of minutes ran out after its
+ * last attempt, or after a day in the queue). The đề cương housekeeping keeps its minute: it also moves batches on.
+ */
+export const CLAIM_HOUSEKEEPING_MS = 5 * 60_000;
+/** The job tables, one per claim statement of /claim. */
+export const AI_JOB_TABLES = [
+  "stu_chat_messages", "career_ai_suggestions", "stu_grad_advice", "stu_roadmaps", "stu_comp_ai_jobs",
+  "ad_comp_ai_suggestions", "ad_comp_syllabus_jobs", "ai_knowledge_jobs",
+] as const;
+/**
+ * Whether any job may be waiting: wider than every claim's own condition (queued, or processing with a lapsed lease and
+ * attempts left, always with ai_input), so a claimable job always makes it true. worker-router.test.ts holds the claims to it.
+ */
+export const PENDING_JOBS_SQL = `SELECT (${AI_JOB_TABLES.map((table) =>
+  `EXISTS(SELECT 1 FROM ${table} WHERE status IN ('queued','processing') AND ai_input IS NOT NULL)`).join(" OR ")}) AS pending`;
+
 class WorkerError extends Error {
   constructor(readonly code: string, readonly status: number) { super(code); }
 }
@@ -127,18 +150,18 @@ export function createCompetencyWorkerRouter(pool: DatabasePool | undefined, aiW
   const router = Router();
   const hash = (value: string) => createHash("sha256").update(value).digest();
   const expected = aiWorkerKey ? hash(`Bearer ${aiWorkerKey}`) : null;
-  const housekeeping = createCompetencyAiExpiry();
+  const housekeeping = createCompetencyAiExpiry(CLAIM_HOUSEKEEPING_MS);
   // Comments, roadmaps and graduation advice asked for while the queue was full go back into it here, once a minute and
   // only from a worker's claim: a worker that claims is up and has neurons left (ai-worker/budget.ts), so nothing is
   // queued while the AI cannot run it, and a deferred request keeps waiting instead of failing (QA 2026-11-10).
   const promote = options.promote ?? createDeferredPromotion();
-  const careerHousekeeping = createCareerSuggestionExpiry();
-  const graduationHousekeeping = createGraduationAdviceExpiry();
-  const courseHousekeeping = createCourseSuggestionExpiry();
+  const careerHousekeeping = createCareerSuggestionExpiry(CLAIM_HOUSEKEEPING_MS);
+  const graduationHousekeeping = createGraduationAdviceExpiry(CLAIM_HOUSEKEEPING_MS);
+  const courseHousekeeping = createCourseSuggestionExpiry(CLAIM_HOUSEKEEPING_MS);
   const syllabusHousekeeping = createSyllabusHousekeeping();
-  const roadmapHousekeeping = createRoadmapExpiry();
-  const assistantHousekeeping = createAssistantExpiry();
-  const knowledgeHousekeeping = createKnowledgeExpiry();
+  const roadmapHousekeeping = createRoadmapExpiry(CLAIM_HOUSEKEEPING_MS);
+  const assistantHousekeeping = createAssistantExpiry(CLAIM_HOUSEKEEPING_MS);
+  const knowledgeHousekeeping = createKnowledgeExpiry(CLAIM_HOUSEKEEPING_MS);
   // The knowledge index is rebuilt from the catalogs at most every 10 minutes, in the background of a claim (it reads
   // every catalog), and with a catalog stamp only when a catalog changed; then its changed chunks are queued for
   // embedding. The queue is also looked at every 10 minutes without a rebuild (three small statements), so a batch that
@@ -164,9 +187,18 @@ export function createCompetencyWorkerRouter(pool: DatabasePool | undefined, aiW
   router.use(express.json({ limit: "512kb" }));
   const db = pool!;
 
-  const heartbeat = (kinds: AiJobKind[]) => db.query(
-    "INSERT INTO stu_comp_ai_worker_status(id,seen_at,kinds) VALUES(1,now(),$1::text[]) ON CONFLICT(id) DO UPDATE SET seen_at=now(),kinds=EXCLUDED.kinds",
-    [kinds]);
+  // The worker's loops each send a heartbeat every 20 seconds and one with every claim; one write per HEARTBEAT_WRITE_MS
+  // (so one at least every 35 s) keeps "online" (WORKER_ONLINE_SECONDS, 60 s) true. Other kinds are written at once.
+  let beat = { at: Number.NEGATIVE_INFINITY, kinds: "" };
+  const heartbeat = async (kinds: AiJobKind[]) => {
+    const now = Date.now();
+    const key = kinds.join(",");
+    if (key === beat.kinds && now - beat.at < HEARTBEAT_WRITE_MS) return;
+    await db.query(
+      "INSERT INTO stu_comp_ai_worker_status(id,seen_at,kinds) VALUES(1,now(),$1::text[]) ON CONFLICT(id) DO UPDATE SET seen_at=now(),kinds=EXCLUDED.kinds",
+      [kinds]);
+    beat = { at: now, kinds: key };
+  };
   const jobKinds = (body: unknown) => {
     const parsed = kindsBody.safeParse(body ?? {});
     if (!parsed.success) throw new WorkerError("invalid_input", 400);
@@ -201,6 +233,77 @@ export function createCompetencyWorkerRouter(pool: DatabasePool | undefined, aiW
     ...(claimed.aiInput.think === true ? { think: true } : {})
   });
 
+  /**
+   * The first job a worker of these kinds may run, as it is sent to the worker; null: none. In the order people wait:
+   * the claim statements themselves are the kinds' own (their modules), one per job table.
+   */
+  const claimJob = async (kinds: AiJobKind[]): Promise<object | null> => {
+    // Answers of Trợ lý AI first: a student waits on the chat, and an answer takes seconds.
+    if (kinds.includes(ASSISTANT_CHAT_KIND)) {
+      const answer = await claimAssistantAnswer(db, randomUUID());
+      if (answer) return assistantWorkerJob(answer);
+    }
+    // Career suggestions first: an admin is waiting on the page and these jobs are rare.
+    if (kinds.includes(CAREER_SKILL_SUGGESTION_KIND)) {
+      const career = await claimCareerSuggestion(db, randomUUID());
+      if (career) return workerJob(CAREER_SKILL_SUGGESTION_KIND, career);
+    }
+    // Then graduation advice (a student may be waiting on the page), before the competency-only
+    // return below: a worker that does not advertise this kind never receives it.
+    if (kinds.includes(GRADUATION_ADVICE_KIND)) {
+      const advice = await claimGraduationAdvice(db, randomUUID());
+      if (advice) return workerJob(GRADUATION_ADVICE_KIND, advice);
+    }
+    // Then study roadmaps: the student pressed "Tạo lộ trình" and waits on the page.
+    if (kinds.includes(STUDY_ROADMAP_KIND)) {
+      const roadmap = await claimRoadmap(db, randomUUID());
+      if (roadmap) return workerJob(STUDY_ROADMAP_KIND, roadmap);
+    }
+    if (kinds.includes(COMPETENCY_ASSESSMENT_KIND)) {
+      const result = await db.query<{ id: string; leaseToken: string; aiInput: Record<string, unknown> }>(`WITH candidate AS (
+          SELECT id FROM stu_comp_ai_jobs
+          WHERE ai_input IS NOT NULL AND (status='queued' OR (status='processing' AND lease_until<now() AND attempts<$2))
+          ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1),
+        claimed AS (
+          UPDATE stu_comp_ai_jobs j SET status='processing',lease_token=$1,lease_until=now()+make_interval(mins => $3),attempts=j.attempts+1,updated_at=now()
+          FROM candidate c WHERE j.id=c.id RETURNING j.id,j.assessment_id,j.lease_token,j.ai_input),
+        marked AS (
+          UPDATE stu_comp_assessments a SET ai_status='processing' FROM claimed c WHERE a.id=c.assessment_id AND a.ai_status='queued')
+        SELECT id,lease_token AS "leaseToken",ai_input AS "aiInput" FROM claimed`,
+        [randomUUID(), AI_JOB_MAX_ATTEMPTS, AI_JOB_LEASE_MINUTES]);
+      const row = result.rows[0];
+      // Same shape as the other kinds, so a comment that asks for thinking (comp-v7) gets think:true.
+      if (row) return workerJob(COMPETENCY_ASSESSMENT_KIND, row);
+    }
+    // Course proposals last: a whole-program run queues one job per course, and no student should
+    // wait behind it.
+    if (kinds.includes(COMPETENCY_COURSE_SUGGESTION_KIND)) {
+      const course = await claimCourseSuggestion(db, randomUUID());
+      if (course) return workerJob(COMPETENCY_COURSE_SUGGESTION_KIND, course);
+      // Đề cương chi tiết (2026-12-03): its outcomes, catalog and skills jobs, on the same kind.
+      const syllabus = await claimSyllabusJob(db, randomUUID());
+      if (syllabus) return workerJob(COMPETENCY_COURSE_SUGGESTION_KIND, syllabus);
+    }
+    // Embeddings of the knowledge index last: background work no one waits for.
+    if (kinds.includes(KNOWLEDGE_EMBEDDING_KIND)) {
+      const batch = await claimKnowledgeEmbedding(db, randomUUID());
+      if (batch) return knowledgeWorkerJob(batch);
+    }
+    return null;
+  };
+
+  /**
+   * One statement instead of eight when no job waits. Only an explicit "nothing" skips the claims: an error or any other
+   * answer runs them as before.
+   */
+  const nothingPending = async (): Promise<boolean> => {
+    try {
+      return (await db.query<{ pending: boolean }>(PENDING_JOBS_SQL)).rows[0]?.pending === false;
+    } catch {
+      return false;
+    }
+  };
+
   router.post("/claim", async (req, res) => {
     const kinds = jobKinds(req.body);
     const wait = (req.body as { wait?: unknown } | undefined)?.wait === true;
@@ -219,57 +322,8 @@ export function createCompetencyWorkerRouter(pool: DatabasePool | undefined, aiW
       await knowledgeHousekeeping(db);
       refreshInBackground();
     }
-    // Answers of Trợ lý AI first: a student waits on the chat, and an answer takes seconds.
-    if (kinds.includes(ASSISTANT_CHAT_KIND)) {
-      const answer = await claimAssistantAnswer(db, randomUUID());
-      if (answer) { res.json({ job: assistantWorkerJob(answer) }); return; }
-    }
-    // Career suggestions first: an admin is waiting on the page and these jobs are rare.
-    if (kinds.includes(CAREER_SKILL_SUGGESTION_KIND)) {
-      const career = await claimCareerSuggestion(db, randomUUID());
-      if (career) { res.json({ job: workerJob(CAREER_SKILL_SUGGESTION_KIND, career) }); return; }
-    }
-    // Then graduation advice (a student may be waiting on the page), before the competency-only
-    // return below: a worker that does not advertise this kind never receives it.
-    if (kinds.includes(GRADUATION_ADVICE_KIND)) {
-      const advice = await claimGraduationAdvice(db, randomUUID());
-      if (advice) { res.json({ job: workerJob(GRADUATION_ADVICE_KIND, advice) }); return; }
-    }
-    // Then study roadmaps: the student pressed "Tạo lộ trình" and waits on the page.
-    if (kinds.includes(STUDY_ROADMAP_KIND)) {
-      const roadmap = await claimRoadmap(db, randomUUID());
-      if (roadmap) { res.json({ job: workerJob(STUDY_ROADMAP_KIND, roadmap) }); return; }
-    }
-    if (kinds.includes(COMPETENCY_ASSESSMENT_KIND)) {
-      const result = await db.query<{ id: string; leaseToken: string; aiInput: Record<string, unknown> }>(`WITH candidate AS (
-          SELECT id FROM stu_comp_ai_jobs
-          WHERE ai_input IS NOT NULL AND (status='queued' OR (status='processing' AND lease_until<now() AND attempts<$2))
-          ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1),
-        claimed AS (
-          UPDATE stu_comp_ai_jobs j SET status='processing',lease_token=$1,lease_until=now()+make_interval(mins => $3),attempts=j.attempts+1,updated_at=now()
-          FROM candidate c WHERE j.id=c.id RETURNING j.id,j.assessment_id,j.lease_token,j.ai_input),
-        marked AS (
-          UPDATE stu_comp_assessments a SET ai_status='processing' FROM claimed c WHERE a.id=c.assessment_id AND a.ai_status='queued')
-        SELECT id,lease_token AS "leaseToken",ai_input AS "aiInput" FROM claimed`,
-        [randomUUID(), AI_JOB_MAX_ATTEMPTS, AI_JOB_LEASE_MINUTES]);
-      const row = result.rows[0];
-      // Same shape as the other kinds, so a comment that asks for thinking (comp-v7) gets think:true.
-      if (row) { res.json({ job: workerJob(COMPETENCY_ASSESSMENT_KIND, row) }); return; }
-    }
-    // Course proposals last: a whole-program run queues one job per course, and no student should
-    // wait behind it.
-    if (kinds.includes(COMPETENCY_COURSE_SUGGESTION_KIND)) {
-      const course = await claimCourseSuggestion(db, randomUUID());
-      if (course) { res.json({ job: workerJob(COMPETENCY_COURSE_SUGGESTION_KIND, course) }); return; }
-      // Đề cương chi tiết (2026-12-03): its outcomes, catalog and skills jobs, on the same kind.
-      const syllabus = await claimSyllabusJob(db, randomUUID());
-      if (syllabus) { res.json({ job: workerJob(COMPETENCY_COURSE_SUGGESTION_KIND, syllabus) }); return; }
-    }
-    // Embeddings of the knowledge index last: background work no one waits for.
-    if (kinds.includes(KNOWLEDGE_EMBEDDING_KIND)) {
-      const batch = await claimKnowledgeEmbedding(db, randomUUID());
-      if (batch) { res.json({ job: knowledgeWorkerJob(batch) }); return; }
-    }
+    const job = (await nothingPending()) ? null : await claimJob(kinds);
+    if (job) { res.json({ job }); return; }
     // Nothing to do: a worker that asks to wait is held until a question is queued in this process (or CLAIM_WAIT_MS).
     if (wait && kinds.includes(ASSISTANT_CHAT_KIND)) {
       const gone = new AbortController();

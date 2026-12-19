@@ -12,8 +12,12 @@ import { buildRoadmapInput, ROADMAP_PROMPT_VERSION } from "../../roadmap/prompt.
 import { syntheticRoadmapFacts } from "../../roadmap/test-fixture.js";
 import { buildAiInput } from "./prompt.js";
 import { syntheticResult, withCompV3Improvements } from "./test-fixture.js";
-import { createCompetencyAiExpiry, createCompetencyWorkerRouter, expireCompetencyAiJobs } from "./worker-router.js";
+import {
+  AI_JOB_TABLES, CLAIM_HOUSEKEEPING_MS, HEARTBEAT_WRITE_MS, PENDING_JOBS_SQL,
+  createCompetencyAiExpiry, createCompetencyWorkerRouter, expireCompetencyAiJobs,
+} from "./worker-router.js";
 import { createDeferredPromotion } from "./deferred.js";
+import { AI_JOB_KINDS } from "./worker-protocol.js";
 
 const KEY = "k".repeat(40);
 const AUTH = `Bearer ${KEY}`;
@@ -109,18 +113,124 @@ describe("heartbeat and claim", () => {
     await request(app).post("/w/claim").set("Authorization", AUTH).expect(200, { job: null });
   });
 
-  it("runs expiry housekeeping at most once per 60 seconds", async () => {
+  it("runs expiry housekeeping at most once per 5 minutes", async () => {
     let now = 1_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);
     const { app, sql } = setup();
     const housekeepingCount = () => sql().filter((s) => s.includes("error_code='worker_timeout'")).length;
     await request(app).post("/w/claim").set("Authorization", AUTH).expect(200);
-    now += 30_000;
+    now += CLAIM_HOUSEKEEPING_MS - 1_000;
     await request(app).post("/w/claim").set("Authorization", AUTH).expect(200);
     expect(housekeepingCount()).toBe(1);
-    now += 31_000;
+    now += 2_000;
     await request(app).post("/w/claim").set("Authorization", AUTH).expect(200);
     expect(housekeepingCount()).toBe(2);
+    expect(CLAIM_HOUSEKEEPING_MS).toBe(300_000);
+  });
+
+  it("keeps the đề cương housekeeping at once a minute: it moves the batches on", async () => {
+    let now = 3_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const { app, sql } = setup();
+    const batchRuns = () => sql().filter((s) => s.includes("FROM ad_comp_syllabus_batches WHERE phase<>'done'")).length;
+    await request(app).post("/w/claim").set("Authorization", AUTH).expect(200);
+    now += 59_000;
+    await request(app).post("/w/claim").set("Authorization", AUTH).expect(200);
+    expect(batchRuns()).toBe(1);
+    now += 2_000;
+    await request(app).post("/w/claim").set("Authorization", AUTH).expect(200);
+    expect(batchRuns()).toBe(2);
+  });
+
+  it("writes the heartbeat at most once per 15 seconds for the same kinds, and at once for other kinds", async () => {
+    let now = 2_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const { app, run } = setup();
+    const beats = () => run.mock.calls.filter(([s]) => s.includes("INSERT INTO stu_comp_ai_worker_status"));
+    const kinds = ["competency_assessment", "study_roadmap"];
+    await request(app).post("/w/claim").set("Authorization", AUTH).send({ kinds }).expect(200);
+    now += 5_000;
+    await request(app).post("/w/heartbeat").set("Authorization", AUTH).send({ kinds }).expect(200, { ok: true });
+    now += HEARTBEAT_WRITE_MS - 5_001;
+    await request(app).post("/w/claim").set("Authorization", AUTH).send({ kinds }).expect(200);
+    expect(beats()).toHaveLength(1);
+    now += 1;
+    await request(app).post("/w/heartbeat").set("Authorization", AUTH).send({ kinds }).expect(200);
+    expect(beats()).toHaveLength(2);
+    // A worker of other kinds is written at once: the row says which kinds are online.
+    await request(app).post("/w/heartbeat").set("Authorization", AUTH).send({ kinds: ["assistant_chat"] }).expect(200);
+    expect(beats()).toHaveLength(3);
+    expect(beats()[2]![1]).toEqual([["assistant_chat"]]);
+    // Well under the 60 s after which the worker counts as offline, with the loops' 20 s heartbeat in between.
+    expect(HEARTBEAT_WRITE_MS + 20_000).toBeLessThan(60_000);
+  });
+
+  it("does not count a heartbeat the database refused: the next one is written", async () => {
+    const { app, run } = setup();
+    run.mockRejectedValueOnce(Object.assign(new Error("connection lost"), { code: "08006" }));
+    await request(app).post("/w/heartbeat").set("Authorization", AUTH).expect(500);
+    await request(app).post("/w/heartbeat").set("Authorization", AUTH).expect(200, { ok: true });
+    expect(run.mock.calls.filter(([s]) => s.includes("INSERT INTO stu_comp_ai_worker_status"))).toHaveLength(2);
+  });
+});
+
+describe("the pending check of /claim (one statement instead of eight while no job waits)", () => {
+  const claims = (statements: string[]) => statements.filter((s) => s.includes("FOR UPDATE SKIP LOCKED"));
+  const everyKind = { kinds: [...AI_JOB_KINDS] };
+
+  it("asks the claims nothing when the database says no job is pending", async () => {
+    const { app, sql } = setup((s) => (s === PENDING_JOBS_SQL ? { rows: [{ pending: false }] } : undefined));
+    await request(app).post("/w/claim").set("Authorization", AUTH).send(everyKind).expect(200, { job: null });
+    expect(sql().filter((s) => s === PENDING_JOBS_SQL)).toHaveLength(1);
+    expect(claims(sql())).toEqual([]);
+  });
+
+  it("claims as before when a job is pending, and gives the job", async () => {
+    const { app, sql } = setup((s) => (s === PENDING_JOBS_SQL ? { rows: [{ pending: true }] }
+      : s.includes("FROM stu_comp_ai_jobs") && s.includes("FOR UPDATE SKIP LOCKED") ? { rows: [{ id: JOB, leaseToken: LEASE, aiInput }] } : undefined));
+    const res = await request(app).post("/w/claim").set("Authorization", AUTH).expect(200);
+    expect(res.body.job).toMatchObject({ kind: "competency_assessment", id: JOB, leaseToken: LEASE });
+    expect(sql().indexOf(PENDING_JOBS_SQL)).toBeLessThan(sql().findIndex((s) => s.includes("FOR UPDATE SKIP LOCKED")));
+  });
+
+  it("claims as before when the check gives no answer, another answer or an error", async () => {
+    for (const answer of [{ rows: [] }, { rows: [{ pending: null }] }, { rows: [{ pending: "f" }] }, { rows: [{}] }]) {
+      const { app, sql } = setup((s) => (s === PENDING_JOBS_SQL ? answer : undefined));
+      await request(app).post("/w/claim").set("Authorization", AUTH).send(everyKind).expect(200, { job: null });
+      expect(claims(sql())).toHaveLength(AI_JOB_TABLES.length);
+    }
+    const failing = setup((s) => { if (s === PENDING_JOBS_SQL) throw Object.assign(new Error("statement timeout"), { code: "57014" }); return undefined; });
+    await request(failing.app).post("/w/claim").set("Authorization", AUTH).send(everyKind).expect(200, { job: null });
+    expect(claims(failing.sql())).toHaveLength(AI_JOB_TABLES.length);
+  });
+
+  it("counts every job a claim statement can take: one claim per table, each inside the check's condition", async () => {
+    const { app, sql } = setup();
+    await request(app).post("/w/claim").set("Authorization", AUTH).send(everyKind).expect(200, { job: null });
+    const statements = claims(sql());
+    const tables = statements.map((s) => /SELECT id FROM (\w+)\s+WHERE/.exec(s)?.[1]);
+    expect([...tables].sort()).toEqual([...AI_JOB_TABLES].sort());
+    for (const statement of statements) {
+      // A claim only takes a row with its prompt that is queued, or processing with a lapsed lease: the check counts every
+      // row with a prompt that is queued or processing, so it can only say "nothing" when no claim would take a row.
+      expect(statement).toContain("ai_input IS NOT NULL AND (status='queued' OR (status='processing' AND lease_until<now() AND attempts<$2))");
+    }
+    for (const table of AI_JOB_TABLES) {
+      expect(PENDING_JOBS_SQL).toContain(`EXISTS(SELECT 1 FROM ${table} WHERE status IN ('queued','processing') AND ai_input IS NOT NULL)`);
+    }
+    expect(PENDING_JOBS_SQL.startsWith("SELECT (EXISTS(")).toBe(true);
+    expect(PENDING_JOBS_SQL.endsWith(") AS pending")).toBe(true);
+  });
+
+  it("looks after the deferred requests went back into the queue, so they are claimed by the same claim", async () => {
+    const run = vi.fn(async (_sql: string, _params?: unknown[]) => ({ rows: [] as Row[], rowCount: 0 }));
+    const pool = { query: run, connect: vi.fn(async () => ({ query: run, release: vi.fn() })) } as unknown as DatabasePool;
+    const promote = vi.fn(async () => true);
+    const app = express();
+    app.use("/w", createCompetencyWorkerRouter(pool, KEY, { promote }));
+    await request(app).post("/w/claim").set("Authorization", AUTH).expect(200);
+    const check = run.mock.calls.findIndex(([s]) => s === PENDING_JOBS_SQL);
+    expect(promote.mock.invocationCallOrder[0]!).toBeLessThan(run.mock.invocationCallOrder[check]!);
   });
 });
 
