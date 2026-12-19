@@ -6,6 +6,7 @@ import type { PoolClient } from "pg";
 import type { DatabasePool } from "../db/pool.js";
 import { inReadOnlySnapshot } from "../db/transaction.js";
 import { snapshotReads, type ReferenceCache } from "../db/reference-cache.js";
+import type { StudentRowCache } from "../db/student-row-cache.js";
 import { requireAuthentication } from "../middleware/authorization.js";
 import { studentAccess } from "../middleware/student-access.js";
 import { studentUser } from "../advisors/access.js";
@@ -27,7 +28,7 @@ export async function refreshWarningNotifications(pool: DatabasePool, userId: st
   }
 }
 
-export function createOverviewRouter(pool: DatabasePool | undefined, options: { now?: () => Date; reference?: ReferenceCache } = {}) {
+export function createOverviewRouter(pool: DatabasePool | undefined, options: { now?: () => Date; reference?: ReferenceCache; rows?: StudentRowCache } = {}) {
   const router = Router();
   const now = options.now ?? (() => new Date());
   router.use(requireAuthentication);
@@ -44,7 +45,8 @@ export function createOverviewRouter(pool: DatabasePool | undefined, options: { 
     try {
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
       // readOverview and every part of it only call query() (checked 2026-11-10).
-      const overview = await readOverview(snapshotReads(client, reader) as PoolClient, studentUser(req).userId, now());
+      // The stored transcript and the newest competency result come only when they changed (db/student-row-cache.ts).
+      const overview = await readOverview(snapshotReads(options.rows ? options.rows.reads(client) : client, reader) as PoolClient, studentUser(req).userId, now());
       await client.query("COMMIT");
       res.json(overview);
       void refreshWarningNotifications(pool!, studentUser(req).userId, now(), overview);

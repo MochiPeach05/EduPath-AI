@@ -17,6 +17,7 @@ import helmet from "helmet";
 import type { DatabasePool } from "./db/pool.js";
 import { createReferenceCache } from "./db/reference-cache.js";
 import { referenceReads } from "./db/reference-pool.js";
+import { createStudentRowCache } from "./db/student-row-cache.js";
 import { readReferenceStamp } from "./db/table-stamp.js";
 import { createStudentDataRouter } from "./student/router.js";
 import { createRoadmapRouter } from "./roadmap/router.js";
@@ -249,7 +250,10 @@ export function createApp({
   app.use("/api/admin", referenceCache.invalidateOnWrite);
   // The student API reads the reference tables through the cache on every route (db/reference-pool.ts, 2026-12-19); it
   // never writes them. Tổng quan and Định hướng nghề nghiệp keep their own snapshot readers on the plain pool.
-  const studentPool = databasePool ? referenceReads(databasePool, referenceCache) : undefined;
+  // A student's stored transcript and newest competency result, the two big rows every page reads, are sent by the database
+  // only when they changed (db/student-row-cache.ts).
+  const studentRows = createStudentRowCache();
+  const studentPool = databasePool ? referenceReads(databasePool, referenceCache, studentRows) : undefined;
   // Cố vấn học tập (role 'advisor') only reads the admin portal; it must run before the log and the admin routers.
   app.use("/api/admin", advisorReadOnly);
   // Nhật ký thao tác (AD-REPORT-11): every successful admin change is logged; it must run before the admin routers.
@@ -275,9 +279,9 @@ export function createApp({
   // "Trợ lý AI" (STU-CHAT-01..05): answers come from the local AI worker too, so questions are queued only with AI_WORKER_KEY.
   app.use("/api/student/assistant", createAssistantRouter(studentPool, config.webOrigin, { enabled: Boolean(config.aiWorkerKey) }));
   // "Định hướng nghề nghiệp": every catalog career against the student's competencies and survey (read only, no AI).
-  app.use("/api/student/career-guidance", createCareerGuidanceRouter(databasePool, { reference: referenceCache }));
+  app.use("/api/student/career-guidance", createCareerGuidanceRouter(databasePool, { reference: referenceCache, rows: studentRows }));
   // Tổng quan (STU-PROG-01…03): the student dashboard in one read-only snapshot, warnings included.
-  app.use("/api/student/overview", createOverviewRouter(databasePool, { reference: referenceCache }));
+  app.use("/api/student/overview", createOverviewRouter(databasePool, { reference: referenceCache, rows: studentRows }));
   // The bell of the student portal (STU-PROG-04…09) and the faculty's announcements to it (AD-NOTI-01/02).
   app.use("/api/student/notifications", createStudentNotificationsRouter(studentPool, config.webOrigin));
   app.use("/api/admin/announcements", createAnnouncementsRouter(databasePool, config.webOrigin, {

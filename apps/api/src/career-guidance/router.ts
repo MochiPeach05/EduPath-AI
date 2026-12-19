@@ -12,6 +12,7 @@ import { AssessmentError, readAssessmentInputs } from "../competency-assessment/
 import type { AssessmentInputs, AssessmentResult, CareerInput, CareerRequirementResult, CareerResult, FitCode, GapStatus } from "../competency-assessment/types.js";
 import type { DatabasePool } from "../db/pool.js";
 import { snapshotReads, type ReferenceCache } from "../db/reference-cache.js";
+import type { StudentRowCache } from "../db/student-row-cache.js";
 import { requireAuthentication } from "../middleware/authorization.js";
 import { studentAccess } from "../middleware/student-access.js";
 import { studentUser } from "../advisors/access.js";
@@ -137,7 +138,7 @@ export function sameAsStored(stored: CareerResult | null, live: GuidanceCareer):
   return Boolean(stored && stored.id === live.id && key(stored.requirements) === key(live.requirements));
 }
 
-export function createCareerGuidanceRouter(pool: DatabasePool | undefined, options: { reference?: ReferenceCache } = {}) {
+export function createCareerGuidanceRouter(pool: DatabasePool | undefined, options: { reference?: ReferenceCache; rows?: StudentRowCache } = {}) {
   const router = Router();
   router.use(requireAuthentication);
   router.use(studentAccess(pool, { reuseAccountCheck: true }));
@@ -154,7 +155,8 @@ export function createCareerGuidanceRouter(pool: DatabasePool | undefined, optio
     let read;
     try {
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-      const db = snapshotReads(client, reader);
+      // The stored transcript comes only when it changed (db/student-row-cache.ts).
+      const db = snapshotReads(options.rows ? options.rows.reads(client) : client, reader);
       let inputs: AssessmentInputs | null = null;
       let blocked: string | null = null;
       // "Xóa kết quả đánh giá" withdrew the consent to assess the competencies: no fit is computed from the transcript until

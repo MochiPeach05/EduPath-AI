@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { DatabasePool } from "./pool.js";
 import { createReferenceCache } from "./reference-cache.js";
 import { referenceReads } from "./reference-pool.js";
-import { PROFILE_SQL } from "./student-rows.js";
+import { createStudentRowCache } from "./student-row-cache.js";
+import { NEWEST_ASSESSMENT_SQL, PROFILE_SQL, TRANSCRIPT_SQL } from "./student-rows.js";
 
 const STANDARD_SQL = "SELECT g.cohort_code,r.data FROM graduation_standards g JOIN graduation_revisions r ON r.id=g.current_revision WHERE g.is_active AND g.cohort_code=ANY($1::text[])";
 const COURSES_SQL = "SELECT code,name,credits FROM curriculum_courses WHERE revision_id=$1 ORDER BY position";
@@ -168,6 +169,28 @@ describe("referenceReads", () => {
     await db.query(COURSES_SQL, [10n]);
     await db.query(COURSES_SQL, [10n]);
     expect(sent).toHaveLength(2);
+  });
+
+  it("asks for a student's transcript and newest result with the version it holds, on the pool or the connection used", async () => {
+    // The database of this test always answers "another row": version v1, written by transaction 700.
+    const { pool, sent } = fakePool((text) => text.includes("AS body")
+      ? [text.includes("student_transcripts") ? { version: "v1", updated_at: null, tag: "700", body: "{\"sections\":[]}" } : { id: "a1", createdAt: null, tag: "700", body: "{\"groups\":[]}" }]
+      : [{ data: 1 }]);
+    const db = referenceReads(pool, createReferenceCache(), createStudentRowCache());
+    expect((await db.query(TRANSCRIPT_SQL, ["u1"])).rows).toEqual([{ version: "v1", data: { sections: [] }, updated_at: null }]);
+    const client = await db.connect();
+    await client.query("BEGIN");
+    expect((await client.query(TRANSCRIPT_SQL, ["u1"])).rows).toEqual([{ version: "v1", data: { sections: [] }, updated_at: null }]);
+    expect((await client.query(NEWEST_ASSESSMENT_SQL, ["u1"])).rows).toEqual([{ id: "a1", createdAt: null, computed: { groups: [] } }]);
+    await client.query("COMMIT");
+    client.release();
+    expect(sent.map((item) => [item.on, item.text.includes("AS body") ? item.values : item.text])).toEqual([
+      ["pool", ["u1", null, null]], ["c1", "BEGIN"], ["c1", ["u1", "v1", "700"]], ["c1", ["u1", null, null]], ["c1", "COMMIT"],
+    ]);
+    // Without the row cache the statements go as they are.
+    const plainPool = fakePool();
+    await referenceReads(plainPool.pool, createReferenceCache()).query(TRANSCRIPT_SQL, ["u1"]);
+    expect(plainPool.texts()).toEqual([TRANSCRIPT_SQL]);
   });
 
   it("is the pool for everything else", async () => {

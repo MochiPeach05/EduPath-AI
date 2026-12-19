@@ -39,6 +39,7 @@ import type {
 import { gpaText, overviewWarnings, type WarningInput } from "./warnings.js";
 import { CONDITION_PLAN_CODE, countedCredits, progressOverview, registeredCourses, type Engine } from "./overview-progress.js";
 import { nextTermOverview, termRef } from "./overview-terms.js";
+import { TRANSCRIPT_SQL } from "../db/student-rows.js";
 
 /** Strengths and missing career skills shown. */
 const MAX_STRENGTHS = 3;
@@ -393,7 +394,7 @@ export async function readOverview(db: PoolClient, userId: string, now: Date = n
   const specialty = profileSpecialty(profileRow?.specialty ?? null);
   const readiness = await readReadiness(db, userId);
   const transcriptRow = (await db.query<{ version: string; data: TranscriptData | null; updated_at: Date | string }>(
-    "SELECT version,parsed_data AS data,updated_at FROM student_transcripts WHERE user_id=$1", [userId])).rows[0];
+    TRANSCRIPT_SQL, [userId])).rows[0];
   const transcript = transcriptRow?.data?.sections ? withoutSettledReviews(transcriptRow.data) : null;
   const studyTerm = transcript ? studyTermCode(transcript) : null;
 

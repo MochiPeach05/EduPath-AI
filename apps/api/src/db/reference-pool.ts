@@ -5,6 +5,7 @@
 import type { PoolClient, QueryResult } from "pg";
 import type { DatabasePool } from "./pool.js";
 import { queryKey, readsOnlyReference, writesReference, type ReferenceCache } from "./reference-cache.js";
+import type { StudentRowCache } from "./student-row-cache.js";
 
 type Rows = { rows: unknown[]; rowCount: number | null; command: string };
 type Kind = "reference" | "write" | "other";
@@ -35,9 +36,13 @@ async function rowsOf(send: () => Promise<QueryResult>): Promise<Rows> {
  * connection is held. Should a statement write a reference table after all, the cache is emptied at once and again when
  * the connection is released, and that connection reads the database from then on (its transaction sees its own rows).
  *
+ * With `rows` (student-row-cache.ts), the student's stored transcript and newest competency result are asked for with the
+ * version of the copy held here, on the pool or the connection the statement was sent on: the database sends the big
+ * column only when the row changed.
+ *
  * Never for the admin API or the AI worker's routes, whose transactions write these tables and read them back.
  */
-export function referenceReads(pool: DatabasePool, cache: ReferenceCache): DatabasePool {
+export function referenceReads(pool: DatabasePool, cache: ReferenceCache, rows?: StudentRowCache): DatabasePool {
   // Statement texts are constants of the code, a few hundred of them; one built from its input is forgotten with the rest.
   const kinds = new Map<string, Kind>();
   const kindOf = (text: string): Kind => {
@@ -53,6 +58,8 @@ export function referenceReads(pool: DatabasePool, cache: ReferenceCache): Datab
   const query = async (...args: unknown[]) => {
     const send = () => (pool.query as unknown as Send)(...args);
     if (!plain(args)) return send();
+    const row = rows?.answer(args[0], args[1], (text, values) => pool.query(text, values));
+    if (row) return row;
     const kind = kindOf(args[0]);
     if (kind === "write") {
       cache.invalidate();
@@ -74,6 +81,8 @@ export function referenceReads(pool: DatabasePool, cache: ReferenceCache): Datab
     const clientQuery = async (...queryArgs: unknown[]) => {
       const send = () => (client.query as unknown as Send)(...queryArgs);
       if (!plain(queryArgs)) return send();
+      const row = rows?.answer(queryArgs[0], queryArgs[1], (text, values) => client.query(text, values));
+      if (row) return row;
       const kind = kindOf(queryArgs[0]);
       if (kind === "write" && !wrote) {
         wrote = true;

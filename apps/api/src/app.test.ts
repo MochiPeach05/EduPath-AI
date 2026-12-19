@@ -13,6 +13,8 @@ import type {
 import type { UserRepository } from "./users/user-repository.js";
 import { MemoryUserRepository } from "./users/memory-user-repository.js";
 import type { DatabasePool } from "./db/pool.js";
+import { readsOnlyReference } from "./db/reference-cache.js";
+import { TRANSCRIPT_SQL } from "./db/student-rows.js";
 
 const clientId = "11111111-1111-4111-8111-111111111111";
 const tenantId = "22222222-2222-4222-8222-222222222222";
@@ -491,6 +493,26 @@ describe("the reference rows the student pages share (db/reference-cache.ts, 202
     await agent.get("/api/admin/careers");
     await agent.get("/api/student/career-guidance").expect(200);
     expect(catalogReads()).toBe(2);
+  });
+
+  it("are read once by every other student route too, and the stored transcript is asked for by the version held (2026-12-19)", async () => {
+    const query = vi.fn(async (sql: string) => (sql.startsWith("SELECT id FROM users") ? { rowCount: 1, rows: [{ id: "u" }] } : { rowCount: 0, rows: [] }));
+    const pool = { query, connect: vi.fn(async () => ({ query, release: vi.fn() })) } as unknown as DatabasePool;
+    const authClient = new FakeMicrosoftAuthClient();
+    const agent = request.agent(createApp({ config, microsoftAuthClient: authClient, userRepository: new FakeUserRepository(), databasePool: pool }));
+    await login(agent, authClient);
+    const sent = (wanted: (sql: string) => boolean) => query.mock.calls.filter(([sql]) => typeof sql === "string" && wanted(sql)).length;
+    // The routes app.ts gives the student pool (db/reference-pool.ts): the career list and the study plan read reference rows.
+    for (const path of ["/api/student/careers", "/api/student/study-plan", "/api/student/graduation"]) await agent.get(path).expect(200);
+    const first = sent(readsOnlyReference);
+    expect(first).toBeGreaterThanOrEqual(3);
+    for (const path of ["/api/student/careers", "/api/student/study-plan", "/api/student/graduation"]) await agent.get(path).expect(200);
+    expect(sent(readsOnlyReference)).toBe(first);
+    // The transcript (db/student-row-cache.ts): never the statement that always sends the whole row.
+    expect(sent((sql) => sql === TRANSCRIPT_SQL)).toBe(0);
+    expect(sent((sql) => sql.includes("FROM student_transcripts WHERE user_id=$1") && sql.includes("AS same"))).toBe(4);
+    // The write stamp of the reference tables was asked once for all of it (at most every 30 seconds).
+    expect(sent((sql) => sql.includes("FROM pg_stat_user_tables"))).toBe(1);
   });
 });
 

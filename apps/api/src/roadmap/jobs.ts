@@ -16,6 +16,7 @@ import {
 import type { AssessmentResult } from "../competency-assessment/types.js";
 import { readRealCourseRows, realCodesOfRows } from "../curricula/real-codes.js";
 import type { DatabasePool } from "../db/pool.js";
+import { NEWEST_ASSESSMENT_SQL } from "../db/student-rows.js";
 import { inTransaction } from "../db/transaction.js";
 import { readOwnPlannedCodes } from "../study-plan/own-plan.js";
 import { readSurvey, surveyFacts, surveyUsable, type SurveyFacts } from "../student/survey.js";
@@ -108,8 +109,7 @@ export async function newestAssessmentInfo(db: Db, userId: string): Promise<{ id
 
 /** The newest competency assessment of the student: what a roadmap is built from. */
 export async function newestAssessment(db: Db, userId: string): Promise<{ id: string; createdAt: Date | string; computed: AssessmentResult } | null> {
-  const result = await db.query<{ id: string; createdAt: Date | string; computed: AssessmentResult }>(
-    `SELECT id,created_at AS "createdAt",computed FROM stu_comp_assessments WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1`, [userId]);
+  const result = await db.query<{ id: string; createdAt: Date | string; computed: AssessmentResult }>(NEWEST_ASSESSMENT_SQL, [userId]);
   return result.rows[0] ?? null;
 }
 
