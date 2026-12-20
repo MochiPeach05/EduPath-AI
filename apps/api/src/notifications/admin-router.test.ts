@@ -112,6 +112,21 @@ describe("announcements API", () => {
     expect(release).toHaveBeenCalledOnce();
   });
 
+  it("stores a title and a text typed with combining tones precomposed, so Tìm kiếm thông báo finds them (LỖI-09, 2026-12-20)", async () => {
+    const { app, sql } = setup({
+      rows: (text) => (text.startsWith("SELECT u.id FROM users u") ? { rowCount: 1, rows: [{ id: A }] }
+        : text.includes("FROM ad_announcements a LEFT JOIN users u ON u.id=a.created_by WHERE a.id=$1") ? { rowCount: 1, rows: [announcement()] } : undefined),
+    });
+    const title = "Lịch thi cuối kỳ học kỳ 1", body = "Sinh viên xem lịch thi cuối kỳ trên cổng đào tạo.";
+    await request(app).post("/a").set("Origin", origin)
+      .send({ title: title.normalize("NFD"), body: body.normalize("NFD"), link: "", cohorts: ["K29"], majors: [] }).expect(201);
+    const inserted = sql().find(([text]) => text.startsWith("INSERT INTO ad_announcements"))!;
+    expect([inserted[1]![1], inserted[1]![2]]).toEqual([title, body]);
+    const fanOut = sql().find(([text]) => text.startsWith("INSERT INTO stu_notifications"))!;
+    expect(JSON.stringify(fanOut[1])).toContain(JSON.stringify(title));
+    expect(JSON.stringify(fanOut[1])).not.toContain(JSON.stringify(title.normalize("NFD")));
+  });
+
   it("sends under EduPath AI's name: the bell says Hệ thống, never Từ Khoa (2026-11-25; the default since 2026-12-06)", async () => {
     const { app, sql } = setup({
       rows: (text) => (text.startsWith("SELECT u.id FROM users u") ? { rowCount: 1, rows: [{ id: A }] }

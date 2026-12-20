@@ -43,7 +43,8 @@ export async function listNotifications(db: Db, userId: string, filter: Notifica
   else if (filter !== "all") { params.push(filter); conditions.push(`type=$${params.length}`); }
   if (words.length) {
     params.push(words);
-    conditions.push(`NOT EXISTS (SELECT 1 FROM unnest($${params.length}::text[]) AS word WHERE strpos(${foldSql("concat_ws(' ',title,body)")},word)=0)`);
+    // normalize(…, NFC): a notification stored with combining tones (before LỖI-09 was fixed) is found as well.
+    conditions.push(`NOT EXISTS (SELECT 1 FROM unnest($${params.length}::text[]) AS word WHERE strpos(${foldSql("normalize(concat_ws(' ',title,body),NFC)")},word)=0)`);
   }
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   const sort = order === "unread" ? "(read_at IS NULL) DESC,created_at DESC,id DESC" : "created_at DESC,id DESC";

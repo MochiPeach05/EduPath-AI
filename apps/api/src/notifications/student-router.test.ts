@@ -75,7 +75,8 @@ describe("student notifications API", () => {
     const { app, sql } = setup({ rows: (text) => (text.includes("count(*)::int AS unread") ? { rowCount: 1, rows: [{ unread: 0 }] } : undefined) });
     const lists = () => sql().filter(([text]) => text.includes("LIMIT $2"));
     await request(app).get(`/n?filter=ai&q=${encodeURIComponent("  Lộ TRÌNH   lộ trình AI ")}`).expect(200, { items: [], unread: 0 });
-    expect(lists().at(-1)![0]).toContain("WHERE type=$3 AND NOT EXISTS (SELECT 1 FROM unnest($4::text[]) AS word WHERE strpos(lower(translate(concat_ws(' ',title,body),");
+    // The stored text is folded to NFC first: a notification stored with combining tones is found too (LỖI-09).
+    expect(lists().at(-1)![0]).toContain("WHERE type=$3 AND NOT EXISTS (SELECT 1 FROM unnest($4::text[]) AS word WHERE strpos(lower(translate(normalize(concat_ws(' ',title,body),NFC),");
     expect(lists().at(-1)![1]).toEqual([USER, 50, "ai", ["lo", "trinh", "ai"]]);
     // Without a filter the words are the third value; a search of spaces lists as without one.
     await request(app).get("/n?q=dieu%20kien&order=unread").expect(200);

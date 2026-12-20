@@ -91,8 +91,10 @@ export const presentAnnouncement = (row: AnnouncementRow) => {
     email, sender: row.sender ?? "khoa",
   };
 };
-const cleanTitle = (text: string | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
-const cleanBody = (text: string | undefined) => (text ?? "").replace(/\r\n?/g, "\n").trim();
+// Kept precomposed (NFC), as every other text of the app (LỖI-09 of the automated tests: an announcement typed with
+// combining tones, as some keyboards and text copied from a PDF give, was shown but never found by Tìm kiếm thông báo).
+const cleanTitle = (text: string | undefined) => (text ?? "").normalize("NFC").replace(/\s+/g, " ").trim();
+const cleanBody = (text: string | undefined) => (text ?? "").normalize("NFC").replace(/\r\n?/g, "\n").trim();
 
 /** The admin is still an active account of an admin role (as the other admin routers check). */
 async function access(db: Pick<DatabasePool, "query"> | PoolClient, actor: AuthenticatedUser, lock = false) {
