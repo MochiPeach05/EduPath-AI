@@ -4,7 +4,7 @@ Mẫu `2374802010078 - Nguyễn Bảo Duy - 71K29CNTT08` được tách thành M
 
 Migration 005 thêm `full_name`, `cohort_code`, `class_name` vào `student_profiles`; dùng lại `student_code` và `cohort_year`. Năm nhập học = số khóa + 1994, áp dụng từ K27. Tiền tố `71` không thuộc tên lớp. Không suy ra học kỳ hiện tại.
 
-Migration bổ sung hồ sơ từ tên của tài khoản hiện có và tạo trigger cho những lần tạo/cập nhật tên Microsoft tiếp theo. Chỉ các tên khớp đầy đủ mẫu được xử lý; dữ liệu hồ sơ đã có không bị ghi đè. Tên gốc trong `users.display_name` được giữ lại. Hồ sơ mới vẫn chưa hoàn tất onboarding.
+Migration bổ sung hồ sơ từ tên của tài khoản hiện có và tạo trigger cho những lần tạo/cập nhật tên Microsoft tiếp theo. Chỉ các tên khớp đầy đủ mẫu được xử lý (từ migration 076, tên chưa có lớp cũng được đọc, xem mục cuối); dữ liệu hồ sơ đã có không bị ghi đè. Tên gốc trong `users.display_name` được giữ lại. Hồ sơ mới vẫn chưa hoàn tất onboarding.
 
 Nếu MSSV đã thuộc danh tính khác, không gộp tài khoản và không gán lại MSSV đó; các thông tin còn lại vẫn được bổ sung. Migration 006 thu hồi quyền gọi các hàm đồng bộ từ các vai trò Data API của Supabase nếu tồn tại.
 
@@ -41,3 +41,15 @@ Danh sách lớp của trường có sinh viên mang MSSV 14 ký tự: 9 chữ s
 - `ad_class_students` (danh sách lớp, migration 065) nhận dạng MSSV này; bộ đọc danh sách lớp (`apps/api/src/advisors/roster.ts`, `STUDENT_CODE`) cũng vậy, kể cả khi tệp ghi chữ thường.
 - Migration chạy lại cho các tài khoản đã đăng nhập có tên dạng này (chỉ điền ô còn trống như 005, 044), rồi điền ngành.
 - Kiểm tra: `node scripts/verify-student-identity.mjs` (tài khoản có trước 074, hai tên mới, chữ thường, sai dạng 8 + 2 + 3 và 9 + 2 + 4 ký tự, ngành) và `node scripts/verify-class-rosters.mjs` (import rồi đăng nhập lần đầu: hồ sơ có MSSV, khóa, lớp, ngành và được ghép với dòng của danh sách lớp).
+
+## Tên chưa có lớp (từ 29/12/2026, migration 076)
+
+Tân sinh viên K32 đăng nhập với tên Microsoft chỉ có `MSSV - Họ tên`, chưa có lớp. Hàm cũ đòi đủ ba phần nên không điền gì: danh sách sinh viên hiện "Chưa cập nhật", "—" và "Chưa có hồ sơ". Người dùng: "sao không lấy được các thông tin cơ bản đi khác ngành nhưng thông tin cơ bản phải lấy được chứ". Nguyên nhân là tên thiếu lớp, không phải khác ngành.
+
+- `edupath_fill_student_identity` đọc thêm tên không có lớp, và tên có lớp viết theo dạng lạ. Ví dụ `2673201049999 - Họ Tên` cho MSSV `2673201049999`, họ tên, khóa `K32`, năm nhập học 2026 và ngành `7320104`. Lớp để trống.
+- Năm nhập học là hai chữ số đầu của MSSV. Khóa là hai số đó cộng 6 (21 → K27, 26 → K32; `207CT…` → K26). Nếu lớp viết theo dạng lạ nhưng có số khóa (`71K32-ABC`) thì lấy khóa ở lớp.
+- Chỉ nhận MSSV thuộc ba dạng của trường, có chữ số thứ ba là 7 (mã ngành đại học) và khóa đã nhập học. Số khác ở đầu tên (số điện thoại, mã phòng) không được coi là MSSV.
+- Khi trường thêm lớp vào tên Microsoft, lần đăng nhập kế tiếp điền lớp, đồng thời lấy khóa và năm nhập học theo lớp đó (sinh viên chuyển khóa giữ MSSV cũ).
+- Lần đăng nhập không mang thông tin mới không ghi lại hồ sơ, nên "Cập nhật hồ sơ gần nhất" không đổi.
+- Migration điền ngay cho các tài khoản đã đăng nhập còn thiếu thông tin. Các hồ sơ đủ thông tin không bị đụng tới.
+- Kiểm tra: `node scripts/verify-student-identity.mjs` (tài khoản có trước 076, tên không có lớp của ba dạng MSSV, lớp dạng lạ, tên sai dạng, đăng nhập lại, có lớp sau, chuyển khóa, MSSV trùng, ngành).
